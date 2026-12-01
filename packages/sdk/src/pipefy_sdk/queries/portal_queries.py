@@ -212,6 +212,7 @@ GET_INTERFACE_HTML_GUIDELINES_QUERY = gql(
                 message
                 subject
             }
+            customElements
             dataPfyVocabulary {
                 attribute
                 purpose

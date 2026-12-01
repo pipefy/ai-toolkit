@@ -162,8 +162,10 @@ class PortalTools:
             tag/attribute/CSS construct with its violation code, the full
             error-code list, ``dataPfyVocabulary`` (what each ``data-pfy-*``
             attribute does, for most which element it goes on, and the value it
-            takes), the filter-tree format (a worked example plus the operators
-            each field type supports), and content-size and nesting limits. The
+            takes), ``customElements`` (custom elements a page may use beyond
+            ``allowedTags``; returned even without ``include_design_system``),
+            the filter-tree format (a worked example plus the operators each
+            field type supports), and content-size and nesting limits. The
             rules are the same for every organization. The response includes
             both ``result`` (pretty-printed JSON string) and ``data`` (parsed
             dict) for convenience.
@@ -562,11 +564,13 @@ class PortalTools:
             """Write and publish the HTML of an HTML interface's ``customCode`` element.
 
             Call ``get_interface_html_guidelines`` first: it returns the allowed
-            tags and attributes, every forbidden construct with its violation code,
-            the ``data-pfy-*`` vocabulary, and the filter-tree format. Read the
-            element with ``get_interface_html`` before writing to it, since this
-            replaces its whole document. On ``HTML_VALIDATION_FAILED``, nothing is
-            stored; fix every listed violation and retry with the corrected HTML.
+            tags and attributes, ``customElements`` (custom elements a page may
+            use beyond ``allowedTags``), every forbidden construct with its
+            violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
+            format. Read the element with ``get_interface_html`` before writing
+            to it, since this replaces its whole document. On
+            ``HTML_VALIDATION_FAILED``, nothing is stored; fix every listed
+            violation and retry with the corrected HTML.
 
             A ``data-pfy-action`` runs only an action declared in the element's
             ``metadata.actions``, so declare actions with ``set_interface_actions``
@@ -621,14 +625,16 @@ class PortalTools:
             """Create an HTML interface and write its first page in one call.
 
             Call ``get_interface_html_guidelines`` first: it returns the allowed
-            tags and attributes, every forbidden construct with its violation code,
-            the ``data-pfy-*`` vocabulary, and the filter-tree format. Fix every
-            listed violation before retrying; this is two API calls under the
-            hood (create, then write), so a validation failure on the second
-            leaves the interface created with a blank page. The error then
-            includes ``uuid``, ``page_id`` and ``element_id``: retry the write
-            with ``write_interface_html`` using those ids, instead of calling
-            this tool again, which would create a second, orphaned interface.
+            tags and attributes, ``customElements`` (custom elements a page may
+            use beyond ``allowedTags``), every forbidden construct with its
+            violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
+            format. Fix every listed violation before retrying; this is two API
+            calls under the hood (create, then write), so a validation failure
+            on the second leaves the interface created with a blank page. The
+            error then includes ``uuid``, ``page_id`` and ``element_id``: retry
+            the write with ``write_interface_html`` using those ids, instead of
+            calling this tool again, which would create a second, orphaned
+            interface.
 
             ``data_sources`` binds the page's one element, which is always
             ``customCode`` (optional; omit for none): ``{"id", "name", "repoId",

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI `get_interface_html_guidelines`, custom elements**: the guidelines include `customElements`, the custom elements a page may use beyond `allowedTags`. It is returned even without `include_design_system`. `pipefy portal html-interface guidelines` prints it with the rest of the guidelines.
+
 ## [0.5.8-beta.1] - 2026-11-19
 
 ### Added
