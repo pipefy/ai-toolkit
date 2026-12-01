@@ -146,6 +146,7 @@ async def test_live_get_interface_html_guidelines_returns_the_full_shape(
         assert key in guidelines
     assert guidelines["filters"]["example"]
     assert guidelines["filters"]["knownOperators"]
+    assert guidelines["customElements"]["elements"]
 
 
 @pytest.mark.integration

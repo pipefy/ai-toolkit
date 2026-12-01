@@ -386,6 +386,9 @@ class FieldConditionTools:
                     objects with ``structure_id``, ``field_address``, ``operation``, ``value``) and
                     ``expressions_structure`` (array of arrays of ``structure_id`` values).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``field_address``.
+                    A field slug in ``field_address`` is sent as the field ``internal_id``.
+                    A slug made only of digits is sent as is. For that field, copy the
+                    ``internal_id`` from ``get_phase_fields`` or ``get_start_form_fields``.
                 actions: List of ``FieldConditionActionInput`` dicts; each needs ``phaseFieldId``.
                     ``phaseFieldId`` is usually the field's ``internal_id`` from ``get_phase_fields``,
                     same pattern as ``fill_card_phase_fields`` and ``create_card_relation``.
@@ -461,6 +464,10 @@ class FieldConditionTools:
                 return err
             try:
                 raw = await client.create_field_condition(create_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
@@ -522,6 +529,9 @@ class FieldConditionTools:
                     Discover via: ``get_field_conditions(phase_id)[].id``.
                 condition: Optional ``ConditionInput`` dict (same as create).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``field_address``.
+                    A field slug in ``field_address`` is sent as the field ``internal_id``.
+                    A slug made only of digits is sent as is. For that field, copy the
+                    ``internal_id`` from ``get_phase_fields`` or ``get_start_form_fields``.
                 actions: Optional list of ``FieldConditionActionInput`` dicts (same as create).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``phaseFieldId``.
                 name: Optional new rule name.
@@ -614,6 +624,10 @@ class FieldConditionTools:
                 return err
             try:
                 raw = await client.update_field_condition(update_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,

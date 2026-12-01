@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
@@ -346,6 +347,36 @@ _HTML_GUIDELINES = {
         "fixedColumnNames": ["title"],
         "knownOperators": [{"filterType": "text", "operators": ["eq"]}],
     },
+    "customElements": {
+        "instructions": ["Sample instruction."],
+        "elements": [
+            {
+                "tag": "flow-chart",
+                "attributes": {
+                    "type": "Sample chart kind.",
+                    "data": "Sample rows.",
+                    "x-key": "Sample category key.",
+                },
+                "children": [
+                    {
+                        "tag": "flow-chart-series",
+                        "attributes": {"key": "Sample series key."},
+                    }
+                ],
+                "examples": [
+                    {
+                        "title": "Cards by phase",
+                        "html": (
+                            '<flow-chart x-key="phase" '
+                            'data=\'[{"phase":"Doing","cards":4}]\'>'
+                            '<flow-chart-series key="cards"></flow-chart-series>'
+                            "</flow-chart>"
+                        ),
+                    }
+                ],
+            }
+        ],
+    },
     "designSystem": None,
     "maxContentBytes": 200000,
     "maxNestingDepth": 398,
@@ -354,11 +385,11 @@ _HTML_GUIDELINES = {
 
 
 @pytest.mark.anyio
-async def test_get_interface_html_guidelines_success(
+async def test_get_interface_html_guidelines_returns_the_guidelines_unchanged(
     portal_session, mock_portal_client, extract_payload
 ):
     mock_portal_client.get_interface_html_guidelines = AsyncMock(
-        return_value=_HTML_GUIDELINES
+        return_value=copy.deepcopy(_HTML_GUIDELINES)
     )
 
     async with portal_session as session:
@@ -370,9 +401,8 @@ async def test_get_interface_html_guidelines_success(
     )
     payload = extract_payload(result)
     assert payload["success"] is True
-    assert "result" in payload
-    assert payload["data"]["allowedTags"] == ["div", "span", "p"]
-    assert payload["data"]["filters"]["knownOperators"][0]["filterType"] == "text"
+    assert payload["data"] == _HTML_GUIDELINES
+    assert json.loads(payload["result"]) == _HTML_GUIDELINES
 
 
 _SAMPLE_DESIGN_SYSTEM = {
