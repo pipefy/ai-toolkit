@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **SDK / MCP / CLI tables and pipes**: `search_tables`, `get_table`, and `get_tables` return the table's numeric `internal_id`, and `get_table` and `get_tables` return the `uuid` of each table field. `get_pipe` and `get_start_form_fields` return the `uuid` of each start form field, and `get_pipe` returns it for phase fields too. A data lookup on a database table takes the numeric `internal_id` as its source, and record filters take field uuids. Before, only `get_phase_fields` returned a field uuid, and no read returned a table's `internal_id`.
 
+### Changed
+
+- **SDK / MCP / CLI data lookups**: create and update write the records search, the same shape the Pipefy UI writes. This search is the only one that can read a database table, so a data lookup can now use a table as its source. `source_repo_id` takes a pipe ID or a table's numeric `internal_id`. Each condition gets `fieldUuid` (custom field) or `attribute` (fixed field) from its `field` slug. When a condition sets neither, the write reads the source's fields once. A slug fails before the write when it is not a field of the source. It also fails when it names two fields, such as a custom field labeled "Labels" (slug `labels`). A `source_repo_id` that the credential cannot read also fails before the write. An update of a lookup that used the older card search moves it to the records search. In that search `contains` on a text field returns no records, so use `ilike` for a substring match. `attribute` takes one of nine fixed values (`ID`, `TITLE`, `CREATOR`, `CREATED_AT`, `DUE_DATE`, `FINISHED_AT`, `CURRENT_PHASE`, `LABELS`, `ASSIGNEES`), and a condition that sets both `fieldUuid` and `attribute` fails.
+
+### Removed
+
+- **SDK / MCP / CLI data lookups**: the `search_query` argument of `create_ai_knowledge_base_data_lookup` and `update_ai_knowledge_base_data_lookup`, and the `--search-query` option of `pipefy kb data-lookup create` and `update`. Every write now sets the search itself.
+
 ## [0.5.9-beta.1] - 2026-12-07
 
 ### Added
