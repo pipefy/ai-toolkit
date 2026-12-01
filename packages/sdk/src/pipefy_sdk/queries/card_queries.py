@@ -83,6 +83,30 @@ GET_CARD_QUERY = gql(
     """
 )
 
+GET_CARD_PHASE_AND_FIELD_VALUES_QUERY = gql(
+    """
+    query ($card_id: ID!) {
+        card(id: $card_id) {
+            id
+            pipe {
+                id
+                startFormPhaseId
+            }
+            current_phase {
+                id
+                name
+            }
+            fields {
+                field {
+                    id
+                }
+                value
+            }
+        }
+    }
+    """
+)
+
 GET_CARDS_QUERY = gql(
     """
     query ($pipe_id: ID!, $search: CardSearch, $first: Int, $after: String, $includeFields: Boolean!) {

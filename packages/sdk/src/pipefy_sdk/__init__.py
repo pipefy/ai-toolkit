@@ -73,6 +73,11 @@ from pipefy_sdk.models import (
     infer_content_type,
 )
 from pipefy_sdk.models.form import create_form_model
+from pipefy_sdk.phase_transition import (
+    PhaseRef,
+    PhaseTransitionError,
+    RequiredField,
+)
 from pipefy_sdk.queries.observability_queries import (
     AUTOMATION_EVENT_IDS,
     AUTOMATION_EXECUTION_METRICS_PERIODS,
@@ -205,6 +210,8 @@ __all__ = [
     "MemberRemovalResult",
     "NonBlankStr",
     "PhaseNotFoundError",
+    "PhaseRef",
+    "PhaseTransitionError",
     "PipefyAPIError",
     "PipefyClient",
     "PipefyEngine",
@@ -215,6 +222,7 @@ __all__ = [
     "PipefySettings",
     "PipePhaseSetupError",
     "RecordAttribute",
+    "RequiredField",
     "RecordFilter",
     "RECORDS_MAX_PAGE_SIZE",
     "RecordOrder",

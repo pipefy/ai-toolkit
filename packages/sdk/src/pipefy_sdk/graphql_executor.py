@@ -28,7 +28,7 @@ class GraphQLResult:
     errors: list[dict[str, Any]]
 
 
-def _graphql_error_message(errors: list[Any]) -> str:
+def graphql_error_message(errors: list[Any]) -> str:
     """Join the human-readable messages from raw GraphQL error dicts.
 
     Tolerates a non-conforming ``errors`` element that is not a dict (a server may
@@ -56,9 +56,9 @@ class PipefyGraphQLError(PipefyAPIError):
     element rather than trusting the shape.
     """
 
-    def __init__(self, errors: list[Any]) -> None:
+    def __init__(self, errors: list[Any], *, message: str | None = None) -> None:
         self.errors = errors
-        super().__init__(_graphql_error_message(errors))
+        super().__init__(message or graphql_error_message(errors))
 
 
 def data_or_raise(result: GraphQLResult) -> dict:
