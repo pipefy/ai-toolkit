@@ -464,6 +464,10 @@ class FieldConditionTools:
                 return err
             try:
                 raw = await client.create_field_condition(create_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
@@ -620,6 +624,10 @@ class FieldConditionTools:
                 return err
             try:
                 raw = await client.update_field_condition(update_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
