@@ -16,6 +16,7 @@ from pipefy_sdk import PipefyGraphQLError
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
     PortalPermissionError,
 )
 from pipefy_sdk.models.portal import INTERFACE_ACTION_KINDS, DeletePortalElementInput
@@ -204,6 +205,47 @@ def map_interface_action_error_to_message(
     )
 
 
+_MEASURE_SOURCE_ACCESS_DENIED = (
+    "Permission denied for a data source of this element: you can set its "
+    "measures only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+
+
+def map_interface_measure_error_to_message(
+    exc: BaseException,
+    *,
+    not_found_message: str,
+    empty_fallback: str = _PORTAL_OPERATION_FAILED,
+) -> str:
+    """Map failures of ``set_interface_measures`` to agent-friendly messages.
+
+    As ``map_interface_action_error_to_message``, plus ``MEASURE_IN_USE``: the
+    API refused to drop a measure the published HTML still binds
+    (``MeasureInUseError``), so the message names those measures and says to
+    remove their ``data-pfy-measure`` or ``data-pfy-chart`` bindings first. The
+    API's own text for a refused measure passes through, since it says which
+    measure and which rule.
+
+    Args:
+        exc: Exception raised by ``PipefyClient.set_interface_measures``.
+        not_found_message: Message naming the ids the call was given.
+        empty_fallback: Message for any other error whose text is blank.
+    """
+    if isinstance(exc, MeasureInUseError):
+        return (
+            f"Measures still used by the page's HTML: {', '.join(exc.measure_ids)}. Remove "
+            "their data-pfy-measure or data-pfy-chart bindings with "
+            "write_interface_html, then set the measures again."
+        )
+    return _map_interface_element_error(
+        exc,
+        not_found_message=not_found_message,
+        access_denied_message=_MEASURE_SOURCE_ACCESS_DENIED,
+        empty_fallback=empty_fallback,
+    )
+
+
 def _list_validation_error(
     exc: ValidationError, *, argument: str, union_tags: frozenset[str] = frozenset()
 ) -> dict[str, object]:
@@ -244,6 +286,15 @@ def interface_actions_validation_error(exc: ValidationError) -> dict[str, object
     return _list_validation_error(
         exc, argument="actions", union_tags=frozenset(INTERFACE_ACTION_KINDS)
     )
+
+
+def interface_measures_validation_error(exc: ValidationError) -> dict[str, object]:
+    """Map an ``InterfaceMeasures`` validation error to ``INVALID_ARGUMENTS``.
+
+    Each problem reads ``measures[index]: message``; a rule over the whole list
+    (a repeated ``id``) keeps its own message.
+    """
+    return _list_validation_error(exc, argument="measures")
 
 
 def validate_tool_ids(
