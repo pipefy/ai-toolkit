@@ -2420,10 +2420,11 @@ class PipefyClient:
         Returns the allowed tags and attributes, every forbidden tag/attribute/CSS
         construct with its violation code, the full error-code list,
         ``dataPfyVocabulary`` (what each ``data-pfy-*`` attribute does, for most
-        which element it goes on, and the value it takes), the filter-tree
-        format (a worked example plus the operators each field type supports),
-        and content-size and nesting limits. The rules are the same for every
-        organization.
+        which element it goes on, and the value it takes), ``customElements``
+        (custom elements a page may use beyond ``allowedTags``; returned even
+        without ``include_design_system``), the filter-tree format (a worked
+        example plus the operators each field type supports), and content-size
+        and nesting limits. The rules are the same for every organization.
 
         Args:
             include_design_system: Also select ``designSystem``, a component
