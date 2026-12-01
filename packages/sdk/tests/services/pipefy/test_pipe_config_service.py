@@ -33,6 +33,7 @@ from pipefy_sdk.queries.pipe_config_queries import (
     GET_FIELD_CONDITION_QUERY,
     GET_FIELD_CONDITIONS_QUERY,
     PHASE_REPO_ID_QUERY,
+    PIPE_FIELD_SLUGS_QUERY,
     UPDATE_FIELD_CONDITION_MUTATION,
     UPDATE_LABEL_MUTATION,
     UPDATE_PHASE_FIELD_MUTATION,
@@ -1122,21 +1123,20 @@ def _slug_condition():
     }
 
 
-def _pipe_with_aprovado():
-    pipe_service = AsyncMock()
-    pipe_service.get_pipe.return_value = {
-        "pipe": {
-            "start_form_fields": [],
-            "phases": [
-                {"id": "99", "fields": [{"id": "aprovado", "internal_id": "436"}]}
-            ],
-        }
+_PIPE_WITH_APROVADO = {
+    "pipe": {
+        "start_form_fields": [],
+        "phases": [{"fields": [{"id": "aprovado", "internal_id": "436"}]}],
     }
-    return pipe_service
+}
 
 
 def _executor_answering(responses):
     return mock_executor(side_effect=lambda query, variables: responses[query])
+
+
+def _sent_queries(executor):
+    return [c.args[0] for c in executor.execute_query.call_args_list]
 
 
 @pytest.mark.unit
@@ -1146,13 +1146,13 @@ async def test_create_field_condition_sends_the_internal_id_for_a_field_slug():
     executor = _executor_answering(
         {
             PHASE_REPO_ID_QUERY: {"phase": {"repo_id": 7}},
+            PIPE_FIELD_SLUGS_QUERY: _PIPE_WITH_APROVADO,
             CREATE_FIELD_CONDITION_MUTATION: {
                 "createFieldCondition": {"fieldCondition": {"id": "c"}}
             },
         }
     )
-    pipe_service = _pipe_with_aprovado()
-    service = PipeConfigService(executor=executor, pipe_service=pipe_service)
+    service = PipeConfigService(executor=executor, pipe_service=AsyncMock())
 
     await service.create_field_condition(
         CreateFieldConditionInput(
@@ -1163,7 +1163,12 @@ async def test_create_field_condition_sends_the_internal_id_for_a_field_slug():
         )
     )
 
-    pipe_service.get_pipe.assert_awaited_once_with("7")
+    assert call(PIPE_FIELD_SLUGS_QUERY, {"pipeId": "7"}) in (
+        executor.execute_query.call_args_list
+    )
+    printed = print_ast(PIPE_FIELD_SLUGS_QUERY.document)
+    assert "start_form_fields" in printed
+    assert "internal_id" in printed
     _, variables = executor.execute_query.call_args[0]
     assert variables["input"]["condition"]["expressions"][0]["field_address"] == "436"
 
@@ -1176,12 +1181,13 @@ async def test_update_field_condition_finds_the_pipe_through_the_condition():
             FIELD_CONDITION_REPO_ID_QUERY: {
                 "fieldCondition": {"phase": {"repo_id": 7}}
             },
+            PIPE_FIELD_SLUGS_QUERY: _PIPE_WITH_APROVADO,
             UPDATE_FIELD_CONDITION_MUTATION: {
                 "updateFieldCondition": {"fieldCondition": {"id": "c"}}
             },
         }
     )
-    service = PipeConfigService(executor=executor, pipe_service=_pipe_with_aprovado())
+    service = PipeConfigService(executor=executor, pipe_service=AsyncMock())
 
     await service.update_field_condition(
         UpdateFieldConditionInput(id="c", condition=_slug_condition())
@@ -1195,9 +1201,9 @@ async def test_update_field_condition_finds_the_pipe_through_the_condition():
 @pytest.mark.asyncio
 async def test_create_field_condition_with_a_slug_and_no_pipe_sends_nothing():
     executor = _executor_answering({PHASE_REPO_ID_QUERY: {"phase": None}})
-    service = PipeConfigService(executor=executor, pipe_service=_pipe_with_aprovado())
+    service = PipeConfigService(executor=executor, pipe_service=AsyncMock())
 
-    with pytest.raises(ValueError, match="'aprovado'.*internal_id"):
+    with pytest.raises(ValueError, match="'aprovado'.*phase '404'") as raised:
         await service.create_field_condition(
             CreateFieldConditionInput(
                 phaseId="404",
@@ -1207,8 +1213,51 @@ async def test_create_field_condition_with_a_slug_and_no_pipe_sends_nothing():
             )
         )
 
-    sent = [c.args[0] for c in executor.execute_query.call_args_list]
-    assert CREATE_FIELD_CONDITION_MUTATION not in sent
+    assert "field condition" not in str(raised.value)
+    assert CREATE_FIELD_CONDITION_MUTATION not in _sent_queries(executor)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_field_condition_with_a_slug_and_no_phase_id_sends_nothing():
+    executor = mock_executor()
+    service = PipeConfigService(executor=executor, pipe_service=AsyncMock())
+
+    with pytest.raises(ValueError, match="'aprovado'.*phaseId"):
+        await service.create_field_condition(
+            CreateFieldConditionInput(
+                name="R",
+                condition=_slug_condition(),
+                actions=[{"phaseFieldId": "437", "actionId": "show"}],
+            )
+        )
+
+    executor.execute_query.assert_not_awaited()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_field_condition_with_a_slug_and_a_missing_pipe_sends_nothing():
+    """An empty slug map would send the slug unchanged, so a missing pipe stops the create."""
+    executor = _executor_answering(
+        {
+            PHASE_REPO_ID_QUERY: {"phase": {"repo_id": 7}},
+            PIPE_FIELD_SLUGS_QUERY: {"pipe": None},
+        }
+    )
+    service = PipeConfigService(executor=executor, pipe_service=AsyncMock())
+
+    with pytest.raises(ValueError, match="'aprovado'.*pipe '7'"):
+        await service.create_field_condition(
+            CreateFieldConditionInput(
+                phaseId="99",
+                name="R",
+                condition=_slug_condition(),
+                actions=[{"phaseFieldId": "437", "actionId": "show"}],
+            )
+        )
+
+    assert CREATE_FIELD_CONDITION_MUTATION not in _sent_queries(executor)
 
 
 @pytest.mark.unit

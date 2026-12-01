@@ -45,6 +45,7 @@ from pipefy_sdk.queries.pipe_config_queries import (
     GET_FIELD_CONDITION_QUERY,
     GET_FIELD_CONDITIONS_QUERY,
     PHASE_REPO_ID_QUERY,
+    PIPE_FIELD_SLUGS_QUERY,
     UPDATE_FIELD_CONDITION_MUTATION,
     UPDATE_LABEL_MUTATION,
     UPDATE_PHASE_FIELD_MUTATION,
@@ -466,11 +467,19 @@ class PipeConfigService:
         is sent as the field ``internal_id`` (see
         :func:`resolve_field_address_slugs`).
         """
-        payload = await self._with_field_slugs_resolved(
-            _normalized_field_condition_input(input),
-            phase_id=input.phaseId,
-            condition_id=None,
-        )
+        payload = _normalized_field_condition_input(input)
+        slugs = field_address_slug_heads(payload.get("condition"))
+        if slugs:
+            if input.phaseId is None:
+                raise ValueError(
+                    f"cannot resolve field_address {sorted(slugs)!r}: phaseId is "
+                    "missing; send phaseId, or send the internal_id from "
+                    "get_phase_fields"
+                )
+            pipe_id = await self._pipe_id_of_phase(input.phaseId)
+            payload = await self._with_field_slugs_resolved(
+                payload, slugs, pipe_id, looked_up=f"phase {str(input.phaseId)!r}"
+            )
         return await self._executor.execute_query(
             CREATE_FIELD_CONDITION_MUTATION, {"input": payload}
         )
@@ -484,50 +493,71 @@ class PipeConfigService:
         ``"hide"``. A field slug in ``field_address`` is sent as the field
         ``internal_id``, as on create.
         """
-        payload = await self._with_field_slugs_resolved(
-            _normalized_field_condition_input(input),
-            phase_id=input.phase_id,
-            condition_id=input.id,
-        )
+        payload = _normalized_field_condition_input(input)
+        slugs = field_address_slug_heads(payload.get("condition"))
+        if slugs:
+            if input.phase_id is not None:
+                pipe_id = await self._pipe_id_of_phase(input.phase_id)
+                looked_up = f"phase {str(input.phase_id)!r}"
+            else:
+                pipe_id = await self._pipe_id_of_field_condition(input.id)
+                looked_up = f"field condition {str(input.id)!r}"
+            payload = await self._with_field_slugs_resolved(
+                payload, slugs, pipe_id, looked_up=looked_up
+            )
         return await self._executor.execute_query(
             UPDATE_FIELD_CONDITION_MUTATION, {"input": payload}
         )
 
+    async def _pipe_id_of_phase(self, phase_id: str | int) -> str | int | None:
+        data = await self._executor.execute_query(
+            PHASE_REPO_ID_QUERY, {"phaseId": str(phase_id)}
+        )
+        return (data.get("phase") or {}).get("repo_id")
+
+    async def _pipe_id_of_field_condition(
+        self, condition_id: str | int
+    ) -> str | int | None:
+        data = await self._executor.execute_query(
+            FIELD_CONDITION_REPO_ID_QUERY, {"id": str(condition_id)}
+        )
+        phase = (data.get("fieldCondition") or {}).get("phase") or {}
+        return phase.get("repo_id")
+
     async def _with_field_slugs_resolved(
         self,
         payload: dict[str, Any],
+        slugs: set[str],
+        pipe_id: str | int | None,
         *,
-        phase_id: str | int | None,
-        condition_id: str | int | None,
+        looked_up: str,
     ) -> dict[str, Any]:
-        """Return ``payload`` with field slugs in ``field_address`` sent as ``internal_id``."""
-        condition = payload.get("condition")
-        slugs = field_address_slug_heads(condition)
-        if not slugs:
-            return payload
-        if phase_id is not None:
-            data = await self._executor.execute_query(
-                PHASE_REPO_ID_QUERY, {"phaseId": str(phase_id)}
-            )
-            repo_id = (data.get("phase") or {}).get("repo_id")
-        else:
-            data = await self._executor.execute_query(
-                FIELD_CONDITION_REPO_ID_QUERY, {"id": str(condition_id)}
-            )
-            repo_id = ((data.get("fieldCondition") or {}).get("phase") or {}).get(
-                "repo_id"
-            )
-        if repo_id is None:
+        """Return ``payload`` with field slugs in ``field_address`` sent as ``internal_id``.
+
+        Raises:
+            ValueError: When the pipe is not found. An empty slug map would send
+                every slug unchanged.
+        """
+        if pipe_id is None:
             raise ValueError(
                 f"cannot resolve field_address {sorted(slugs)!r}: no pipe found for "
-                f"phase {phase_id!r} or field condition {condition_id!r}; send the "
-                "internal_id from get_phase_fields"
+                f"{looked_up}; send the internal_id from get_phase_fields"
             )
-        pipe_row = await self._pipe_service.get_pipe(str(repo_id))
-        internal_ids = internal_ids_by_field_slug((pipe_row or {}).get("pipe") or {})
+        data = await self._executor.execute_query(
+            PIPE_FIELD_SLUGS_QUERY, {"pipeId": str(pipe_id)}
+        )
+        pipe = data.get("pipe")
+        if pipe is None:
+            raise ValueError(
+                f"cannot resolve field_address {sorted(slugs)!r}: pipe "
+                f"{str(pipe_id)!r} was not found; send the internal_id from "
+                "get_phase_fields"
+            )
         return {
             **payload,
-            "condition": resolve_field_address_slugs(condition, internal_ids),
+            "condition": resolve_field_address_slugs(
+                payload["condition"], internal_ids_by_field_slug(pipe)
+            ),
         }
 
     async def delete_field_condition(self, condition_id: str) -> dict:

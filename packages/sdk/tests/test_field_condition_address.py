@@ -45,6 +45,13 @@ def test_non_numeric_first_segments_need_a_lookup():
 
 
 @pytest.mark.unit
+def test_a_uuid_needs_no_lookup():
+    condition = _condition("3f2b1c9e-8a7d-4e6f-9b0a-1c2d3e4f5a6b")
+
+    assert field_address_slug_heads(condition) == set()
+
+
+@pytest.mark.unit
 def test_a_condition_without_expressions_needs_no_lookup():
     assert field_address_slug_heads(None) == set()
     assert field_address_slug_heads({"expressions": None}) == set()
@@ -60,6 +67,19 @@ def test_slugs_of_the_start_form_and_every_phase_map_to_internal_ids():
 
 
 @pytest.mark.unit
+def test_null_rows_in_the_pipe_are_skipped():
+    pipe = {
+        "start_form_fields": [None, {"id": "requester", "internal_id": "100"}],
+        "phases": [None, {"fields": [None, {"id": "aprovado", "internal_id": "200"}]}],
+    }
+
+    assert internal_ids_by_field_slug(pipe) == {
+        "requester": {"100"},
+        "aprovado": {"200"},
+    }
+
+
+@pytest.mark.unit
 def test_a_field_slug_becomes_its_internal_id():
     resolved = resolve_field_address_slugs(
         _condition("aprovado", "requester"), internal_ids_by_field_slug(_pipe())
@@ -68,6 +88,28 @@ def test_a_field_slug_becomes_its_internal_id():
     addresses = [e["field_address"] for e in resolved["expressions"]]
     assert addresses == ["200", "100"]
     assert resolved["expressions_structure"] == [[0, 1]]
+
+
+@pytest.mark.unit
+def test_a_field_slug_matches_in_any_letter_case():
+    resolved = resolve_field_address_slugs(
+        _condition("Aprovado", "PARENT_CARD.400"), internal_ids_by_field_slug(_pipe())
+    )
+
+    addresses = [e["field_address"] for e in resolved["expressions"]]
+    assert addresses == ["200", "300.400"]
+
+
+@pytest.mark.unit
+def test_a_null_expression_stays_as_sent():
+    condition = _condition("aprovado")
+    condition["expressions"].append(None)
+
+    assert field_address_slug_heads(condition) == {"aprovado"}
+    resolved = resolve_field_address_slugs(
+        condition, internal_ids_by_field_slug(_pipe())
+    )
+    assert resolved["expressions"][1] is None
 
 
 @pytest.mark.unit
