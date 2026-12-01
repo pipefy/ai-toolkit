@@ -6,6 +6,8 @@ import json
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from pipefy_sdk import PhaseRef, PhaseTransitionError, RequiredField
+
 from pipefy_cli.main import app
 
 
@@ -462,6 +464,50 @@ def test_card_move_json(runner, clean_pipefy_env, saved_cwd, oauth_env):
         )
     assert result.exit_code == 0
     mock_client.move_card_to_phase.assert_awaited_once_with("501", "999")
+
+
+def _refused_move() -> PhaseTransitionError:
+    return PhaseTransitionError(
+        [
+            {
+                "message": "Not a valid target phase.",
+                "extensions": {"code": "PHASE_TRANSITION_ERROR"},
+            }
+        ],
+        card_id="501",
+        destination_phase_id="999",
+        current_phase=PhaseRef(id="10", name="Doing"),
+        valid_destinations=(PhaseRef(id="11", name="Done"),),
+        required_fields=(
+            RequiredField(id="foo", label="Foo", hidden_by_condition=True),
+        ),
+    )
+
+
+def test_card_move_json_prints_the_refused_move_and_exits_1(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("move-card")
+    refused = _refused_move()
+    mock_client = MagicMock()
+    mock_client.move_card_to_phase = AsyncMock(side_effect=refused)
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        result = runner.invoke(
+            app,
+            ["card", "move", "501", "--phase", "999", "--json"],
+        )
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {
+        "success": False,
+        "error": str(refused),
+        "current_phase": {"id": "10", "name": "Doing"},
+        "valid_destinations": [{"id": "11", "name": "Done"}],
+        "required_fields": [{"id": "foo", "label": "Foo", "hidden_by_condition": True}],
+    }
+    assert result.stderr.strip() == "Not a valid target phase. (PHASE_TRANSITION_ERROR)"
 
 
 def test_card_fill_filters_editable_and_updates(
