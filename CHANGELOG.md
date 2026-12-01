@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Copy the complete actions from the original rule definition or a GraphQL query. For each action, preserve `whenEvaluator` and the target field or phase. If the rule has multiple expressions, copy its AND/OR grouping from the same source. `get_field_condition` omits `expressions_structure`, `whenEvaluator`, and phase targets. After the update, use `get_field_condition` to check the saved `field_address`.
 
 - **MCP `move_card_to_phase`**: a move refused both for a destination that is not connected and for an empty required field returned only the destination part. It now returns the API's whole message and the empty required fields.
+- **MCP / CLI / skills knowledge bases**: the tool descriptions, CLI help, docs, and the `pipefy-ai-agents` skill said that one of two lists was enough for a knowledge base `id`. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it.
+- **SDK / MCP / CLI AI agents**: create and update reject a behavior `dataSourceIds` entry that the agent-level `data_source_ids` leaves out, before any API call. The API cannot save that agent, and a create left a disabled agent behind. `validate_ai_agent_behaviors` reports the same entry as a problem when it gets `data_source_ids`, and as a warning when it does not. An update without `data_source_ids` keeps the agent's current list and skips this check.
 
 ## [0.5.8-beta.1] - 2026-11-19
 
