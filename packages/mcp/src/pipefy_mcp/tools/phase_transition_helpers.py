@@ -6,18 +6,18 @@ import logging
 from typing import Any
 
 from pipefy_sdk import PipefyClient
+from pipefy_sdk.field_condition_planner import (
+    enrich_required_field_move_message,
+    extract_required_field_label_from_error,
+    is_required_hidden_by_label,
+    phase_fields_from_payload,
+)
 from pipefy_sdk.transition_hints import (
     TRANSITION_RULES_HINT,
     format_allowed_destinations_phrase,
 )
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
-from pipefy_mcp.tools.field_condition_planner import (
-    enrich_required_field_move_message,
-    extract_required_field_label_from_error,
-    is_required_hidden_by_label,
-    phase_fields_from_payload,
-)
 
 logger = logging.getLogger(__name__)
 

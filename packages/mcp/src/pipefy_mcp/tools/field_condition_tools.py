@@ -7,6 +7,11 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import PipefyId
+from pipefy_sdk.field_condition_planner import (
+    evaluate_condition_persistence,
+    find_required_hidden_fields,
+    phase_fields_from_payload,
+)
 from pipefy_sdk.graphql_inputs import (
     CreateFieldConditionInput,
     UpdateFieldConditionInput,
@@ -15,11 +20,6 @@ from pipefy_sdk.utils import normalize_field_condition_fields
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
 from pipefy_mcp.tools.destructive_tool_guard import check_destructive_confirmation
-from pipefy_mcp.tools.field_condition_planner import (
-    evaluate_condition_persistence,
-    find_required_hidden_fields,
-    phase_fields_from_payload,
-)
 from pipefy_mcp.tools.pipe_config_tool_helpers import (
     build_field_condition_delete_payload,
     build_field_condition_success_payload,

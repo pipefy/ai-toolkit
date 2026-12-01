@@ -2,7 +2,7 @@
 
 import pytest
 
-from pipefy_mcp.tools.field_condition_planner import (
+from pipefy_sdk.field_condition_planner import (
     enrich_required_field_move_message,
     evaluate_condition_persistence,
     extract_required_field_label_from_error,
