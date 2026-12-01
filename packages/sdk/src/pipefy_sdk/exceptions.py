@@ -165,5 +165,23 @@ class HtmlValidationError(PipefyError):
         )
 
 
+class MeasureInUseError(PipefyError):
+    """Raised when the API refuses to drop measures the published HTML still binds (``MEASURE_IN_USE``).
+
+    Nothing was stored. ``measure_ids`` lists the measures to unbind first, at
+    least one.
+    """
+
+    def __init__(self, measure_ids: tuple[str, ...]) -> None:
+        if not measure_ids:
+            raise ValueError("MeasureInUseError needs at least one measure id.")
+        self.measure_ids = measure_ids
+        super().__init__(
+            "Measures still bound by the published HTML: "
+            + ", ".join(measure_ids)
+            + "."
+        )
+
+
 class PortalPermissionError(ValueError):
     """Raised when a portal Interfaces operation fails with PERMISSION_DENIED."""

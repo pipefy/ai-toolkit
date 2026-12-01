@@ -781,3 +781,83 @@ async def test_live_set_interface_actions_round_trip_keeps_metadata_and_sources(
         _stored_sources({"pages": [{"elements": [stored]}]}, element["id"]) == sources
     )
     assert stored["editable"] is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_set_interface_measures_round_trip_keeps_metadata_and_sources(
+    live_portal_service: PortalService,
+) -> None:
+    """Measures are stored in metadata.measures, read back whole, and the rest is kept.
+
+    Writes only the disposable interface, and puts its element's measures and
+    sources back. A measure the API refuses stores nothing.
+    """
+    interface_uuid = _require_disposable_html_interface_uuid()
+    page_id, element = await _first_custom_code_element(
+        live_portal_service, interface_uuid
+    )
+    repo = await _first_bindable_repo(live_portal_service, interface_uuid)
+    original_metadata = (
+        element["metadata"] if isinstance(element["metadata"], dict) else {}
+    )
+    original_measures = original_metadata.get("measures") or []
+    sources = [
+        {
+            "id": "live-measures-records",
+            "name": "Live measures records",
+            "repoId": repo["uuid"],
+            "fieldKeys": ["title"],
+            "filters": None,
+        }
+    ]
+    measures = [
+        {
+            "id": "live-count",
+            "label": "Records",
+            "op": "count",
+            "sourceId": "live-measures-records",
+        }
+    ]
+
+    async def set_measures(wanted: list) -> dict:
+        return await live_portal_service.set_interface_measures(
+            page_id, element["id"], wanted, interface_uuid=interface_uuid
+        )
+
+    try:
+        # NOTE: the API checks measures against the sources sent in the same
+        # call, so the element's own measures go before its sources change.
+        if original_measures:
+            await set_measures([])
+        await live_portal_service.set_interface_sources(
+            page_id, element["id"], sources, interface_uuid=interface_uuid
+        )
+        result = await set_measures(measures)
+        after = await live_portal_service.get_html_interface(interface_uuid)
+        with pytest.raises(PipefyGraphQLError, match="live-count"):
+            await set_measures([{**measures[0], "op": "median"}])
+        after_refusal = await live_portal_service.get_html_interface(interface_uuid)
+    finally:
+        await set_measures([])
+        await live_portal_service.set_interface_sources(
+            page_id,
+            element["id"],
+            element["dataSources"],
+            interface_uuid=interface_uuid,
+        )
+        if original_measures:
+            await set_measures(original_measures)
+
+    stored = _stored_element(after, element["id"])
+    assert result["measures"] == measures
+    assert stored["metadata"]["measures"] == measures
+    assert {
+        key: value for key, value in stored["metadata"].items() if key != "measures"
+    } == {key: value for key, value in original_metadata.items() if key != "measures"}
+    assert _stored_sources(after, element["id"]) == sources
+    assert stored["editable"] == element["editable"]
+    assert (
+        _stored_element(after_refusal, element["id"])["metadata"]["measures"]
+        == measures
+    )

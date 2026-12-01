@@ -2412,6 +2412,48 @@ class PipefyClient:
             editable=editable,
         )
 
+    async def set_interface_measures(
+        self,
+        page_id: str,
+        element_id: str,
+        measures: list[dict[str, Any]],
+        *,
+        interface_uuid: str,
+    ) -> dict[str, Any]:
+        """Replace the measures of an HTML interface's ``customCode`` element.
+
+        The measures are stored as ``metadata.measures``; the element's other
+        metadata keys, its data sources and ``editable`` are read and sent back
+        unchanged. The API checks each measure against the element's sources, so
+        call ``set_interface_sources`` first. The API owns the measure rules
+        (operations, operands, filters); this only checks the list's shape.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            measures: The complete measure list; ``[]`` removes them all.
+            interface_uuid: HTML interface holding the page.
+
+        Returns:
+            The element ``id`` (and ``uuid``) and the ``measures`` as sent, once
+            the update reports success; they are not read back. Call
+            ``get_html_interface`` for the stored ``metadata.measures``.
+
+        Raises:
+            pydantic.ValidationError: ``measures`` has more than 20 items, an item
+                that is not an object, or a repeated ``id``; nothing is sent.
+            ValueError: The element is not on page ``page_id``, is not
+                ``customCode``, or the update reports ``success=false``.
+            PortalPermissionError: The caller cannot update the interface.
+            MeasureInUseError: The published HTML still binds a measure the
+                list drops; nothing is stored.
+            PipefyGraphQLError: No interface has ``interface_uuid``, or the API
+                refused a measure; nothing is stored.
+        """
+        return await self._portal_service.set_interface_measures(
+            page_id, element_id, measures, interface_uuid=interface_uuid
+        )
+
     async def get_interface_html_guidelines(
         self, *, include_design_system: bool = False
     ) -> dict[str, Any]:

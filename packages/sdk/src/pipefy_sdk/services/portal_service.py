@@ -11,6 +11,7 @@ from graphql import DocumentNode
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
     PortalPermissionError,
 )
 from pipefy_sdk.graphql_executor import GraphQLExecutor, PipefyGraphQLError
@@ -28,6 +29,7 @@ from pipefy_sdk.models.portal import (
     InterfaceActions,
     InterfaceDataSource,
     InterfaceDataSources,
+    InterfaceMeasures,
     OpenCardAction,
     OpenRecordAction,
     OpenStartFormAction,
@@ -139,6 +141,30 @@ def _map_html_validation_error(
     )
     violations = tuple(violation for violation in parsed if violation is not None)
     return HtmlValidationError(violations) if violations else None
+
+
+def _map_measure_in_use_error(exc: PipefyGraphQLError) -> MeasureInUseError | None:
+    """Return a ``MeasureInUseError`` for a ``MEASURE_IN_USE`` error; else ``None``.
+
+    The API lists the measures on ``extensions.measureIds`` of the error. An error
+    that names none stays a plain ``PipefyGraphQLError``, whose message still says
+    what failed.
+    """
+    ids: list[str] = []
+    for err in exc.errors:
+        if not isinstance(err, dict):
+            continue
+        extensions = err.get("extensions")
+        if not isinstance(extensions, dict):
+            continue
+        code = extensions.get("code")
+        if not isinstance(code, str) or code.strip().upper() != "MEASURE_IN_USE":
+            continue
+        listed = extensions.get("measureIds")
+        if isinstance(listed, list):
+            ids.extend(str(value) for value in listed)
+    unique_ids = tuple(dict.fromkeys(ids))
+    return MeasureInUseError(unique_ids) if unique_ids else None
 
 
 def _serialize_interfaces_json(value: dict[str, Any] | list[Any]) -> str:
@@ -930,6 +956,86 @@ class PortalService:
         return _with_uuid_alias(
             {"id": element_id, "actions": sent_actions, "editable": sent_editable}
         )
+
+    async def set_interface_measures(
+        self,
+        page_id: str,
+        element_id: str,
+        measures: list[dict[str, Any]],
+        *,
+        interface_uuid: str,
+    ) -> dict[str, Any]:
+        """Replace the measures of an HTML interface's ``customCode`` element.
+
+        Reads the element first and stores the measures as ``metadata.measures``.
+        Every other metadata key (the actions included), the data sources and
+        ``editable`` are sent back unchanged, since the update replaces them.
+        The API checks each measure against the sources sent in the same call,
+        so set the sources with ``set_interface_sources`` first.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            measures: The element's complete measure list; ``[]`` removes them
+                all. Sent as given, apart from the list checks below: the API
+                decides what a valid measure is.
+            interface_uuid: HTML interface holding the page.
+
+        Returns:
+            The element ``id`` (and ``uuid``) and the ``measures`` sent. This
+            echoes the input once ``updateElement`` reports success; it is not
+            read back. Call ``get_html_interface`` for the stored
+            ``metadata.measures``.
+
+        Raises:
+            pydantic.ValidationError: ``measures`` has more than 20 items, an
+                item that is not an object, or a repeated ``id``; nothing is
+                sent.
+            ValueError: The element is not on page ``page_id``, is not
+                ``customCode``, or the update reports ``success=false``.
+            PortalPermissionError: The caller cannot update the interface.
+            MeasureInUseError: The API refused to drop measures that the
+                published HTML still binds; nothing is stored.
+            PipefyGraphQLError: No interface has ``interface_uuid``, or the API
+                refused a measure; nothing is stored.
+        """
+        parsed = InterfaceMeasures.model_validate(measures)
+        element = _stored_custom_code_element(
+            await self.get_html_interface(interface_uuid),
+            interface_uuid=interface_uuid,
+            page_id=page_id,
+            element_id=element_id,
+            setting="measures",
+        )
+        metadata = element.get("metadata")
+        try:
+            data = await _execute_query_with_portal_errors(
+                self.execute_interfaces_query,
+                UPDATE_ELEMENT_MUTATION,
+                {
+                    "input": {
+                        "element_id": element_id,
+                        "page_id": page_id,
+                        "metadata": _serialize_interfaces_json(
+                            {
+                                **(metadata if isinstance(metadata, dict) else {}),
+                                "measures": parsed.root,
+                            }
+                        ),
+                        "editable": element["editable"],
+                        "data_sources": _normalize_portal_data_sources(
+                            element.get("dataSources") or []
+                        ),
+                    }
+                },
+            )
+        except PipefyGraphQLError as exc:
+            in_use = _map_measure_in_use_error(exc)
+            if in_use is not None:
+                raise in_use from exc
+            raise
+        _require_update_success(data, element_id=element_id, page_id=page_id)
+        return _with_uuid_alias({"id": element_id, "measures": parsed.root})
 
     async def get_interface_html_guidelines(
         self, *, include_design_system: bool = False

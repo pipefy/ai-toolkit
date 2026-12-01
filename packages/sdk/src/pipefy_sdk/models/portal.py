@@ -524,10 +524,37 @@ class InterfaceActions(RootModel[list[InterfaceAction]]):
         return self
 
 
+MAX_CUSTOM_CODE_MEASURES = 20
+
+
+class InterfaceMeasures(RootModel[list[dict[str, Any]]]):
+    """The complete measure list of an HTML interface's ``customCode`` element.
+
+    Only the shape of the list is checked here: at most 20 measures, each an
+    object, with its own ``id`` when it has one. The API owns every other
+    measure rule (operations, operands, filters), so it is the one to refuse
+    them. ``[]`` is an element with no measures.
+    """
+
+    root: list[dict[str, Any]] = Field(max_length=MAX_CUSTOM_CODE_MEASURES)
+
+    @model_validator(mode="after")
+    def measure_ids_are_unique(self) -> Self:
+        ids = [
+            measure["id"] for measure in self.root if isinstance(measure.get("id"), str)
+        ]
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            msg = f"Each measure needs its own id; repeated: {', '.join(repeated)}."
+            raise ValueError(msg)
+        return self
+
+
 __all__ = [
     "INTERFACE_ACTION_KINDS",
     "MAX_CUSTOM_CODE_ACTIONS",
     "MAX_CUSTOM_CODE_DATA_SOURCES",
+    "MAX_CUSTOM_CODE_MEASURES",
     "MAX_DATA_SOURCE_FIELD_KEYS",
     "CreatePortalElementInput",
     "CreatePortalInput",
@@ -536,6 +563,7 @@ __all__ = [
     "InterfaceActions",
     "InterfaceDataSource",
     "InterfaceDataSources",
+    "InterfaceMeasures",
     "OpenCardAction",
     "OpenRecordAction",
     "OpenStartFormAction",
