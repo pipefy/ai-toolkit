@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib
 import json
 import logging
@@ -569,6 +570,10 @@ _HTML_GUIDELINES_GRAPHQL = {
     "cssRules": [
         {"code": "CSS_IMPORT_FORBIDDEN", "message": "No @import.", "subject": "@import"}
     ],
+    "customElements": {
+        "instructions": ["Use only the attributes listed for a tag."],
+        "elements": [{"tag": "flow-chart", "attributes": {"x-key": "Category field"}}],
+    },
     "dataPfyVocabulary": [
         {
             "attribute": "data-pfy-limit",
@@ -633,7 +638,7 @@ async def test_get_html_interface_returns_pages_with_html_documents() -> None:
 async def test_get_interface_html_guidelines_returns_the_full_shape() -> None:
     """get_interface_html_guidelines returns the guidelines payload unchanged."""
     service, _public, _interfaces_executor = _make_interfaces_service(
-        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+        {"interfaceHtmlGuidelines": copy.deepcopy(_HTML_GUIDELINES_GRAPHQL)},
     )
 
     result = await service.get_interface_html_guidelines()
@@ -2617,6 +2622,7 @@ def test_get_interface_html_guidelines_selects_every_guideline_field():
         "allowedTags",
         "authoringNotes",
         "cssRules",
+        "customElements",
         "dataPfyVocabulary",
         "designSystem",
         "errorCodes",
@@ -2643,6 +2649,12 @@ def test_get_interface_html_guidelines_selects_every_guideline_field():
         "code",
         "description",
     }
+
+    custom_elements = _selected_field(
+        guidelines.selection_set.selections, "customElements"
+    )
+    assert custom_elements.selection_set is None
+    assert not custom_elements.directives
 
     design_system = _selected_field(guidelines.selection_set.selections, "designSystem")
     (directive,) = design_system.directives
