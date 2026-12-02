@@ -994,8 +994,8 @@ class PortalService:
             ValueError: The element is not on page ``page_id``, is not
                 ``customCode``, or the update reports ``success=false``.
             PortalPermissionError: The caller cannot update the interface.
-            MeasureInUseError: The API refused to drop measures that the
-                published HTML still binds; nothing is stored.
+            MeasureInUseError: The API refused to drop or rename measures that
+                the published HTML still binds; nothing is stored.
             PipefyGraphQLError: No interface has ``interface_uuid``, or the API
                 refused a measure; nothing is stored.
         """

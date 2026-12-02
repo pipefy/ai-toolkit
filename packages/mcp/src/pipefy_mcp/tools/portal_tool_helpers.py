@@ -221,7 +221,7 @@ def map_interface_measure_error_to_message(
     """Map failures of ``set_interface_measures`` to agent-friendly messages.
 
     As ``map_interface_action_error_to_message``, plus ``MEASURE_IN_USE``: the
-    API refused to drop a measure the published HTML still binds
+    API refused to drop or rename a measure the published HTML still binds
     (``MeasureInUseError``), so the message names those measures and says to
     remove their ``data-pfy-measure`` or ``data-pfy-chart`` bindings first. The
     API's own text for a refused measure passes through, since it says which

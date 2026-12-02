@@ -2446,7 +2446,7 @@ class PipefyClient:
                 ``customCode``, or the update reports ``success=false``.
             PortalPermissionError: The caller cannot update the interface.
             MeasureInUseError: The published HTML still binds a measure the
-                list drops; nothing is stored.
+                list drops or renames; nothing is stored.
             PipefyGraphQLError: No interface has ``interface_uuid``, or the API
                 refused a measure; nothing is stored.
         """

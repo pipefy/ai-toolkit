@@ -154,7 +154,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 - **A button runs no action.** Its `data-pfy-action` names no declared action (the button then ends with `data-pfy-state="error"`), an `openRecord` or `triggerAutomation` button sits outside a record, or an `openCard` is not an `<a>` inside a record. Compare the HTML with the element's `metadata.actions` from `get_interface_html`.
 - **An action was rejected.** A `sourceId` or `repoId` the element does not declare, or `fieldKeys` outside the source, is refused before the update and nothing is stored. Set the sources first, then the actions.
 - **A measure was refused.** The message names the measure and the rule it broke; nothing is stored. Fix it and send the complete list again. Set the sources first: each measure is checked against the element's current sources.
-- **A measure cannot be removed.** The published HTML still binds it (`MEASURE_IN_USE`). Write the HTML without its `data-pfy-measure` or `data-pfy-chart` binding, then set the measures again.
+- **A measure cannot be removed or renamed.** The published HTML still binds it (`MEASURE_IN_USE`; a changed `id` counts as removing the old one). Write the HTML without its `data-pfy-measure` or `data-pfy-chart` binding, then set the measures again.
 - **A source update is refused because of an action or a measure.** Every element update rechecks the stored actions and measures, so one whose source, page or automation is gone blocks it. Change or drop it with `set_interface_actions` or `set_interface_measures`, then retry.
 
 ## See also

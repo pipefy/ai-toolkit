@@ -167,8 +167,9 @@ class HtmlValidationError(PipefyError):
 
 
 class MeasureInUseError(PipefyError):
-    """Raised when the API refuses to drop measures the published HTML still binds (``MEASURE_IN_USE``).
+    """Raised when the API refuses a list that drops or renames bound measures.
 
+    The error code is ``MEASURE_IN_USE``: the published HTML still binds them.
     Nothing was stored. ``measure_ids`` lists the measures to unbind first, at
     least one.
     """

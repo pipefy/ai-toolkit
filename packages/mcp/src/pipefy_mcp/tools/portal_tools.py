@@ -521,12 +521,13 @@ class PortalTools:
             again. At most 20 measures.
 
             The API checks measures against the element's current sources and
-            refuses to drop a measure the published HTML still binds, so set the
-            sources first, even if the user asks for the measures first: a
-            measure that reads a source passes only with a ``sourceId`` of an
-            already saved source (one that combines other measures, such as
-            ``ratio``, has no ``sourceId``).
-            To remove a measure the HTML uses, write the HTML without it first.
+            refuses to drop or rename a measure the published HTML still binds,
+            so set the sources first, even if the user asks for the measures
+            first: a measure that reads a source passes only with a ``sourceId``
+            of an already saved source (one that combines other measures, such
+            as ``ratio``, has no ``sourceId``).
+            To remove or rename a measure the HTML uses, write the HTML without
+            its binding first.
             A stored action that no longer passes the API's checks blocks every
             save of the element: fix it with ``set_interface_actions`` first.
 
