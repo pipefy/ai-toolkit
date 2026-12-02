@@ -3826,6 +3826,13 @@ def _measure_error(code: str, **extensions: object) -> dict:
             + [_measure_error("MEASURE_IN_USE", measureIds=["total"])],
             ("total",),
         ),
+        (
+            [
+                {"message": "refused", "extensions": {}},
+                _measure_error("MEASURE_IN_USE", measureIds=["total"]),
+            ],
+            ("total",),
+        ),
         ([_measure_error("MEASURE_IN_USE", measureIds=[7])], ("7",)),
         (
             [_measure_error(" measure_in_use ", measureIds=["total"])],
@@ -3851,6 +3858,7 @@ def _measure_error(code: str, **extensions: object) -> dict:
         "skips a non-dict error",
         "skips another code",
         "skips non-dict extensions",
+        "skips an error with no code",
         "stringifies an id",
         "normalises the code",
         "lists each measure once",
@@ -3886,10 +3894,8 @@ async def test_set_interface_measures_in_use_without_ids_stays_the_api_error(
         _interface_with_sources(), error
     )
 
-    with pytest.raises(PipefyGraphQLError, match="refused") as raised:
+    with pytest.raises(PipefyGraphQLError, match="refused"):
         await _set_request_measures(service, [])
-
-    assert not isinstance(raised.value, MeasureInUseError)
 
 
 def test_measure_in_use_error_is_a_pipefy_error_exported_at_the_top_level() -> None:
@@ -3897,6 +3903,12 @@ def test_measure_in_use_error_is_a_pipefy_error_exported_at_the_top_level() -> N
 
     assert pipefy_sdk.MeasureInUseError is MeasureInUseError
     assert issubclass(MeasureInUseError, PipefyError)
+
+
+def test_measure_in_use_error_names_the_measures_to_unbind() -> None:
+    assert str(MeasureInUseError(("open-count", "total"))) == (
+        "Measures still bound by the published HTML: open-count, total."
+    )
 
 
 def test_measure_in_use_error_needs_a_measure_id() -> None:
