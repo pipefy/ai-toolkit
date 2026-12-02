@@ -83,7 +83,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 
    A source is `{"id", "name", "repoId", "fieldKeys", "filters"}`. `repoId` is the repo's `uuid`. `fieldKeys` holds 1 to 30 keys: a custom field's `uuid` (not its `id`), or a built-in key such as `title` (the guidelines list built-in keys under `filters.fixedColumnNames`). `filters` is optional and follows the guidelines' filter format. `id` and `name` are unique within the element; the HTML reads the source by `id`. An element holds at most 10 sources.
 
-4. **Write the HTML** against the guidelines, binding each source by its `id` with the `dataPfyVocabulary` attributes.
+4. **Write the HTML** against the guidelines, binding each source by its `id` with the `dataPfyVocabulary` attributes. If the page shows measures, leave the `data-pfy-measure` and `data-pfy-chart` bindings out of this HTML: step 6 adds them once the measures are declared.
 
 5. **Create the interface** with its sources and HTML in one call:
 

@@ -3650,7 +3650,7 @@ async def test_set_interface_measures_keeps_actions_other_metadata_sources_and_e
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stored_metadata", [None, []])
+@pytest.mark.parametrize("stored_metadata", [None, [], "text", [1]])
 async def test_set_interface_measures_on_metadata_with_no_keys_stores_only_measures(
     stored_metadata: object,
 ) -> None:
@@ -3663,6 +3663,21 @@ async def test_set_interface_measures_on_metadata_with_no_keys_stores_only_measu
     assert json.loads(_sent_update_input(interfaces_executor)["metadata"]) == {
         "measures": [_OPEN_COUNT_MEASURE]
     }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_sources", [None, []])
+async def test_set_interface_measures_on_an_element_without_sources_sends_none(
+    stored_sources: object,
+) -> None:
+    read = _html_interface_with_custom_code()
+    read["interface"]["pages"][1]["elements"][0]["dataSources"] = stored_sources
+    service, interfaces_executor = _set_sources_service(read)
+
+    await _set_request_measures(service, [_OPEN_COUNT_MEASURE])
+
+    assert _sent_update_input(interfaces_executor)["data_sources"] == []
 
 
 @pytest.mark.unit
@@ -3840,10 +3855,10 @@ def _measure_error(code: str, **extensions: object) -> dict:
         ),
         (
             [
-                _measure_error("MEASURE_IN_USE", measureIds=["a", "b", "a"]),
-                _measure_error("MEASURE_IN_USE", measureIds=["b", "c"]),
+                _measure_error("MEASURE_IN_USE", measureIds=["b", "a", "b"]),
+                _measure_error("MEASURE_IN_USE", measureIds=["a", "c"]),
             ],
-            ("a", "b", "c"),
+            ("b", "a", "c"),
         ),
         (
             [
@@ -3909,6 +3924,10 @@ def test_measure_in_use_error_names_the_measures_to_unbind() -> None:
     assert str(MeasureInUseError(("open-count", "total"))) == (
         "Measures still bound by the published HTML: open-count, total."
     )
+
+
+def test_measure_in_use_error_keeps_its_ids_as_a_tuple() -> None:
+    assert MeasureInUseError(["a", "b"]).measure_ids == ("a", "b")  # type: ignore[arg-type]
 
 
 def test_measure_in_use_error_needs_a_measure_id() -> None:

@@ -513,7 +513,9 @@ class PortalTools:
 
             A base measure (``count``, ``sum``, ``avg``, ``min``, ``max``) may also
             carry ``filter``, singular: a filter tree in the format of a data
-            source's filters, which ``get_interface_html_guidelines`` describes.
+            source's filters, plus the measure rules that
+            ``get_interface_html_guidelines`` describes (for example, every
+            column must be in the source's ``fieldKeys``).
             The API refuses an unknown key (``filters`` is one) and says which
             measure broke which rule; read its message and send the whole list
             again. At most 20 measures.
@@ -629,7 +631,8 @@ class PortalTools:
 
             Returns uuid, name, visibility, ``contentModeHtml``, and pages (each
             with elements carrying ``dataSources``, ``metadata`` (a customCode
-            element's declared actions are ``metadata.actions``), ``editable`` and
+            element's declared actions are ``metadata.actions`` and its measures
+            ``metadata.measures``), ``editable`` and
             ``htmlDocument``: ``content``, ``contentHash``, ``createdAt``). Raises
             on a grid-layout interface; use
             ``get_portal`` for those. The response includes both ``result``

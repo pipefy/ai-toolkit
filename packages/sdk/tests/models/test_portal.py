@@ -926,10 +926,10 @@ def test_interface_measures_rejects_a_repeated_id() -> None:
 
 
 @pytest.mark.unit
-def test_interface_measures_names_every_repeated_id() -> None:
-    with pytest.raises(ValidationError, match="repeated: a, b"):
+def test_interface_measures_names_every_repeated_id_in_sorted_order() -> None:
+    with pytest.raises(ValidationError, match="repeated: a, b, c"):
         InterfaceMeasures.model_validate(
-            [{"id": "b"}, {"id": "a"}, {"id": "b"}, {"id": "a"}]
+            [{"id": i} for i in ("c", "b", "a", "c", "b", "a")]
         )
 
 

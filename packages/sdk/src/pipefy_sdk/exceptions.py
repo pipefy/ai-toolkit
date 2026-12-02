@@ -175,7 +175,7 @@ class MeasureInUseError(PipefyError):
     def __init__(self, measure_ids: tuple[str, ...]) -> None:
         if not measure_ids:
             raise ValueError("MeasureInUseError needs at least one measure id.")
-        self.measure_ids = measure_ids
+        self.measure_ids = tuple(measure_ids)
         super().__init__(
             "Measures still bound by the published HTML: "
             + ", ".join(measure_ids)
