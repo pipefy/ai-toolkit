@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from _shared.live_settings import (
@@ -783,6 +784,120 @@ async def test_live_set_interface_actions_round_trip_keeps_metadata_and_sources(
     assert stored["editable"] is True
 
 
+async def _put_back_measures_element(
+    service: PortalService,
+    interface_uuid: str,
+    page_id: str,
+    element: dict,
+    original_measures: list,
+) -> None:
+    """Restore an element's sources and measures; each step runs even if one fails."""
+    steps = [
+        lambda: service.set_interface_measures(
+            page_id, element["id"], [], interface_uuid=interface_uuid
+        ),
+        lambda: service.set_interface_sources(
+            page_id,
+            element["id"],
+            element["dataSources"],
+            interface_uuid=interface_uuid,
+        ),
+    ]
+    if original_measures:
+        steps.append(
+            lambda: service.set_interface_measures(
+                page_id,
+                element["id"],
+                original_measures,
+                interface_uuid=interface_uuid,
+            )
+        )
+    failures: list[Exception] = []
+    for step in steps:
+        try:
+            await step()
+        except Exception as exc:
+            failures.append(exc)
+    if failures:
+        raise ExceptionGroup(
+            "The disposable interface was not fully restored", failures
+        )
+
+
+_RESTORE_ELEMENT = {"id": "el-1", "dataSources": [{"id": "src"}]}
+
+
+def _restore_service(**side_effects: Exception) -> MagicMock:
+    service = MagicMock()
+    service.set_interface_measures = AsyncMock(side_effect=side_effects.get("measures"))
+    service.set_interface_sources = AsyncMock(side_effect=side_effects.get("sources"))
+    return service
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_put_back_clears_measures_then_restores_sources_and_original_measures() -> (
+    None
+):
+    service = _restore_service()
+    original = [{"id": "kept"}]
+
+    await _put_back_measures_element(service, "u", "pg", _RESTORE_ELEMENT, original)
+
+    assert service.set_interface_measures.await_args_list == [
+        call("pg", "el-1", [], interface_uuid="u"),
+        call("pg", "el-1", original, interface_uuid="u"),
+    ]
+    service.set_interface_sources.assert_awaited_once_with(
+        "pg", "el-1", [{"id": "src"}], interface_uuid="u"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_put_back_skips_the_measures_write_when_there_were_none() -> None:
+    service = _restore_service()
+
+    await _put_back_measures_element(service, "u", "pg", _RESTORE_ELEMENT, [])
+
+    service.set_interface_measures.assert_awaited_once_with(
+        "pg", "el-1", [], interface_uuid="u"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_put_back_still_restores_sources_when_clearing_measures_fails() -> None:
+    service = _restore_service(measures=PipefyGraphQLError([{"message": "boom"}]))
+    service.set_interface_measures.side_effect = [
+        PipefyGraphQLError([{"message": "boom"}]),
+        None,
+    ]
+
+    with pytest.raises(ExceptionGroup) as raised:
+        await _put_back_measures_element(
+            service, "u", "pg", _RESTORE_ELEMENT, [{"id": "kept"}]
+        )
+
+    service.set_interface_sources.assert_awaited_once()
+    assert service.set_interface_measures.await_count == 2
+    assert [type(exc) for exc in raised.value.exceptions] == [PipefyGraphQLError]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_put_back_reports_every_failed_step() -> None:
+    service = _restore_service(
+        measures=PipefyGraphQLError([{"message": "one"}]),
+        sources=PipefyGraphQLError([{"message": "two"}]),
+    )
+
+    with pytest.raises(ExceptionGroup) as raised:
+        await _put_back_measures_element(service, "u", "pg", _RESTORE_ELEMENT, [])
+
+    assert len(raised.value.exceptions) == 2
+
+
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_live_set_interface_measures_round_trip_keeps_metadata_and_sources(
@@ -839,15 +954,13 @@ async def test_live_set_interface_measures_round_trip_keeps_metadata_and_sources
             await set_measures([{**measures[0], "op": "median"}])
         after_refusal = await live_portal_service.get_html_interface(interface_uuid)
     finally:
-        await set_measures([])
-        await live_portal_service.set_interface_sources(
+        await _put_back_measures_element(
+            live_portal_service,
+            interface_uuid,
             page_id,
-            element["id"],
-            element["dataSources"],
-            interface_uuid=interface_uuid,
+            element,
+            original_measures,
         )
-        if original_measures:
-            await set_measures(original_measures)
 
     stored = _stored_element(after, element["id"])
     assert result["measures"] == measures
