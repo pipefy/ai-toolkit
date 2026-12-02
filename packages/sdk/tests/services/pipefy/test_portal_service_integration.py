@@ -841,16 +841,17 @@ async def test_put_back_clears_measures_then_restores_sources_and_original_measu
 ):
     service = _restore_service()
     original = [{"id": "kept"}]
+    calls = MagicMock()
+    calls.attach_mock(service.set_interface_measures, "measures")
+    calls.attach_mock(service.set_interface_sources, "sources")
 
     await _put_back_measures_element(service, "u", "pg", _RESTORE_ELEMENT, original)
 
-    assert service.set_interface_measures.await_args_list == [
-        call("pg", "el-1", [], interface_uuid="u"),
-        call("pg", "el-1", original, interface_uuid="u"),
+    assert calls.mock_calls == [
+        call.measures("pg", "el-1", [], interface_uuid="u"),
+        call.sources("pg", "el-1", [{"id": "src"}], interface_uuid="u"),
+        call.measures("pg", "el-1", original, interface_uuid="u"),
     ]
-    service.set_interface_sources.assert_awaited_once_with(
-        "pg", "el-1", [{"id": "src"}], interface_uuid="u"
-    )
 
 
 @pytest.mark.unit
@@ -868,7 +869,7 @@ async def test_put_back_skips_the_measures_write_when_there_were_none() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_put_back_still_restores_sources_when_clearing_measures_fails() -> None:
-    service = _restore_service(measures=PipefyGraphQLError([{"message": "boom"}]))
+    service = _restore_service()
     service.set_interface_measures.side_effect = [
         PipefyGraphQLError([{"message": "boom"}]),
         None,
