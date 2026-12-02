@@ -3927,7 +3927,7 @@ def test_measure_in_use_error_names_the_measures_to_unbind() -> None:
 
 
 def test_measure_in_use_error_keeps_its_ids_as_a_tuple() -> None:
-    assert MeasureInUseError(["a", "b"]).measure_ids == ("a", "b")  # type: ignore[arg-type]
+    assert MeasureInUseError(["a", "b"]).measure_ids == ("a", "b")
 
 
 def test_measure_in_use_error_needs_a_measure_id() -> None:

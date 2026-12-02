@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -172,7 +173,7 @@ class MeasureInUseError(PipefyError):
     least one.
     """
 
-    def __init__(self, measure_ids: tuple[str, ...]) -> None:
+    def __init__(self, measure_ids: Sequence[str]) -> None:
         if not measure_ids:
             raise ValueError("MeasureInUseError needs at least one measure id.")
         self.measure_ids = tuple(measure_ids)
