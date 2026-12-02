@@ -234,9 +234,10 @@ def map_interface_measure_error_to_message(
     """
     if isinstance(exc, MeasureInUseError):
         return (
-            f"Measures still used by the page's HTML: {', '.join(exc.measure_ids)}. Remove "
-            "their data-pfy-measure or data-pfy-chart bindings with "
-            "write_interface_html, then set the measures again."
+            "Measures removed or renamed while the page's HTML still uses them: "
+            f"{', '.join(exc.measure_ids)}. Remove their data-pfy-measure or "
+            "data-pfy-chart bindings with write_interface_html, then set the "
+            "measures again."
         )
     return _map_interface_element_error(
         exc,

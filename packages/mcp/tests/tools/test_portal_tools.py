@@ -3999,9 +3999,9 @@ _MEASURE_REFUSAL = (
     "Measure total: op must be one of count, sum, avg, min, max, ratio, difference, add"
 )
 _MEASURE_IN_USE_MESSAGE = (
-    "Measures still used by the page's HTML: open-count, total. Remove their "
-    "data-pfy-measure or data-pfy-chart bindings with write_interface_html, then "
-    "set the measures again."
+    "Measures removed or renamed while the page's HTML still uses them: "
+    "open-count, total. Remove their data-pfy-measure or data-pfy-chart bindings "
+    "with write_interface_html, then set the measures again."
 )
 
 
