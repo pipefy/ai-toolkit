@@ -25,7 +25,7 @@ Use a clone of `pipefy/ai-toolkit` with no uncommitted changes, with Python, `uv
 
 PyPI Trusted Publishers must cover all workspace distributions under `.github/workflows/release.yml`. The workflow uses OIDC, a short-lived publishing credential. It does not require a PyPI token in the clone.
 
-An administrator must apply the repository rules in [Activation](#activation) before the first release. The command refuses publication when those rules are absent.
+An administrator must apply the repository rules in [Activation](#activation) before the first release. The command stops before publication when the rules for the candidate branch, the version tag, or `main` are absent. It does not check the `release-ledger` rule or the workflow permissions.
 
 The files in `main` must match its published version tag. `release-pr`, `doctor`, and `publish` stop otherwise with "main differs from its published tag". If the files differ, stop for maintainer review before preparing or selecting another release. Promotion preserves this condition.
 
