@@ -247,7 +247,7 @@ Nested GraphQL/internal_api `success: false` → MCP top-level `{ success: false
 | `get_interface_repo_fields` | `pipefy portal html-interface repo-fields --repo-uuid <uuid> [--interface-uuid <uuid>]` |
 | `set_interface_sources` | `pipefy portal html-interface set-sources --interface-uuid <uuid> --page-id <id> --element-id <id> --data-sources '[…]'` |
 | `set_interface_actions` | `pipefy portal html-interface set-actions --interface-uuid <uuid> --page-id <id> --element-id <id> --actions '[…]' [--editable/--no-editable]` |
-| `set_interface_measures` | Not shipped yet (deferred in `docs/parity.md`): use the MCP tool. |
+| `set_interface_measures` | `pipefy portal html-interface set-measures --interface-uuid <uuid> --page-id <id> --element-id <id> --measures '[…]'` |
 
 ---
 
