@@ -17,8 +17,8 @@ All commands sit under `pipefy portal html-interface`, except deleting a duplica
 | `set_interface_sources` | `pipefy portal html-interface set-sources` |
 | `write_interface_html` | `pipefy portal html-interface write` |
 | `set_interface_actions` | `pipefy portal html-interface set-actions` |
-| `delete_portal` (duplicate cleanup) | `pipefy portal delete` |
 | `set_interface_measures` | `pipefy portal html-interface set-measures` |
+| `delete_portal` (duplicate cleanup) | `pipefy portal delete` |
 
 ```bash
 pipefy portal html-interface guidelines

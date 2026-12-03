@@ -4137,11 +4137,17 @@ _SET_MEASURES_ARGV = [
 _CLI_MEASURES = [
     {"id": "open-count", "label": "Open", "op": "count", "sourceId": "open-requests"},
     {
+        "id": "all-count",
+        "label": "All",
+        "op": "count",
+        "sourceId": "open-requests",
+    },
+    {
         "id": "open-share",
         "label": "Open share",
         "op": "ratio",
         "numerator": "open-count",
-        "denominator": "open-count",
+        "denominator": "all-count",
     },
 ]
 
@@ -4345,3 +4351,28 @@ def test_html_interface_set_measures_rejects_blank_id_exit_2(
 
     assert result.exit_code == 2
     mock_client.set_interface_measures.assert_not_called()
+
+
+def test_html_interface_set_measures_sends_ids_without_surrounding_whitespace(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-measures-padded-ids")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        return_value={"id": "el-1", "uuid": "el-1", "measures": []}
+    )
+    argv = [
+        "  " + value + "  " if value in {"html-uuid-1", "page-1", "el-1"} else value
+        for value in _SET_MEASURES_ARGV
+    ]
+
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        result = runner.invoke(app, [*argv, "--measures", "[]"])
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    mock_client.set_interface_measures.assert_awaited_once_with(
+        "page-1", "el-1", [], interface_uuid="html-uuid-1"
+    )
