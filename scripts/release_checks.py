@@ -127,7 +127,7 @@ def verify_installer_resolves(tag: str) -> None:
     print("Verifying install.sh resolves the latest release ...")
     output = _installer_dry_run()
     expected = f"Resolved tag: {tag}"
-    if expected not in output:
+    if expected not in output.splitlines():
         raise ReleaseError(
             f"install.sh dry-run did not report '{expected}'. Output:\n{output}"
         )

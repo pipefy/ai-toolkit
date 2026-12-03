@@ -124,6 +124,14 @@ def test_verify_installer_skips_rejects_no_resolution(monkeypatch) -> None:
         _checks.verify_installer_skips("v0.5.0-alpha.1")
 
 
+def test_verify_installer_resolves_rejects_a_prerelease_of_the_tag(monkeypatch) -> None:
+    monkeypatch.setattr(
+        _checks, "_installer_dry_run", lambda: "Resolved tag: v1.1.0-beta.1\n"
+    )
+    with pytest.raises(_checks.ReleaseError, match="did not report"):
+        _checks.verify_installer_resolves("v1.1.0")
+
+
 @pytest.mark.parametrize("alpha", [False, True])
 def test_installer_failure_after_resolution_blocks_publication(monkeypatch, alpha):
     monkeypatch.setattr(
