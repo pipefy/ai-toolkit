@@ -46,15 +46,17 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 | `create_html_interface` | No | Create an interface and write its first page, with optional sources. |
 | `set_interface_sources` | No | Replace an element's data sources. |
 | `set_interface_actions` | No | Replace the actions an element's buttons run, and set whether viewers can save field edits. |
+| `set_interface_measures` | No | Replace the measures (counts, sums, ratios) an element's chart and number bindings show. |
 | `write_interface_html` | No | Replace and publish an element's HTML. |
 
 ## Rules that hold in every flow
 
 - **Read the guidelines first.** Call `get_interface_html_guidelines` before writing any HTML, and follow it. This skill does not repeat the rules: the guidelines are their single source, and they change with the platform. By default it leaves out `designSystem`, a component catalog several times the size of the rules. Ask for it with `include_design_system` only when styling the page.
 - **Bind data exactly as `dataPfyVocabulary` says.** It says what each `data-pfy-*` attribute does, for most which element it goes on, and the value it takes. The validator only checks that an attribute is allowed, so it accepts a binding in the wrong place.
-- **Every write is live.** `create_html_interface`, `write_interface_html`, `set_interface_sources`, and `set_interface_actions` change what visitors see at once. A specific request from the user ("rename the heading to X") is approval for that change. Before anything beyond it, such as rewriting markup they did not mention or removing a source they still use, show the user the change and get their approval.
+- **Every write is live.** `create_html_interface`, `write_interface_html`, `set_interface_sources`, `set_interface_measures`, and `set_interface_actions` change what visitors see at once. A specific request from the user ("rename the heading to X") is approval for that change. Before anything beyond it, such as rewriting markup they did not mention or removing a source they still use, show the user the change and get their approval.
 - **Keep the live page reading only declared sources.** HTML that reads a source id the element does not declare renders blank, with no error. Add a source before writing the HTML that reads it. Remove or rename a source only after the live HTML no longer reads it.
-- **Declare an action before the HTML runs it.** A `data-pfy-action` button runs only an action in the element's `metadata.actions`; an undeclared one runs no action. Order the calls sources, then actions, then HTML. A `data-pfy-editable` field saves a viewer's edit only on an `editable` element; `dataPfyVocabulary` says which edits the API then accepts.
+- **Declare a measure before the HTML binds it.** A `data-pfy-measure` or `data-pfy-chart` binding must name a measure in the element's `metadata.measures`: the API refuses a write that binds an undeclared id (`UNKNOWN_MEASURE`) and stores nothing. Do this only when `allowedDataPfyAttributes` in the guidelines lists `data-pfy-measure`, and bind as `dataPfyVocabulary` describes; if it does not list it, the guidelines do not support measures yet, so do not declare or bind them. When it does, declare measures before writing chart HTML, and order the calls sources, then measures, then actions, then HTML. If the user asks for the measures first, still save the sources first: a measure that reads a source passes only with a `sourceId` of an already saved source (one that combines other measures, such as `ratio`, has no `sourceId`).
+- **Declare an action before the HTML runs it.** A `data-pfy-action` button runs only an action in the element's `metadata.actions`; an undeclared one runs no action. A `data-pfy-editable` field saves a viewer's edit only on an `editable` element; `dataPfyVocabulary` says which edits the API then accepts.
 - **Fix every violation before writing again.** A rejected write stores nothing and lists every violation. Fix all of them in one pass, then write again. If the HTML came from the user, show them the violations and a version that follows the rules, and publish only once they agree.
 
 ## Steps — create a page
@@ -81,7 +83,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 
    A source is `{"id", "name", "repoId", "fieldKeys", "filters"}`. `repoId` is the repo's `uuid`. `fieldKeys` holds 1 to 30 keys: a custom field's `uuid` (not its `id`), or a built-in key such as `title` (the guidelines list built-in keys under `filters.fixedColumnNames`). `filters` is optional and follows the guidelines' filter format. `id` and `name` are unique within the element; the HTML reads the source by `id`. An element holds at most 10 sources.
 
-4. **Write the HTML** against the guidelines, binding each source by its `id` with the `dataPfyVocabulary` attributes.
+4. **Write the HTML** against the guidelines, binding each source by its `id` with the `dataPfyVocabulary` attributes. If the page shows measures and the guidelines list `data-pfy-measure`, leave the measure bindings out of this HTML: step 6 adds them once the measures are declared.
 
 5. **Create the interface** with its sources and HTML in one call:
 
@@ -91,7 +93,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 
    The result carries the new interface's `uuid` and its page and element ids. Tell the user the interface's name and `uuid`.
 
-6. **Declare actions** if the page has `data-pfy-action` buttons or `data-pfy-editable` fields, with the page and element ids from the result (see step 3 of the next section). Until then the buttons run no action.
+6. **Declare measures, then write the charts**, if the page binds measures and `allowedDataPfyAttributes` lists `data-pfy-measure`. The new element has no measures yet, and a write that binds an undeclared measure is refused with `UNKNOWN_MEASURE`, so create the interface in step 5 with HTML that leaves those bindings out. With the page and element ids from the result, declare the measures, then write the whole HTML with `write_interface_html` (steps 3 and 5 of the next section). **Declare actions** if the page has `data-pfy-action` buttons or `data-pfy-editable` fields (step 4 of the next section); until then the buttons run no action.
 
 ## Steps — change an existing page
 
@@ -110,19 +112,25 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
    set_interface_sources interface_uuid=<interface_uuid> page_id=<page_id> element_id=<element_id> data_sources=[...]
    ```
 
-3. **Declare actions** if the new HTML has `data-pfy-action` buttons or `data-pfy-editable` fields. Send the complete list, the current `metadata.actions` plus the new ones: it replaces them, and `[]` removes them all. Each action names a source by `sourceId` (`openRecord`, `triggerAutomation`) or a source's repo by `repoId` (`openStartForm`), except `openCard`, which names neither and links an `<a>` to its record's card; `dataPfyVocabulary` in the guidelines describes each kind. Pass `editable=true` only when the user wants viewers to save field edits.
+3. **Declare measures** if `allowedDataPfyAttributes` lists `data-pfy-measure` and the new HTML binds measures, for example a chart or a number tile. Send the complete list, the current `metadata.measures` plus the new ones: it replaces them, and `[]` removes them all. A base measure (`count`, `sum`, `avg`, `min`, `max`) reads one source by `sourceId`, and the field ops add a `field` that is a key in that source's `fieldKeys`: a numeric field uuid, or for `min` and `max` also a date, datetime or due date field or `created_at`, `updated_at`, `finished_at` or `due_date`; `ratio`, `difference` and `add` combine other measures by id. The API refuses a bad measure and says which one and why: fix it and send the whole list again.
+
+   ```text
+   set_interface_measures interface_uuid=<interface_uuid> page_id=<page_id> element_id=<element_id> measures=[{"id": "open-count", "label": "Open requests", "op": "count", "sourceId": "requests"}]
+   ```
+
+4. **Declare actions** if the new HTML has `data-pfy-action` buttons or `data-pfy-editable` fields. Send the complete list, the current `metadata.actions` plus the new ones: it replaces them, and `[]` removes them all. Each action names a source by `sourceId` (`openRecord`, `triggerAutomation`) or a source's repo by `repoId` (`openStartForm`), except `openCard`, which names neither and links an `<a>` to its record's card; `dataPfyVocabulary` in the guidelines describes each kind. Pass `editable=true` only when the user wants viewers to save field edits.
 
    ```text
    set_interface_actions interface_uuid=<interface_uuid> page_id=<page_id> element_id=<element_id> actions=[{"actionId": "approve", "kind": "triggerAutomation", "sourceId": "requests", "automationIds": [<automation_id>]}]
    ```
 
-4. **Write the new HTML**, starting from the document you read. Right before writing, read the interface again: if `contentHash` changed, someone else edited the page, so start again from the new document and show the user the change.
+5. **Write the new HTML**, starting from the document you read. Right before writing, read the interface again: if `contentHash` changed, someone else edited the page, so start again from the new document and show the user the change.
 
    ```text
    write_interface_html page_id=<page_id> element_id=<element_id> content=<document>
    ```
 
-5. **Remove or rename sources** the new HTML no longer reads, if the user wants them gone, with one more `set_interface_sources` call that sends the complete list. The update is refused while an action names a source the list drops, so drop or change those actions with `set_interface_actions` first.
+6. **Remove or rename sources** the new HTML no longer reads, if the user wants them gone, with one more `set_interface_sources` call that sends the complete list. The update is refused while an action or a measure names a source the list drops, so drop or change those with `set_interface_actions` or `set_interface_measures` first.
 
 ## Success criteria
 
@@ -132,9 +140,10 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 
 ## Failure modes
 
-- **The create succeeded but the write failed.** The interface exists with a blank page, and the error gives its `uuid`, `page_id`, and `element_id`. Resolve the error (fix the HTML for a rejection), then call `write_interface_html` with those ids. Do not call `create_html_interface` again: it would create a second, orphaned interface.
+- **The create succeeded but the write failed.** The interface exists with a blank page, and the error gives its `uuid`, `page_id`, and `element_id`. Resolve the error (declare the measures for `UNKNOWN_MEASURE` when the guidelines list `data-pfy-measure`, fix the HTML for any other rejection), then call `write_interface_html` with those ids. Do not call `create_html_interface` again: it would create a second, orphaned interface.
 - **The create returned no page to write into.** The interface may exist anyway, and the error gives its `uuid`. Check it with `get_interface_html` before doing anything else, and never retry the create blindly.
 - **The create failed and the error has no `uuid`.** The interface may exist anyway. Search for it with `list_interfaces` by name before any retry, and create again only if no new interface with that name appears.
+- **The write was refused with `UNKNOWN_MEASURE`.** The HTML binds a measure id the element has not declared, and nothing was stored. Declare it with `set_interface_measures` and write again (measures need the guidelines to list `data-pfy-measure`); do not remove the chart to get past the error. If the guidelines do not list `data-pfy-measure`, the HTML came from the user: show them the violation and do not declare measures.
 - **The HTML was rejected on a write.** Nothing was stored. Fix every listed violation against the guidelines and write again.
 - **A write failed without listing violations.** Read the page with `get_interface_html` to see what is stored, then write again once. If it fails again, stop and tell the user.
 - **The page renders blank sections.** The HTML reads a source id that the element does not declare, or one that was renamed or removed. Compare the HTML with `dataSources` from `get_interface_html`, then fix the sources or the HTML.
@@ -144,7 +153,9 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 - **Unsure what a source update stored.** `set_interface_sources` returns the sources as sent, not as stored. Read them back with `get_interface_html`.
 - **A button runs no action.** Its `data-pfy-action` names no declared action (the button then ends with `data-pfy-state="error"`), an `openRecord` or `triggerAutomation` button sits outside a record, or an `openCard` is not an `<a>` inside a record. Compare the HTML with the element's `metadata.actions` from `get_interface_html`.
 - **An action was rejected.** A `sourceId` or `repoId` the element does not declare, or `fieldKeys` outside the source, is refused before the update and nothing is stored. Set the sources first, then the actions.
-- **A source update is refused because of an action.** Every element update rechecks the stored actions, so one whose source, page or automation is gone blocks it. Change or drop that action with `set_interface_actions`, then retry.
+- **A measure was refused.** The message names the measure and the rule it broke; nothing is stored. Fix it and send the complete list again. Set the sources first: each measure is checked against the element's current sources.
+- **A measure cannot be removed or renamed.** The published HTML still binds it (`MEASURE_IN_USE`; a changed `id` counts as removing the old one). Write the HTML without its `data-pfy-measure` or `data-pfy-chart` binding, then set the measures again.
+- **A source update is refused because of an action or a measure.** Every element update rechecks the stored actions and measures, so one whose source, page or automation is gone blocks it. Change or drop it with `set_interface_actions` or `set_interface_measures`, then retry.
 
 ## See also
 

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **SDK / MCP / CLI `get_interface_html_guidelines`, custom elements**: the guidelines include `customElements`, the custom elements a page may use beyond `allowedTags`. It is returned even without `include_design_system`. `pipefy portal html-interface guidelines` prints it with the rest of the guidelines.
+- **SDK / MCP `set_interface_measures`**: `PipefyClient.set_interface_measures` and the MCP tool declare the measures a `customCode` element's `data-pfy-measure` bindings show (`count`, `sum`, `avg`, `min`, `max`, `ratio`, `difference`, `add`, with optional `filter`). The list replaces the element's `metadata.measures`; its other metadata keys, data sources and `editable` are read and sent back unchanged. Only the list's shape is checked before the call (at most 20, objects, unique `id`); the API's refusal of a measure is returned as it is, and a measure the published HTML still binds comes back with a message naming it. The tool is remote-safe, in the `interfaces` toolset. When the guidelines list `data-pfy-measure`, the `pipefy-html-interfaces` skill tells agents to declare measures before writing chart HTML.
 
 ### Changed
 

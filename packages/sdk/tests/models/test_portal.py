@@ -16,6 +16,7 @@ from pipefy_sdk.models.portal import (
     InterfaceActions,
     InterfaceDataSource,
     InterfaceDataSources,
+    InterfaceMeasures,
     OpenCardAction,
     OpenRecordAction,
     OpenStartFormAction,
@@ -891,3 +892,64 @@ def test_interface_action_kinds_lists_every_action_kind() -> None:
         "triggerAutomation",
         "openCard",
     )
+
+
+@pytest.mark.unit
+def test_interface_measures_keeps_each_measure_as_given() -> None:
+    measures = [
+        {"id": "open-count", "op": "count", "filters": [], "extra": 1},
+        {"op": "sum"},
+    ]
+
+    assert InterfaceMeasures.model_validate(measures).root == measures
+
+
+@pytest.mark.unit
+def test_interface_measures_accepts_an_empty_list_and_exactly_20() -> None:
+    assert InterfaceMeasures.model_validate([]).root == []
+    assert (
+        len(InterfaceMeasures.model_validate([{"id": f"m{i}"} for i in range(20)]).root)
+        == 20
+    )
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_more_than_20() -> None:
+    with pytest.raises(ValidationError):
+        InterfaceMeasures.model_validate([{"id": f"m{i}"} for i in range(21)])
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_a_repeated_id() -> None:
+    with pytest.raises(ValidationError, match="repeated: a"):
+        InterfaceMeasures.model_validate([{"id": "a"}, {"id": "b"}, {"id": "a"}])
+
+
+@pytest.mark.unit
+def test_interface_measures_names_every_repeated_id_in_sorted_order() -> None:
+    with pytest.raises(ValidationError, match="repeated: a, b, c"):
+        InterfaceMeasures.model_validate(
+            [{"id": i} for i in ("c", "b", "a", "c", "b", "a")]
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "measures",
+    [
+        [{"label": "A"}, {"label": "B"}],
+        [{"id": 7}, {"id": 7}],
+        [{"id": None}, {"id": None}],
+    ],
+    ids=["no id", "repeated non-string id", "repeated null id"],
+)
+def test_interface_measures_leaves_a_missing_or_non_string_id_to_the_api(
+    measures: list[dict],
+) -> None:
+    assert InterfaceMeasures.model_validate(measures).root == measures
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_an_item_that_is_not_an_object() -> None:
+    with pytest.raises(ValidationError):
+        InterfaceMeasures.model_validate(["open-count"])

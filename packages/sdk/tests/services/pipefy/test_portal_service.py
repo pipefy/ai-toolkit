@@ -27,6 +27,8 @@ from pydantic import ValidationError
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
+    PipefyError,
     PortalPermissionError,
 )
 from pipefy_sdk.graphql_executor import PipefyGraphQLError
@@ -3564,6 +3566,373 @@ async def test_set_interface_actions_permission_denied_raises_portal_permission_
 
     with pytest.raises(PortalPermissionError):
         await _set_request_actions(service)
+
+
+_OPEN_COUNT_MEASURE = {
+    "id": "open-count",
+    "label": "Open requests",
+    "op": "count",
+    "sourceId": "open-requests",
+}
+_TOTAL_AMOUNT_MEASURE = {
+    "id": "total-amount",
+    "label": "Total amount",
+    "op": "sum",
+    "sourceId": "open-requests",
+    "field": _REQUEST_AMOUNT_FIELD_UUID,
+}
+_AMOUNT_GAP_MEASURE = {
+    "id": "amount-gap",
+    "label": "Gap",
+    "op": "difference",
+    "of": ["total-amount", "open-count"],
+}
+_ALL_MEASURES = [_OPEN_COUNT_MEASURE, _TOTAL_AMOUNT_MEASURE, _AMOUNT_GAP_MEASURE]
+
+
+async def _set_request_measures(
+    service: PortalService, measures: list | None = None
+) -> dict:
+    return await service.set_interface_measures(
+        _HTML_PAGE_ID,
+        _HTML_ELEMENT_ID,
+        _ALL_MEASURES if measures is None else measures,
+        interface_uuid="html-uuid-1",
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_editable", [False, True])
+async def test_set_interface_measures_keeps_actions_other_metadata_sources_and_editable(
+    stored_editable: bool,
+) -> None:
+    """updateElement replaces metadata and sources, so both go back as read."""
+    service, interfaces_executor = _set_sources_service(
+        _interface_with_sources(
+            editable=stored_editable,
+            metadata={
+                **_HTML_ELEMENT_METADATA,
+                "actions": [_APPROVE_ACTION],
+                "measures": [_OPEN_COUNT_MEASURE],
+            },
+        )
+    )
+
+    await _set_request_measures(service)
+
+    assert interfaces_executor.execute_query.await_args_list == [
+        mock_call(GET_HTML_INTERFACE_QUERY, {"uuid": "html-uuid-1"}),
+        mock_call(
+            UPDATE_ELEMENT_MUTATION,
+            {
+                "input": {
+                    "element_id": _HTML_ELEMENT_ID,
+                    "page_id": _HTML_PAGE_ID,
+                    "metadata": json.dumps(
+                        {
+                            **_HTML_ELEMENT_METADATA,
+                            "actions": [_APPROVE_ACTION],
+                            "measures": _ALL_MEASURES,
+                        },
+                        separators=(",", ":"),
+                    ),
+                    "editable": stored_editable,
+                    "data_sources": [
+                        {**_OPEN_REQUESTS_SOURCE, "filters": _OPEN_FILTER_JSON},
+                        _ALL_SUPPLIERS_SOURCE,
+                    ],
+                }
+            },
+        ),
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_metadata", [None, [], "text", [1]])
+async def test_set_interface_measures_on_metadata_with_no_keys_stores_only_measures(
+    stored_metadata: object,
+) -> None:
+    service, interfaces_executor = _set_sources_service(
+        _interface_with_sources(metadata=stored_metadata)
+    )
+
+    await _set_request_measures(service, [_OPEN_COUNT_MEASURE])
+
+    assert json.loads(_sent_update_input(interfaces_executor)["metadata"]) == {
+        "measures": [_OPEN_COUNT_MEASURE]
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_sources", [None, []])
+async def test_set_interface_measures_on_an_element_without_sources_sends_none(
+    stored_sources: object,
+) -> None:
+    read = _html_interface_with_custom_code()
+    read["interface"]["pages"][1]["elements"][0]["dataSources"] = stored_sources
+    service, interfaces_executor = _set_sources_service(read)
+
+    await _set_request_measures(service, [_OPEN_COUNT_MEASURE])
+
+    assert _sent_update_input(interfaces_executor)["data_sources"] == []
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_empty_list_removes_every_measure() -> None:
+    service, interfaces_executor = _set_sources_service(
+        _interface_with_sources(
+            metadata={**_HTML_ELEMENT_METADATA, "measures": [_OPEN_COUNT_MEASURE]}
+        )
+    )
+
+    await _set_request_measures(service, [])
+
+    assert json.loads(_sent_update_input(interfaces_executor)["metadata"]) == {
+        **_HTML_ELEMENT_METADATA,
+        "measures": [],
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_sends_unknown_keys_for_the_api_to_judge() -> None:
+    """Measure rules belong to the API, so the SDK forwards what it is given."""
+    measure = {**_OPEN_COUNT_MEASURE, "filters": []}
+    service, interfaces_executor = _set_sources_service(_interface_with_sources())
+
+    await _set_request_measures(service, [measure])
+
+    assert json.loads(_sent_update_input(interfaces_executor)["metadata"])[
+        "measures"
+    ] == [measure]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_returns_the_measures_sent() -> None:
+    service, _interfaces_executor = _set_sources_service(_interface_with_sources())
+
+    result = await _set_request_measures(service)
+
+    assert result == {
+        "id": _HTML_ELEMENT_ID,
+        "uuid": _HTML_ELEMENT_ID,
+        "measures": _ALL_MEASURES,
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_rejects_invalid_list_before_any_call() -> None:
+    service, interfaces_executor = _set_sources_service(_interface_with_sources())
+
+    with pytest.raises(ValidationError):
+        await _set_request_measures(service, [_OPEN_COUNT_MEASURE] * 2)
+
+    interfaces_executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("page_id", "element_id", "element_type", "message"),
+    [
+        (_PAGE_ID_2, _HTML_ELEMENT_ID, "customCode", f"page_id='{_HTML_PAGE_ID}'"),
+        (
+            _HTML_PAGE_ID,
+            "missing-element",
+            "customCode",
+            "no page of interface 'html-uuid-1'",
+        ),
+        (_HTML_PAGE_ID, _HTML_ELEMENT_ID, "table", "measures go on an HTML interface"),
+    ],
+    ids=["on another page", "on no page", "not customCode"],
+)
+async def test_set_interface_measures_wrong_element_reads_but_sends_no_update(
+    page_id: str, element_id: str, element_type: str, message: str
+) -> None:
+    service, interfaces_executor = _set_sources_service(
+        _interface_with_sources(element_type=element_type)
+    )
+
+    with pytest.raises(ValueError, match=message):
+        await service.set_interface_measures(
+            page_id, element_id, [_OPEN_COUNT_MEASURE], interface_uuid="html-uuid-1"
+        )
+
+    interfaces_executor.execute_query.assert_awaited_once_with(
+        GET_HTML_INTERFACE_QUERY, {"uuid": "html-uuid-1"}
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_unsuccessful_update_raises_value_error() -> None:
+    service, _interfaces_executor = _set_sources_service(
+        _interface_with_sources(), {"updateElement": {"success": False}}
+    )
+
+    with pytest.raises(ValueError, match="success=false"):
+        await _set_request_measures(service)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_permission_denied_raises_portal_permission_error() -> (
+    None
+):
+    service, _interfaces_executor = _set_sources_service(
+        _interface_with_sources(), _PERMISSION_DENIED_ERROR
+    )
+
+    with pytest.raises(PortalPermissionError):
+        await _set_request_measures(service)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_measures_lets_the_api_refusal_through() -> None:
+    refusal = PipefyGraphQLError(
+        [
+            {
+                "message": "Measure 'x' op must be one of count, sum",
+                "extensions": {"code": "PIPEFY_RUNTIME"},
+            }
+        ]
+    )
+    service, _interfaces_executor = _set_sources_service(
+        _interface_with_sources(), refusal
+    )
+
+    with pytest.raises(PipefyGraphQLError, match="op must be one of"):
+        await _set_request_measures(service)
+
+
+def _measure_error(code: str, **extensions: object) -> dict:
+    return {"message": "refused", "extensions": {"code": code, **extensions}}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("errors", "expected_ids"),
+    [
+        (
+            [_measure_error("MEASURE_IN_USE", measureIds=["open-count", "total"])],
+            ("open-count", "total"),
+        ),
+        (
+            ["not a dict", _measure_error("MEASURE_IN_USE", measureIds=["total"])],
+            ("total",),
+        ),
+        (
+            [
+                _measure_error("PIPEFY_RUNTIME"),
+                _measure_error("MEASURE_IN_USE", measureIds=["total"]),
+            ],
+            ("total",),
+        ),
+        (
+            [{"message": "refused", "extensions": "not a dict"}]
+            + [_measure_error("MEASURE_IN_USE", measureIds=["total"])],
+            ("total",),
+        ),
+        (
+            [
+                {"message": "refused", "extensions": {}},
+                _measure_error("MEASURE_IN_USE", measureIds=["total"]),
+            ],
+            ("total",),
+        ),
+        ([_measure_error("MEASURE_IN_USE", measureIds=[7])], ("7",)),
+        (
+            [_measure_error(" measure_in_use ", measureIds=["total"])],
+            ("total",),
+        ),
+        (
+            [
+                _measure_error("MEASURE_IN_USE", measureIds=["b", "a", "b"]),
+                _measure_error("MEASURE_IN_USE", measureIds=["a", "c"]),
+            ],
+            ("b", "a", "c"),
+        ),
+        (
+            [
+                _measure_error("PIPEFY_RUNTIME", measureIds=["other"]),
+                _measure_error("MEASURE_IN_USE", measureIds=["total"]),
+            ],
+            ("total",),
+        ),
+    ],
+    ids=[
+        "lists the measures",
+        "skips a non-dict error",
+        "skips another code",
+        "skips non-dict extensions",
+        "skips an error with no code",
+        "stringifies an id",
+        "normalises the code",
+        "lists each measure once",
+        "ignores measureIds under another code",
+    ],
+)
+async def test_set_interface_measures_raises_measure_in_use_error(
+    errors: list, expected_ids: tuple[str, ...]
+) -> None:
+    service, _interfaces_executor = _set_sources_service(
+        _interface_with_sources(), PipefyGraphQLError(errors)
+    )
+
+    with pytest.raises(MeasureInUseError) as raised:
+        await _set_request_measures(service, [])
+
+    assert raised.value.measure_ids == expected_ids
+    assert isinstance(raised.value.__cause__, PipefyGraphQLError)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extensions",
+    [{}, {"measureIds": "total"}, {"measureIds": []}],
+    ids=["no measureIds", "measureIds not a list", "empty measureIds"],
+)
+async def test_set_interface_measures_in_use_without_ids_stays_the_api_error(
+    extensions: dict,
+) -> None:
+    error = PipefyGraphQLError([_measure_error("MEASURE_IN_USE", **extensions)])
+    service, _interfaces_executor = _set_sources_service(
+        _interface_with_sources(), error
+    )
+
+    with pytest.raises(PipefyGraphQLError, match="refused"):
+        await _set_request_measures(service, [])
+
+
+def test_measure_in_use_error_is_a_pipefy_error_exported_at_the_top_level() -> None:
+    import pipefy_sdk
+
+    assert pipefy_sdk.MeasureInUseError is MeasureInUseError
+    assert issubclass(MeasureInUseError, PipefyError)
+
+
+def test_measure_in_use_error_names_the_measures_to_unbind() -> None:
+    assert str(MeasureInUseError(("open-count", "total"))) == (
+        "Measures still bound by the published HTML: open-count, total."
+    )
+
+
+def test_measure_in_use_error_keeps_its_ids_as_a_tuple() -> None:
+    assert MeasureInUseError(["a", "b"]).measure_ids == ("a", "b")
+
+
+def test_measure_in_use_error_needs_a_measure_id() -> None:
+    with pytest.raises(ValueError, match="at least one measure id"):
+        MeasureInUseError(())
 
 
 def test_get_html_interface_selects_element_metadata_and_editable():

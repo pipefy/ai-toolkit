@@ -122,6 +122,7 @@ DOMAINS: dict[str, frozenset[str]] = {
             "list_portals",
             "publish_sub_portal",
             "set_interface_actions",
+            "set_interface_measures",
             "set_interface_sources",
             "sort_portal_pages",
             "write_interface_html",

@@ -18,6 +18,7 @@ All commands sit under `pipefy portal html-interface`, except deleting a duplica
 | `write_interface_html` | `pipefy portal html-interface write` |
 | `set_interface_actions` | `pipefy portal html-interface set-actions` |
 | `delete_portal` (duplicate cleanup) | `pipefy portal delete` |
+| `set_interface_measures` | Not shipped yet (deferred in [docs/parity.md](https://github.com/pipefy/ai-toolkit/blob/main/docs/parity.md)): use the MCP tool |
 
 ```bash
 pipefy portal html-interface guidelines

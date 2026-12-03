@@ -17,6 +17,7 @@ from pipefy_sdk import PipefyClient, PipefyGraphQLError
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
     PortalPermissionError,
 )
 from pipefy_sdk.models.portal import (
@@ -142,6 +143,7 @@ def mock_portal_client():
     client.get_interface_repo_fields = AsyncMock()
     client.set_interface_sources = AsyncMock()
     client.set_interface_actions = AsyncMock()
+    client.set_interface_measures = AsyncMock()
     client.list_html_interfaces = AsyncMock()
     client.get_html_interface = AsyncMock()
     client.write_html_document = AsyncMock()
@@ -3893,6 +3895,199 @@ async def test_set_interface_actions_maps_api_errors_for_agents(
 
     async with portal_session as session:
         result = await session.call_tool("set_interface_actions", _SET_ACTIONS_ARGS)
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
+
+
+_MEASURES = [
+    {
+        "id": "open-count",
+        "label": "Open requests",
+        "op": "count",
+        "sourceId": "open-requests",
+    },
+    {
+        "id": "total",
+        "label": "Total amount",
+        "op": "sum",
+        "sourceId": "open-requests",
+        "field": "field-uuid-1",
+    },
+]
+_SET_MEASURES_ARGS = {
+    "interface_uuid": "html-uuid-1",
+    "page_id": "page-uuid-1",
+    "element_id": "el-uuid-1",
+    "measures": _MEASURES,
+}
+
+
+@pytest.mark.anyio
+async def test_set_interface_measures_sends_the_measures_and_returns_them(
+    portal_session, mock_portal_client, extract_payload
+):
+    set_result = {"id": "el-uuid-1", "uuid": "el-uuid-1", "measures": _MEASURES}
+    mock_portal_client.set_interface_measures = AsyncMock(return_value=set_result)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_measures", _SET_MEASURES_ARGS)
+
+    mock_portal_client.set_interface_measures.assert_awaited_once_with(
+        "page-uuid-1", "el-uuid-1", _MEASURES, interface_uuid="html-uuid-1"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == set_result
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("measures", "message"),
+    [
+        (
+            [_MEASURES[0], _MEASURES[0]],
+            "measures: Each measure needs its own id; repeated: open-count.",
+        ),
+        (
+            [{"id": f"m{index}"} for index in range(21)],
+            "measures: List should have at most 20 items after validation, not 21",
+        ),
+        (
+            [_MEASURES[0], "total"],
+            "Input should be a valid dictionary",
+        ),
+    ],
+    ids=["repeated id", "more than 20", "not an object"],
+)
+async def test_set_interface_measures_rejects_invalid_list_before_any_call(
+    portal_session, mock_portal_client, measures, message
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_measures", {**_SET_MEASURES_ARGS, "measures": measures}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert message in payload["error"]["message"]
+    mock_portal_client.set_interface_measures.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("blank", ["interface_uuid", "page_id", "element_id"])
+async def test_set_interface_measures_rejects_blank_ids_before_any_call(
+    portal_session, mock_portal_client, extract_payload, blank
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_measures", {**_SET_MEASURES_ARGS, blank: " "}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == _blank_id_message(blank)
+    mock_portal_client.set_interface_measures.assert_not_awaited()
+
+
+_MEASURE_SOURCE_REFUSED = (
+    "Permission denied for a data source of this element: you can set its "
+    "measures only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+_MEASURE_REFUSAL = (
+    "Measure total: op must be one of count, sum, avg, min, max, ratio, difference, add"
+)
+_MEASURE_IN_USE_MESSAGE = (
+    "Measures removed or renamed while the page's HTML still uses them: "
+    "open-count, total. Remove their data-pfy-measure or data-pfy-chart bindings "
+    "with write_interface_html, then set the measures again."
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the interface"}]),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError(
+                [{"message": "x", "extensions": {"code": "RESOURCE_NOT_FOUND"}}]
+            ),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError([{"message": "Permission denied"}]),
+            _MEASURE_SOURCE_REFUSED,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PortalPermissionError(_PORTAL_PERMISSION_DENIED_MSG),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            MeasureInUseError(("open-count", "total")),
+            _MEASURE_IN_USE_MESSAGE,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": _MEASURE_REFUSAL,
+                        "extensions": {"code": "PIPEFY_RUNTIME"},
+                    }
+                ]
+            ),
+            _MEASURE_REFUSAL,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": _MEASURE_REFUSAL,
+                        "extensions": {"code": "INVALID_MEASURES"},
+                    }
+                ]
+            ),
+            _MEASURE_REFUSAL,
+        ),
+        (
+            ValueError("Element 'x' is a 'table' element"),
+            "Element 'x' is a 'table' element",
+        ),
+    ],
+    ids=[
+        "unknown interface",
+        "coded not found",
+        "source repo refused",
+        "coded refusal",
+        "interface refused",
+        "measure in use",
+        "measure refused by the api",
+        "invalid measures code",
+        "sdk",
+    ],
+)
+async def test_set_interface_measures_maps_api_errors_for_agents(
+    portal_session, mock_portal_client, extract_payload, error, message
+):
+    mock_portal_client.set_interface_measures = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_measures", _SET_MEASURES_ARGS)
 
     payload = extract_payload(result)
     assert payload["success"] is False
