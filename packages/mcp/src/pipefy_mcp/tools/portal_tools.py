@@ -484,15 +484,14 @@ class PortalTools:
         ) -> dict[str, Any]:
             """Replace the measures an HTML interface's customCode element can show.
 
-            Declare measures after ``set_interface_sources`` and before writing the
-            HTML that binds them: an element with ``data-pfy-measure="<id>"`` or
-            ``data-pfy-chart`` shows that measure's value, and the API refuses a
-            write that binds an undeclared id (``UNKNOWN_MEASURE``). The list
-            replaces the element's measures (``[]`` removes them all) and is stored
-            as ``metadata.measures``; the element's sources, actions and other
-            settings are kept. Each measure has ``id`` (1 to 64 letters, digits,
-            underscores or hyphens, unique within the element), ``label`` and
-            ``op``:
+            Declare measures after ``set_interface_sources`` and before writing
+            HTML that binds them, as ``get_interface_html_guidelines`` describes;
+            the API refuses a write that binds an undeclared id
+            (``UNKNOWN_MEASURE``). The list replaces the element's measures
+            (``[]`` removes them all) and is stored as ``metadata.measures``; the
+            element's sources, actions and other settings are kept. Each measure
+            has ``id`` (1 to 64 letters, digits, underscores or hyphens, unique
+            within the element), ``label`` and ``op``:
 
             - ``count``: ``sourceId``, the ``id`` of one of the element's
               sources. Example: ``{"id": "open-count", "label": "Open requests",
@@ -762,11 +761,10 @@ class PortalTools:
 
             Measures are declared on the created element, and the API refuses a
             write that binds an undeclared measure (``UNKNOWN_MEASURE``). To
-            create a page with charts, leave the ``data-pfy-measure`` and
-            ``data-pfy-chart`` bindings out of ``html`` here, declare the
-            measures with ``set_interface_measures`` using the page and element
-            uuids this returns, then write the whole HTML with
-            ``write_interface_html``.
+            create a page with charts, leave the measure bindings out of
+            ``html`` here, declare the measures with ``set_interface_measures``
+            using the page and element uuids this returns, then write the whole
+            HTML with ``write_interface_html``.
 
             Actions are declared on the created element, so a ``data-pfy-action``
             in ``html`` runs no action until ``set_interface_actions`` declares it,
