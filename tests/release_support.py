@@ -62,6 +62,9 @@ class FakeGitHub(GitHub):
         self.main_updates = 0
         self.fail_latest_response = False
         self.mergeable = [True]
+        # Reads of the promotion PR before GitHub marks it merged. None: never.
+        self.merged_after_reads = 0
+        self.merge_pending = False
         self.promotion_pr = {
             "state": "open",
             "merged": False,
@@ -69,6 +72,16 @@ class FakeGitHub(GitHub):
             "head": {"sha": "a" * 40, "repo": {"full_name": self.repo}},
             "base": {"ref": "main", "repo": {"full_name": self.repo}},
         }
+
+    def settle_merge(self, read=False):
+        if not self.merge_pending or self.merged_after_reads is None:
+            return
+        if self.merged_after_reads:
+            if read:
+                self.merged_after_reads -= 1
+            return
+        self.merge_pending = False
+        self.promotion_pr.update(merged=True, state="closed")
 
     def next_sha(self):
         self.counter += 1
@@ -161,7 +174,8 @@ class FakeGitHub(GitHub):
             if ref == "heads/main":
                 self.main_updates += 1
                 if update["afterOid"] == self.promotion_pr["merge_commit_sha"]:
-                    self.promotion_pr.update(merged=True, state="closed")
+                    self.merge_pending = True
+                    self.settle_merge()
                 if self.fail_main_response:
                     self.fail_main_response = False
                     raise GitHubError("Connection lost after promotion")
@@ -233,9 +247,13 @@ class FakeGitHub(GitHub):
                     }
                 ]
             }
+        if path.startswith("issues/") and path.endswith("/comments"):
+            return {}
         if path == "pulls/1":
             if payload:
                 self.promotion_pr.update(payload)
+            else:
+                self.settle_merge(read=True)
             mergeable = (
                 self.mergeable.pop(0) if len(self.mergeable) > 1 else self.mergeable[0]
             )

@@ -271,7 +271,43 @@ def record_merged_promotion(
         journal.save(release)
 
 
-def finish_promotion(github: GitHub, journal: Journal, release: Release) -> None:
+# GitHub marks the promotion PR merged some time after main moves, or leaves it open.
+MERGED_TIMEOUT_S = 60
+MERGED_POLL_INTERVAL_S = 3
+
+
+def close_promotion_pr(
+    github: GitHub,
+    release: Release,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Wait for GitHub to mark the promotion PR merged, then close a PR that stays open."""
+    deadline = clock() + MERGED_TIMEOUT_S
+    while True:
+        pull = github.api(f"pulls/{release.pr}")
+        if pull["state"] != "open" or clock() >= deadline:
+            break
+        sleep(MERGED_POLL_INTERVAL_S)
+    if pull["state"] != "open":
+        return
+    body = (
+        f"`main` is at the promotion commit {release.promotion}, which contains this candidate. "
+        "GitHub did not mark this PR merged, so the release command closed it."
+    )
+    github.api(f"issues/{release.pr}/comments", "POST", {"body": body})
+    github.api(f"pulls/{release.pr}", "PATCH", {"state": "closed"})
+
+
+def finish_promotion(
+    github: GitHub,
+    journal: Journal,
+    release: Release,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
     if release.kind == "alpha":
         raise ReleaseError("Alphas do not promote main.")
     if release.phase != "published" or not release.promotion:
@@ -279,7 +315,11 @@ def finish_promotion(github: GitHub, journal: Journal, release: Release) -> None
             "Publication and public installation tests must finish before promotion."
         )
     current = github.ref("heads/main")
-    if current != release.expected_main:
+    if current == release.promotion:
+        # The recorded SHA on main proves the promotion, whatever the PR state says.
+        commit = github.api(f"git/commits/{current}")
+        promotion_commit(release, commit, github.tree(release.candidate))
+    elif current != release.expected_main:
         record_merged_promotion(github, journal, release, current)
     else:
         commit = github.api(f"git/commits/{release.promotion}")
@@ -298,10 +338,7 @@ def finish_promotion(github: GitHub, journal: Journal, release: Release) -> None
         github.compare_and_update("main", release.expected_main, release.promotion)
     if github.ref("heads/main") != release.promotion:
         raise ReleaseError("main does not match the recorded promotion commit.")
-    if not github.api(f"pulls/{release.pr}")["merged"]:
-        raise ReleaseError(
-            "GitHub did not mark the promotion PR merged. Resume after the PR state updates."
-        )
+    close_promotion_pr(github, release, clock=clock, sleep=sleep)
     github.api(f"releases/{release.release_id}", "PATCH", {"make_latest": "true"})
     release.phase = "complete"
     journal.save(release)

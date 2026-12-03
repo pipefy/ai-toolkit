@@ -120,6 +120,8 @@ The update to `main` requires its exact recorded SHA through GitHub's `updateRef
 
 Keep the command running until it reports completion. If the agent or terminal disconnects after publication, run `resume vX` again. The command can recognize a completed promotion whose final response was lost.
 
+After `main` moves, the command waits up to one minute for GitHub to mark the promotion PR merged. If the PR stays open, the command adds a comment, closes the PR, and records completion. `main` at the recorded promotion commit proves the promotion, with or without the merged mark.
+
 After successful publication and public installation tests, `resume vX` can recover a manual merge of the recorded promotion PR. The PR must target `main` in the same repository and retain the recorded candidate as its head. `main` must point to that PR's merge commit. The commit must have the recorded base and candidate as parents, with exactly the candidate's files. The candidate branch and tag must still point to the recorded SHA. The command records the actual merge SHA without rebuilding or republishing packages.
 
 ## Publication and recovery
@@ -221,7 +223,7 @@ The command requires release protocol `1` and the publication pipeline in the ca
 
 Before enabling production publication, rehearse the protected promotion in a disposable repository with the same rules. Exercise consecutive releases, changed candidate or approval, a concurrent `main` update, partial uploads, missing originals, alphas, and hotfix reintegration. Use test package destinations for upload experiments. Do not use production package versions for a rehearsal.
 
-The rehearsal must also answer three questions that GitHub does not document. Does GitHub mark the promotion PR merged after the `updateRefs` update? Does a status posted with the workflow token satisfy a required check whose source is GitHub Actions? Does the test-merge commit keep its SHA while the promotion PR waits for more than a day?
+The rehearsal must also answer three questions that GitHub does not document. Does GitHub mark the promotion PR merged after the `updateRefs` update? The command completes the release in both cases, but the answer shows which PR state to expect. Does a status posted with the workflow token satisfy a required check whose source is GitHub Actions? Does the test-merge commit keep its SHA while the promotion PR waits for more than a day?
 
 Local tests cover Git history and simulated GitHub and package boundaries. They do not prove repository permissions, PyPI publisher configuration, or GitHub's protected-reference update behavior. If a rule rejects the exact promotion commit, stop and inspect it. Do not bypass it or substitute an unconstrained merge call.
 

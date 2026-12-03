@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import release_artifacts
 import release_checks
+import release_gates
 import release_pipeline
 from release_artifacts import (
     file_hash,
@@ -322,6 +323,78 @@ def test_lost_promotion_response_recovers_the_already_merged_candidate(github):
     finish_promotion(github, Journal(github), Journal(github).get(release.tag))
     assert github.recorded()["phase"] == "complete"
     assert github.main_updates == 1
+
+
+def test_promotion_waits_for_github_to_mark_the_pr_merged(github):
+    release = candidate(phase="published", promotion="c" * 40)
+    Journal(github).save(release)
+    github.statuses[release.promotion] = "success"
+    github.merged_after_reads = 2
+    ticks = iter(range(0, 100, 3))
+    slept = []
+    finish_promotion(
+        github,
+        Journal(github),
+        release,
+        clock=lambda: next(ticks),
+        sleep=slept.append,
+    )
+    assert slept == [3, 3]
+    assert github.promotion_pr["merged"]
+    assert github.recorded()["phase"] == "complete"
+    assert not any(path == "pulls/1" for path, _, _ in github.writes)
+
+
+def test_promotion_completes_when_github_never_marks_the_pr_merged(github):
+    release = candidate(phase="published", promotion="c" * 40)
+    Journal(github).save(release)
+    github.statuses[release.promotion] = "success"
+    github.merged_after_reads = None
+    ticks = iter([0, 100])
+    finish_promotion(
+        github,
+        Journal(github),
+        release,
+        clock=lambda: next(ticks),
+        sleep=lambda seconds: None,
+    )
+    assert github.refs["heads/main"] == release.promotion
+    assert github.recorded()["phase"] == "complete"
+    assert Journal(github).contents["active"] is None
+    assert github.promotion_pr["state"] == "closed"
+    [comment] = [
+        payload for path, _, payload in github.writes if path == "issues/1/comments"
+    ]
+    assert release.promotion in comment["body"]
+
+
+def test_resume_completes_a_promotion_that_github_never_marked_merged(
+    github, monkeypatch
+):
+    release = candidate(phase="published", promotion="c" * 40)
+    Journal(github).save(release)
+    github.refs["heads/main"] = release.promotion
+    monkeypatch.setattr(release_gates, "MERGED_TIMEOUT_S", 0)
+    resume(github, release.tag)
+    assert github.recorded()["phase"] == "complete"
+    assert Journal(github).contents["active"] is None
+    assert github.promotion_pr["state"] == "closed"
+    assert github.main_updates == 0
+
+
+@pytest.mark.parametrize("change", ["tree", "parents"])
+def test_resume_rejects_a_changed_promotion_commit_on_main(github, change):
+    release = candidate(phase="published", promotion="c" * 40)
+    Journal(github).save(release)
+    github.refs["heads/main"] = release.promotion
+    if change == "tree":
+        github.commits[release.promotion]["tree"] = {"sha": "e" * 40}
+    else:
+        github.commits[release.promotion]["parents"] = [{"sha": release.expected_main}]
+    with pytest.raises(ReleaseError, match="Promotion"):
+        resume(github, release.tag)
+    assert github.recorded()["phase"] == "published"
+    assert Journal(github).contents["active"] == release.tag
 
 
 def test_latest_metadata_failure_keeps_completion_recoverable(github):
