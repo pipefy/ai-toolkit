@@ -198,13 +198,13 @@ class GitHub:
                 "Promotion requires merge commits without a merge queue on main."
             )
         reviews = [rule for rule in rules if rule["type"] == "pull_request"]
-        if any(
-            "merge" not in rule["parameters"].get("allowed_merge_methods", ["merge"])
-            for rule in reviews
-        ):
-            raise ReleaseError(
-                "Permit merge commits in every pull request rule on main."
-            )
+        # A squash or rebase merge of the promotion PR gives main a commit that recovery rejects.
+        for rule in reviews:
+            methods = rule["parameters"].get("allowed_merge_methods")
+            if methods != ["merge"]:
+                raise ReleaseError(
+                    f"Permit only merge commits in every pull request rule on main: received allowed_merge_methods {methods!r}, expected ['merge']."
+                )
         if not any(
             rule["parameters"]["required_approving_review_count"] >= 1
             and rule["parameters"]["dismiss_stale_reviews_on_push"]

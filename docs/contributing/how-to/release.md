@@ -207,7 +207,7 @@ An administrator must configure these rules before the first candidate starts:
 3. For `main`, require a PR approval and dismiss stale approvals after new commits, with no bypass actors.
 4. For `main`, require the status check `release/published` with GitHub Actions selected as its source.
 5. Keep required status checks on `main` loose, without requiring the candidate to merge the latest `main` history.
-6. Permit merge commits on `main`. Do not require linear history or a merge queue.
+6. Permit only merge commits in every pull request rule on `main`. Do not require linear history or a merge queue. A squash or rebase merge of the promotion PR gives `main` a commit that `resume` rejects.
 7. Protect `release-ledger` against deletion and force pushes. Permit normal fast-forward updates by maintainers and Actions.
 8. Allow the Release workflow to write repository contents and commit statuses. Keep PyPI Trusted Publishers active for `release.yml`.
 

@@ -75,7 +75,16 @@ def test_release_rules_allow_the_frozen_candidate_flow():
 
 @pytest.mark.parametrize(
     "change",
-    ["missing", "wrong_app", "strict_additional_rule", "no_merge", "linear", "queue"],
+    [
+        "missing",
+        "wrong_app",
+        "strict_additional_rule",
+        "no_merge",
+        "merge_and_squash",
+        "merge_methods_unset",
+        "linear",
+        "queue",
+    ],
 )
 def test_incompatible_main_rules_stop_before_publication(change):
     github = RuleGitHub()
@@ -91,6 +100,10 @@ def test_incompatible_main_rules_stop_before_publication(change):
         github.main.append(strict)
     elif change == "no_merge":
         github.main[0]["parameters"]["allowed_merge_methods"] = ["squash"]
+    elif change == "merge_and_squash":
+        github.main[0]["parameters"]["allowed_merge_methods"] = ["merge", "squash"]
+    elif change == "merge_methods_unset":
+        del github.main[0]["parameters"]["allowed_merge_methods"]
     else:
         github.main.append(
             {"type": "required_linear_history" if change == "linear" else "merge_queue"}
