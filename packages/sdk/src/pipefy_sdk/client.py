@@ -1,7 +1,8 @@
-"""Facade that wires Pipefy domain services for MCP tools (delegation only)."""
+"""Facade that wires Pipefy domain services for MCP tools and the CLI."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,10 @@ from pipefy_sdk.automation_preflight import (
 )
 from pipefy_sdk.automation_simulation import SIMULATION_DEFAULT_WAIT_SECONDS
 from pipefy_sdk.exceptions import AiAgentConfigureError
+from pipefy_sdk.field_condition_planner import (
+    field_condition_actions_from_payload,
+    phase_fields_from_payload,
+)
 from pipefy_sdk.field_filters import (
     filter_editable_field_definitions,
     filter_fields_by_definitions,
@@ -33,6 +38,7 @@ from pipefy_sdk.graphql_executor import (
     AuthenticatedExecutor,
     GraphQLEndpoint,
     GraphQLExecutor,
+    PipefyGraphQLError,
 )
 from pipefy_sdk.graphql_inputs import (
     CreateFieldConditionInput,
@@ -67,6 +73,17 @@ from pipefy_sdk.models.portal import (
     InterfaceDataSource,
     PortalColor,
     PortalPageLayoutRow,
+)
+from pipefy_sdk.phase_transition import (
+    PhaseRef,
+    PhaseTransitionError,
+    RequiredField,
+    current_phase_from_card_payload,
+    empty_required_fields,
+    filled_field_ids_from_card_payload,
+    is_phase_transition_error,
+    move_targets_from_payload,
+    start_form_phase_id_from_card_payload,
 )
 from pipefy_sdk.services.advanced_automations_service import AdvancedAutomationsService
 from pipefy_sdk.services.ai_agent_service import AiAgentService
@@ -142,6 +159,8 @@ from pipefy_sdk.services.user_service import UserService
 from pipefy_sdk.services.webhook_service import WebhookService
 from pipefy_sdk.settings import PipefySettings
 from pipefy_sdk.telemetry import ClientDeployment, ClientSurface, telemetry_headers
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -277,7 +296,11 @@ class PipefyEngine:
 
 
 class PipefyClient:
-    """Facade client for Pipefy API operations (pure delegation).
+    """Facade client for Pipefy API operations.
+
+    Most methods delegate to one domain service. A few combine reads from
+    several services, such as :meth:`move_card_to_phase`, which reads why the
+    API refused a move.
 
     A session in the engine/session split: an identity-bound surface over the
     shared endpoints. Build one per request via :meth:`PipefyEngine.session`, or
@@ -1849,10 +1872,110 @@ class PipefyClient:
     async def move_card_to_phase(
         self, card_id: str | int, destination_phase_id: str | int
     ) -> dict:
-        """Move a card to a specific phase."""
-        return await self._card_service.move_card_to_phase(
-            card_id, destination_phase_id
+        """Move a card to a specific phase.
+
+        Raises:
+            PhaseTransitionError: The API refused the move. It keeps the API's
+                message and names the card's current phase, the phases it can
+                move to from there, and the required fields of that phase that
+                are empty on the card. The extra reads run only on this error,
+                and one that fails leaves its part unknown.
+        """
+        try:
+            return await self._card_service.move_card_to_phase(
+                card_id, destination_phase_id
+            )
+        except PipefyGraphQLError as exc:
+            if not is_phase_transition_error(exc):
+                raise
+            raise await self._explain_refused_move(
+                exc, str(card_id), str(destination_phase_id)
+            ) from exc
+
+    async def _explain_refused_move(
+        self, exc: PipefyGraphQLError, card_id: str, destination_phase_id: str
+    ) -> PhaseTransitionError:
+        """Read why a move was refused; each read is best effort on this error path."""
+        current_phase: PhaseRef | None = None
+        filled: frozenset[str] = frozenset()
+        start_form_id: str | None = None
+        valid_destinations: tuple[PhaseRef, ...] | None = None
+        required: tuple[RequiredField, ...] | None = None
+        try:
+            card_payload = await self._card_service.get_card_phase_and_field_values(
+                card_id
+            )
+            current_phase = current_phase_from_card_payload(card_payload)
+            filled = filled_field_ids_from_card_payload(card_payload)
+            start_form_id = start_form_phase_id_from_card_payload(card_payload)
+        except Exception:  # noqa: BLE001 - keep the API's error, not the read's
+            logger.info(
+                "Refused move: reading card %s failed; its phase is unknown",
+                card_id,
+                exc_info=True,
+            )
+        if current_phase is not None:
+            try:
+                targets = await self.get_phase_allowed_move_targets(current_phase.id)
+                valid_destinations = move_targets_from_payload(targets)
+            except Exception:  # noqa: BLE001
+                logger.info(
+                    "Refused move: reading the move targets of phase %s failed",
+                    current_phase.id,
+                    exc_info=True,
+                )
+            if current_phase.id == destination_phase_id:
+                required = ()
+            else:
+                required = await self._empty_required_fields(
+                    current_phase.id, start_form_id, filled
+                )
+        return PhaseTransitionError(
+            exc.errors,
+            card_id=card_id,
+            destination_phase_id=destination_phase_id,
+            current_phase=current_phase,
+            valid_destinations=valid_destinations,
+            required_fields=required,
         )
+
+    async def _empty_required_fields(
+        self, phase_id: str, start_form_id: str | None, filled: frozenset[str]
+    ) -> tuple[RequiredField, ...] | None:
+        """The required fields of ``phase_id`` not in ``filled``; ``None`` if unreadable.
+
+        The hide rules come from the phase and from the start form
+        (``start_form_id``), where the API stores a rule created for a phase.
+        When those reads fail, the fields come back with ``hidden_by_condition``
+        unknown.
+        """
+        try:
+            fields = phase_fields_from_payload(await self.get_phase_fields(phase_id))
+        except Exception:  # noqa: BLE001
+            logger.info(
+                "Refused move: reading the fields of phase %s failed",
+                phase_id,
+                exc_info=True,
+            )
+            return None
+        rule_phases = [phase_id]
+        if start_form_id is not None and start_form_id != phase_id:
+            rule_phases.append(start_form_id)
+        actions: list[dict[str, Any]] = []
+        for rule_phase in rule_phases:
+            try:
+                actions += field_condition_actions_from_payload(
+                    await self.get_field_conditions(rule_phase)
+                )
+            except Exception:  # noqa: BLE001
+                logger.info(
+                    "Refused move: reading the field conditions of phase %s "
+                    "failed; hidden_by_condition is unknown",
+                    rule_phase,
+                    exc_info=True,
+                )
+                return empty_required_fields(fields, filled, None)
+        return empty_required_fields(fields, filled, actions)
 
     async def update_card_field(
         self, card_id: str | int, field_id: str, new_value: Any

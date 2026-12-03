@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **SDK / MCP / CLI `get_interface_html_guidelines`, custom elements**: the guidelines include `customElements`, the custom elements a page may use beyond `allowedTags`. It is returned even without `include_design_system`. `pipefy portal html-interface guidelines` prints it with the rest of the guidelines.
 
+### Changed
+
+- **SDK / MCP / CLI `move_card_to_phase`, refused moves**: when Pipefy refuses a move (`PHASE_TRANSITION_ERROR`), `PipefyClient.move_card_to_phase` raises `PhaseTransitionError`, a `PipefyGraphQLError` subclass that keeps the API's `errors` and adds `current_phase`, `valid_destinations` and `required_fields` (the required fields of that phase that are empty on the card, each with `hidden_by_condition`). The message is the API's text, followed by the valid destinations when the destination is not one of them. Code that matched the old message text needs to match the new one. The MCP tool and `pipefy card move` return `success: false` with the same keys, and `pipefy card move` now exits 1 in text and `--json` alike.
+
 ### Fixed
 
 - **SDK / MCP / CLI field conditions, field slug in `field_address`**: `create_field_condition` and `update_field_condition` send a field slug in `field_address` as the field `internal_id`. Pipefy saves a slug there as sent. Then a move fails with a generic error for each card of the pipe that has an empty required field in its phase. The SDK reads the pipe's fields only when an address is not numeric. A value that is no field slug of the pipe, such as `title`, is sent as is. A slug that names two fields of the pipe is rejected before the request. A slug made only of digits is sent as is. For that field, copy the `internal_id` from `get_phase_fields` or `get_start_form_fields`.
@@ -19,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A rule saved with a slug before this change keeps it after an upgrade. To repair it, run `pipefy field-condition update <id> --extra '<json>'`. The JSON needs the full `condition`, with the `expressions_structure` that you want, and the current `actions`. The API rejects an update that sends `condition` without `actions`.
 
   Copy the complete actions from the original rule definition or a GraphQL query. For each action, preserve `whenEvaluator` and the target field or phase. If the rule has multiple expressions, copy its AND/OR grouping from the same source. `get_field_condition` omits `expressions_structure`, `whenEvaluator`, and phase targets. After the update, use `get_field_condition` to check the saved `field_address`.
+
+- **MCP `move_card_to_phase`**: a move refused both for a destination that is not connected and for an empty required field returned only the destination part. It now returns the API's whole message and the empty required fields.
 
 ## [0.5.8-beta.1] - 2026-11-19
 

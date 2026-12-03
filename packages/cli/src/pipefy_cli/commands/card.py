@@ -10,6 +10,7 @@ from pipefy_sdk import (
     CardSearch,
     CommentInput,
     DeleteCommentInput,
+    PhaseTransitionError,
     PipefyClient,
     UpdateCommentInput,
     copy_card_search,
@@ -22,6 +23,7 @@ from pipefy_cli.commands._common import (
     _CARDS_PAGE_SIZE_MAX,
     _CARDS_PAGE_SIZE_MIN,
     ID_POSITIONAL_CONTEXT_SETTINGS,
+    _format_transport_query_error,
     confirm_destructive,
     format_card_get_transport_query_error,
     parse_json_object,
@@ -453,12 +455,22 @@ def card_move(
     ),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """Move a card to another phase."""
+    """Move a card to another phase.
+
+    When Pipefy refuses the move, prints the API's error with its code on
+    stderr, as other commands do, and ``success: false`` on stdout with the
+    card's current phase, the phases it can move to from there and the
+    required fields of that phase that are empty on the card, then exits 1.
+    """
 
     async def factory(client: PipefyClient):
-        return await client.move_card_to_phase(card_id, phase_id)
+        try:
+            return await client.move_card_to_phase(card_id, phase_id)
+        except PhaseTransitionError as exc:
+            typer.echo(_format_transport_query_error(exc), err=True)
+            return {"success": False, "error": str(exc), **exc.details()}
 
-    run_cli_command(ctx, json_out, factory)
+    run_cli_command(ctx, json_out, factory, exit_1_on_unsuccessful=True)
 
 
 @card_app.command("fill", context_settings=ID_POSITIONAL_CONTEXT_SETTINGS)

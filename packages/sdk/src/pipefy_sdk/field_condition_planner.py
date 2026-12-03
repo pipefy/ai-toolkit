@@ -2,21 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
 ConditionPersistenceStatus = Literal["verified", "missing", "wrong_phase"]
 
 _HIDE_ACTION_IDS = frozenset({"hide", "hidden"})
-
-_REQUIRED_FIELD_LABEL_RE = re.compile(r'Field "([^"]+)" is required')
-
-_REQUIRED_HIDDEN_MOVE_HINT = (
-    " This field may be hidden by a field condition while still required; "
-    "clear required or remove the hide action before moving, or fill the "
-    "field if it is visible."
-)
 
 
 @dataclass(frozen=True)
@@ -132,48 +123,22 @@ def _action_id_is_hide(action_id: object) -> bool:
     return action_id.strip().lower() in _HIDE_ACTION_IDS
 
 
-def extract_required_field_label_from_error(message: str) -> str | None:
-    """Return the field label from a Pipefy required-field error, or ``None``.
-
-    Matches ASCII patterns such as ``Field "LABEL" is required`` (label text
-    inside the quotes is returned as-is).
-    """
-    match = _REQUIRED_FIELD_LABEL_RE.search(message)
-    if match is None:
-        return None
-    label = match.group(1)
-    return label if label else None
-
-
-def is_required_hidden_by_label(
-    field_definitions: list[Any] | None,
-    actions: list[Any] | None,
-    label: str,
-) -> bool:
-    """True when ``label`` names a required field targeted by a ``hide`` action."""
-    conflicts = set(find_required_hidden_fields(field_definitions, actions))
-    if not conflicts:
-        return False
-    for field in field_definitions or []:
-        if not isinstance(field, dict):
+def field_condition_actions_from_payload(payload: object) -> list[dict[str, Any]]:
+    """Flatten the actions of every rule in a ``get_field_conditions`` payload."""
+    if not isinstance(payload, dict):
+        return []
+    phase = payload.get("phase")
+    if not isinstance(phase, dict):
+        return []
+    rows = phase.get("fieldConditions")
+    if not isinstance(rows, list):
+        return []
+    actions: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
             continue
-        if field.get("label") != label:
+        row_actions = row.get("actions")
+        if not isinstance(row_actions, list):
             continue
-        if not field.get("required"):
-            continue
-        for key in ("internal_id", "id"):
-            value = field.get(key)
-            if value is not None and str(value) in conflicts:
-                return True
-    return False
-
-
-def enrich_required_field_move_message(
-    api_message: str,
-    *,
-    hidden_by_condition: bool,
-) -> str:
-    """Return ``api_message``, optionally appending a required+hidden move hint."""
-    if not hidden_by_condition:
-        return api_message
-    return f"{api_message.rstrip()}{_REQUIRED_HIDDEN_MOVE_HINT}"
+        actions.extend(action for action in row_actions if isinstance(action, dict))
+    return actions

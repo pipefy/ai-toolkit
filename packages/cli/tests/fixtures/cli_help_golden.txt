@@ -1495,6 +1495,11 @@ Usage: pipefy card move [OPTIONS] CARD_ID
 
  Move a card to another phase.
 
+ When Pipefy refuses the move, prints the API's error with its code on stderr,
+ as other commands do, and ``success: false`` on stdout with the card's current
+ phase, the phases it can move to from there and the required fields of that
+ phase that are empty on the card, then exits 1.
+
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    card_id      TEXT  Card id. [required]                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯

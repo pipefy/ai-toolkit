@@ -2,12 +2,10 @@
 
 import pytest
 
-from pipefy_mcp.tools.field_condition_planner import (
-    enrich_required_field_move_message,
+from pipefy_sdk.field_condition_planner import (
     evaluate_condition_persistence,
-    extract_required_field_label_from_error,
+    field_condition_actions_from_payload,
     find_required_hidden_fields,
-    is_required_hidden_by_label,
     phase_fields_from_payload,
 )
 
@@ -193,53 +191,18 @@ def test_phase_fields_from_payload_unwraps_fields_list():
 
 
 @pytest.mark.unit
-def test_extract_required_field_label_from_error_returns_label():
-    message = (
-        'Field "Hidden required note" is required! '
-        "Please fill it and you'll be ready to go!"
-    )
-    assert extract_required_field_label_from_error(message) == "Hidden required note"
-
-
-@pytest.mark.unit
-def test_extract_required_field_label_from_error_handles_invalid_inputs_prefix():
-    message = (
-        'Invalid inputs: Field "SF Hidden required" is required! '
-        "Please fill it and you'll be ready to go!"
-    )
-    assert extract_required_field_label_from_error(message) == "SF Hidden required"
-
-
-@pytest.mark.unit
-def test_extract_required_field_label_from_error_returns_none_when_unrelated():
-    assert extract_required_field_label_from_error("permission denied") is None
-    assert extract_required_field_label_from_error("Field is required") is None
-
-
-@pytest.mark.unit
-def test_is_required_hidden_by_label_true_when_label_matches_hide_target():
-    fields = [
-        {"id": "slug", "internal_id": "123", "label": "Foo", "required": True},
+def test_field_condition_actions_from_payload_flattens_every_rule():
+    payload = {
+        "phase": {
+            "fieldConditions": [
+                {"id": "fc-1", "actions": [{"phaseFieldId": "1", "actionId": "hide"}]},
+                {"id": "fc-2", "actions": None},
+                {"id": "fc-3", "actions": [{"phaseFieldId": "2", "actionId": "show"}]},
+            ]
+        }
+    }
+    assert field_condition_actions_from_payload(payload) == [
+        {"phaseFieldId": "1", "actionId": "hide"},
+        {"phaseFieldId": "2", "actionId": "show"},
     ]
-    actions = [{"phaseFieldId": "123", "actionId": "hide"}]
-    assert is_required_hidden_by_label(fields, actions, "Foo") is True
-
-
-@pytest.mark.unit
-def test_is_required_hidden_by_label_false_when_not_hidden_or_label_mismatch():
-    fields = [
-        {"id": "slug", "internal_id": "123", "label": "Foo", "required": True},
-        {"id": "other", "internal_id": "456", "label": "Bar", "required": True},
-    ]
-    actions = [{"phaseFieldId": "456", "actionId": "hide"}]
-    assert is_required_hidden_by_label(fields, actions, "Foo") is False
-    assert is_required_hidden_by_label(fields, actions, "Missing") is False
-
-
-@pytest.mark.unit
-def test_enrich_required_field_move_message_appends_hint_when_hidden():
-    api = 'Field "Foo" is required! Please fill it and you\'ll be ready to go!'
-    enriched = enrich_required_field_move_message(api, hidden_by_condition=True)
-    assert enriched.startswith(api)
-    assert "may be hidden by a field condition while still required" in enriched
-    assert enrich_required_field_move_message(api, hidden_by_condition=False) == api
+    assert field_condition_actions_from_payload({"phase": None}) == []

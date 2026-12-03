@@ -89,7 +89,7 @@ Use this workflow to place at least one card in each workflow phase (demos, QA c
 | `get_phase_allowed_move_targets` | Yes |
 | `move_card_to_phase` | No |
 
-Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required empty fields may prevent a move.
+Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required empty fields may prevent a move. When Pipefy refuses a move, the MCP tool and the CLI return `success: false` with the API's message, `current_phase`, `valid_destinations` and `required_fields` (the required fields of that phase that are empty on the card), and the SDK raises `PhaseTransitionError` with the same attributes. If `valid_destinations` includes the requested phase, the move failed for another reason, usually `required_fields`: fix that and retry the same move. Suggest another route only when `valid_destinations` rules out the requested phase. If `valid_destinations` is `null`, read the connections with `get_phase_allowed_move_targets` first. `hidden_by_condition: true` means a field condition can hide the field (the SDK reads the rules of the card's current phase and of the pipe's start form, where Pipefy stores a rule created for a phase); it does not check whether that rule applies to this card, so the field may be visible. `required_fields` can list a field that the move does not need, when a rule hides it on this card; the API's message names only the fields that block the move. `false` means no such rule was found, and `null` means the check did not run. Reaching a phase several connections away takes one move per connection, and each move can run automations or stop on required fields. Confirm such a route with the user before you run it.
 
 ### Steps
 
@@ -151,7 +151,7 @@ Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required emp
 | `fill_card_phase_fields` | No | Fill phase fields; filters to editable IDs. |
 | `update_card` | No | Update title, assignees, labels, due date, or fields. For list-valued **fields** (connections, attachments, checklists), prefer `field_updates` with `operation` ADD/REMOVE. Pipe labels and assignees are card attributes (`label_ids` / `assignee_ids`, replace-all), not fields — see Label operations. If `field_updates` is set, attribute args are discarded. For connectors, send related **card ids**. |
 | `update_card_field` | No | Single-field `updateCardField`; list-valued fields are **replace-all**. For connectors, values are related **card ids** (not display titles). Do not rebuild from `get_card` `value` (titles only); read ids via `get_card_relations`. Prefer `update_card` + ADD/REMOVE for fields. Pipe labels use `label_ids`, not this tool. |
-| `move_card_to_phase` | No | Call `get_phase_allowed_move_targets` first; required empty fields may block the move. |
+| `move_card_to_phase` | No | Call `get_phase_allowed_move_targets` first; required empty fields may block the move. A refused move reports `valid_destinations` and `required_fields` (SDK: `PhaseTransitionError`). |
 | `delete_card` | No | **Destructive; review and approve first.** |
 | `add_card_comment` | No | Add a text comment to a card. |
 | `update_comment` | No | Update an existing card comment. |
