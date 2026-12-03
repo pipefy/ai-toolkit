@@ -401,7 +401,8 @@ github_api_get() {
 
 # Use structural JSON parsing so authenticated API responses cannot select drafts.
 release_json() {
-    if command -v python3 >/dev/null 2>&1; then
+    # A pyenv or asdf shim can be on PATH and still fail to start.
+    if python3 -c '' >/dev/null 2>&1; then
         set -- python3 -c "$RELEASE_JSON_SCRIPT" "$@"
     elif [ "$DRY_RUN" -eq 0 ]; then
         set -- uv run --no-project --no-config python -c "$RELEASE_JSON_SCRIPT" "$@"

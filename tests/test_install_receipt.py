@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -344,6 +345,27 @@ def test_authenticated_installer_skips_draft_releases(tmp_path):
     assert result.returncode == 0, result.stderr
     assert f"release_tag={_TAG}" in _lines(home)
     assert "test-token" not in result.stdout + result.stderr
+
+
+def test_installer_resolves_releases_when_python3_cannot_start(tmp_path):
+    home = _home(tmp_path)
+    stub = _stub_path(tmp_path, home)
+    (stub / "python3").unlink()
+    _write_exec(stub / "python3", "#!/bin/sh\nexit 127\n")
+    _write_exec(
+        stub / "uv",
+        "#!/bin/sh\n"
+        'printf \'%s\\n\' "uv $*" >> "$STUBLOG"\n'
+        'if [ "$1" = run ]; then\n'
+        '    while [ "$1" != python ]; do shift; done\n'
+        "    shift\n"
+        f'    exec "{sys.executable}" "$@"\n'
+        "fi\n"
+        "exit 0\n",
+    )
+    result = _install(tmp_path, home, stub, args=("--yes", "--client", "none"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"release_tag={_TAG}" in _lines(home)
 
 
 def test_installer_rejects_an_explicit_draft_before_installing_tools(tmp_path):
