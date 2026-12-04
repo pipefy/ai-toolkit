@@ -9,17 +9,55 @@ GET_AUTOMATION_QUERY = gql(
     query automation($id: ID!) {
         automation(id: $id) {
             id
+            uuid
             name
+            url
             active
             event_id
             action_id
             actionEnabled
             disabledReason
+            runsOnlyInProduction
             created_at
+            updatedAt
+            createdBy {
+                id
+                name
+            }
+            updatedBy {
+                id
+                name
+            }
             event_repo {
                 id
                 name
             }
+            action_repo_v2 {
+                __typename
+                ... on Pipe {
+                    id
+                    name
+                }
+                ... on Table {
+                    id
+                    name
+                }
+            }
+            scheduler_frequency
+            schedulerCron {
+                minute
+                hour
+                dayOfMonth
+                month
+                dayOfWeek
+            }
+            searchFor {
+                id
+                field
+                operation
+                value
+            }
+            responseSchema
             event_params {
                 fromPhaseId
                 inPhaseId

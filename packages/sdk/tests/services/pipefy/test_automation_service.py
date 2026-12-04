@@ -943,3 +943,67 @@ def test_automation_listing_selects_trigger_and_condition(query):
         for field in condition_fields["expressions"].selection_set.selections
     }
     assert {"id", "structure_id", "field_address", "operation", "value"} <= expressions
+
+
+def _fields_of(selection_set):
+    """Map field name to node for one level of a GraphQL selection set."""
+    return {
+        node.name.value: node
+        for node in selection_set.selections
+        if getattr(node, "type_condition", None) is None
+    }
+
+
+def _fragments_of(selection_set):
+    """Map inline-fragment type condition to its field names."""
+    return {
+        node.type_condition.name.value: set(_fields_of(node.selection_set))
+        for node in selection_set.selections
+        if getattr(node, "type_condition", None) is not None
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automation_reads_fields_a_caller_needs_to_mirror_a_rule():
+    """A recurring rule must be auditable and copyable from one read."""
+    service, executor = _make_service({"automation": None})
+    await service.get_automation("101")
+
+    query, _ = executor.execute_query.call_args[0]
+    operation = query.document.definitions[0]
+    automation = _fields_of(operation.selection_set)["automation"]
+    fields = _fields_of(automation.selection_set)
+    assert {
+        "schedulerCron",
+        "scheduler_frequency",
+        "searchFor",
+        "responseSchema",
+        "action_repo_v2",
+        "uuid",
+        "url",
+        "updatedAt",
+        "createdBy",
+        "updatedBy",
+        "runsOnlyInProduction",
+    } <= fields.keys()
+    assert set(_fields_of(fields["schedulerCron"].selection_set)) == {
+        "minute",
+        "hour",
+        "dayOfMonth",
+        "month",
+        "dayOfWeek",
+    }
+    assert set(_fields_of(fields["searchFor"].selection_set)) == {
+        "id",
+        "field",
+        "operation",
+        "value",
+    }
+    repo = fields["action_repo_v2"].selection_set
+    assert "__typename" in _fields_of(repo)
+    assert _fragments_of(repo) == {"Pipe": {"id", "name"}, "Table": {"id", "name"}}
+    for user_field in ("createdBy", "updatedBy"):
+        assert set(_fields_of(fields[user_field].selection_set)) == {"id", "name"}
+    assert "related_cards" not in fields
+    assert "executionMetrics" not in fields

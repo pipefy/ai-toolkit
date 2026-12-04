@@ -46,7 +46,7 @@ Create traditional, task, and AI automations with `active=false` for an off case
 | Operation | Purpose |
 | ------------ | --------- |
 | `get_automations` | List rules with `event_id`, `event_params`, `condition`, `actionEnabled`, and `disabledReason`. Empty condition expressions are API placeholders, not active filters. Pages hold at most 50 rules; continue with `after` before concluding a rule or filter does not exist. |
-| `get_automation` | Single automation with full rule config — returns `event_params` and `action_params` (including `aiParams` for AI rules). |
+| `get_automation` | Single automation with full rule config: returns `event_params` and `action_params` (including `aiParams` for AI rules). To copy a recurring (`scheduler`) rule, read `schedulerCron`, `scheduler_frequency`, and `searchFor`, and send them under the same names in `extra_input`. Do not copy a `schedulerCron` with all fields null, because the input requires a string in all five fields. `action_repo_v2` is the pipe or table where the action runs. Send its `id` as `action_repo_id`. |
 | `create_automation` | Create an if/then rule. `active` defaults to true. First-class typed `condition` (see [Conditions](#conditions--gate-a-rule-on-field-tests)); other fields via `extra_input`. |
 | `update_automation` | Patch a rule: first-class typed `condition` (see [Conditions](#conditions--gate-a-rule-on-field-tests)) and/or `extra_input`. |
 | `delete_automation` | Destructive delete. |

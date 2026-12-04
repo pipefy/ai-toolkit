@@ -104,6 +104,17 @@ class AutomationTools:
             ``event_id`` / ``action_id`` via ``get_automation_events`` and ``get_automation_actions``
             on the target pipe, then call ``create_automation``.
 
+            To copy a recurring (``scheduler``) rule, read ``schedulerCron``,
+            ``scheduler_frequency``, and ``searchFor``. ``responseSchema`` is the
+            schema set for the rule's response. The ``create_automation`` and
+            ``update_automation`` input takes all four under the same names in
+            ``extra_input``. A rule with a different trigger can return
+            ``schedulerCron`` with all fields null. Do not copy that object, because
+            the input requires a string in all five fields. ``action_repo_v2`` is the
+            pipe or table where the action runs (``__typename`` tells which). Send its
+            ``id`` as ``action_repo_id``. ``uuid``, ``url``, ``updatedAt``,
+            ``createdBy``, ``updatedBy``, and ``runsOnlyInProduction`` are read-only.
+
             Args:
                 automation_id: Automation rule ID (non-empty string or positive integer).
 
