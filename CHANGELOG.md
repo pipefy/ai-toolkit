@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Copy the complete actions from the original rule definition or a GraphQL query. For each action, preserve `whenEvaluator` and the target field or phase. If the rule has multiple expressions, copy its AND/OR grouping from the same source. `get_field_condition` omits `expressions_structure`, `whenEvaluator`, and phase targets. After the update, use `get_field_condition` to check the saved `field_address`.
 
 - **MCP `move_card_to_phase`**: a move refused both for a destination that is not connected and for an empty required field returned only the destination part. It now returns the API's whole message and the empty required fields.
+- **Stored session errors**: `store_session` raises `KeyringError` when keyring's Windows Credential Manager backend rejects a session; that error used to escape as a raw `pywintypes.error` traceback. `load_session`, `session_entry_presence`, and `delete_session` turn file-backed keyring decrypt, decode, and rewrite failures into their documented results, so `pipefy auth status` reports no usable session for an entry that cannot be decrypted or decoded instead of a traceback, and `pipefy auth logout` can remove that entry.
 
 ## [0.5.8-beta.1] - 2026-11-19
 
