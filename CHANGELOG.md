@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **MCP `move_card_to_phase`**: a move refused both for a destination that is not connected and for an empty required field returned only the destination part. It now returns the API's whole message and the empty required fields.
 - **MCP / CLI usage `filters` and `sort` help**: `get_agents_usage` and `get_automations_usage` named a `pipe` filter key and a `field` and `direction` sort. The API keys are `pipes` (pipe UUIDs), with `action`, `event`, and `status`, each a list, and `by` and `order` for the sort. `pipefy usage agents`, `pipefy usage automations`, and `pipefy automation usage` show the same keys in `--filters` and `--sort` help.
 - **SDK / MCP / CLI automation sort field `updated_at`**: `get_automation_execution_metrics` and `pipefy usage execution-metrics` accepted only `created_at` and `name` for `sort_by`. They now also accept `updated_at`, which the API supports.
+- **Skill `pipefy-observability`, unit of `get_agents_usage`**: the skill and its CLI reference said that `get_agents_usage` and `pipefy usage agents` return an execution count. They return the AI credits that the agents consumed. The execution count is on `get_automations_usage`.
 
 ## [0.5.8-beta.1] - 2026-11-19
 
