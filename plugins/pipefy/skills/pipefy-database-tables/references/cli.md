@@ -33,6 +33,20 @@ Destructive operations use `--yes` (no token), only after showing affected data 
 | `set_table_record_field_value` | `pipefy record update <id> --field-id <slug> --value <json>` |
 | `delete_table_record` | `pipefy record delete <id>` |
 
+## Tag commands
+
+| Operation | CLI |
+| ------------ | ----- |
+| `get_tags` | `pipefy tag list --org <id>` |
+| `get_resource_tags` | `pipefy tag resource --type database --resource <table_uuid>` |
+| `create_tag` | `pipefy tag create --org <id> --name <name>` |
+| `update_tag` | `pipefy tag update --tag <tag_uuid>` |
+| `update_resource_tags` | `pipefy tag add` or `pipefy tag remove` |
+
+```bash
+pipefy tag add --type database --resource <table_uuid> --tag <tag_uuid> --json
+```
+
 ## Attachment commands
 
 | Operation | CLI |

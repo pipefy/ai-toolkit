@@ -27,3 +27,13 @@ update_table_record record_id=789 fields={"title":"Updated title"}
 Attachment uploads: exactly one source, `file_path` (local profile only) or `file_url` (downloaded, SSRF-guarded; any profile — required on the hosted server). See `pipefy-attachments`.
 
 Never delete in a single call.
+
+## Tags
+
+The hosted server at `mcp.pipefy.com` has only the tag reads, `get_tags` and `get_resource_tags`. It does not have `create_tag`, `update_tag`, or `update_resource_tags`. To write tags, use a local MCP server or the CLI.
+
+```text
+update_resource_tags resource_type="database" resource_uuid="<table_uuid>" operation="REMOVE" tag_uuids=["<tag_uuid>"]
+```
+
+The tag tools have no preview step. When the API answers `success: false`, `update_resource_tags` returns a tool error with the API's `errors` and `tags` in `error.details`. `get_resource_tags` pages over tag categories: read `pagination.has_more` and pass `after=end_cursor` for the next page.

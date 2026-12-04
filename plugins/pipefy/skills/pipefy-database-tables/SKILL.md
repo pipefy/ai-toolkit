@@ -3,7 +3,7 @@ name: pipefy-database-tables
 description: >
   Use this skill when the user wants to work with Pipefy Database Tables —
   creating/reading/updating/deleting tables, records (rows), or table fields
-  (schema columns).
+  (schema columns), or tagging a table.
 tags: [pipefy, database, tables, records, fields]
 ---
 
@@ -58,6 +58,28 @@ Tables, records (rows), schema columns (table fields), and attachments for Pipef
 | `update_table_record` | No | Update a row's `title`, `due_date` or `status_id`. Any other key is dropped without an error. |
 | `set_table_record_field_value` | No | Set one field value on a row. Use it for every table field. |
 | `delete_table_record` | No | **Destructive; review and approve first.** |
+
+---
+
+## Tag operations
+
+Organization tags mark a whole table or pipe. Each tag belongs to a tag category of the organization.
+
+| Operation | Read-only | Purpose |
+| ------------ | ----------- | --------- |
+| `get_tags` | Yes | List the tags of an organization by category, with the UUID of each tag. |
+| `get_resource_tags` | Yes | List every tag of the organization for one table. The tags on the table have `onResource: true`. |
+| `create_tag` | No | Create a tag in the organization. |
+| `update_tag` | No | Change the name, description, category, or member visibility of a tag. |
+| `update_resource_tags` | No | Add tags to a table or remove tags from it, with `operation` ADD or REMOVE. |
+
+Address a table with `resource_type="database"` and the table UUID, not the `table_id`. `get_table` does not return the UUID. Read it with `execute_graphql` and `{ table(id: "<table_id>") { uuid } }`. Tag UUIDs come from `get_tags`.
+
+Operation: `update_resource_tags(resource_type="database", resource_uuid="<table_uuid>", operation="ADD", tag_uuids=["<tag_uuid>"])`
+
+`update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the table. REMOVE takes the tag off the table, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the table. To see the tags on the table, read `get_resource_tags` again.
+
+No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If the API returns `Permission denied`, check the access of the caller to the table.
 
 ---
 
