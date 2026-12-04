@@ -254,13 +254,59 @@ def ensure_resource_tags_updated(
     )
 
 
+class TagCategoryMismatchError(PipefyError):
+    """Raised when the API created a tag in a category other than the requested one.
+
+    The tag exists. ``tag`` holds the record that the API returned, and
+    ``requested_category_uuid`` the category UUID of the call. Do not create
+    the tag again: update the existing tag to change its category.
+    """
+
+    def __init__(self, tag: Mapping[str, Any], *, requested_category_uuid: str) -> None:
+        self.tag = tag
+        self.requested_category_uuid = requested_category_uuid
+        category = tag["tagCategory"]
+        super().__init__(
+            f"The API created tag {tag['uuid']} in category {category['uuid']} "
+            f"({category['name']!r}), not in the requested category "
+            f"{requested_category_uuid!r}. Do not create the tag again. "
+            f"To change its category, update tag {tag['uuid']} with a category "
+            "UUID that exists in the organization."
+        )
+
+
+def ensure_tag_category_applied(
+    requested_category_uuid: str | None, tag: Mapping[str, Any]
+) -> None:
+    """Raise when the created ``tag`` is not in the category that the caller requested.
+
+    ``None`` leaves the category to the API, so each category passes. The
+    comparison ignores case and surrounding spaces.
+
+    Raises:
+        TagCategoryMismatchError: ``tag["tagCategory"]["uuid"]`` is not
+            ``requested_category_uuid``.
+    """
+    if requested_category_uuid is None:
+        return
+    applied_category_uuid = tag["tagCategory"]["uuid"]
+    if (
+        applied_category_uuid.strip().casefold()
+        == requested_category_uuid.strip().casefold()
+    ):
+        return
+    raise TagCategoryMismatchError(tag, requested_category_uuid=requested_category_uuid)
+
+
 __all__ = [
     "ResourceTagsChange",
     "ResourceTagsNotUpdatedError",
+    "TagCategoryMismatchError",
     "TagOperation",
     "TagResourceType",
     "TagUpdate",
     "TaggedResource",
     "ensure_resource_tags_updated",
+    "ensure_tag_category_applied",
     "parse_tag_name",
 ]

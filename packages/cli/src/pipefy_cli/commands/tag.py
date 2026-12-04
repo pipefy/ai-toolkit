@@ -90,7 +90,12 @@ def tag_create(
     ),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """Create a tag (``create_tag``). The CLI has no command to delete a tag."""
+    """Create a tag (``create_tag``). The CLI has no command to delete a tag.
+
+    When the API saves the tag in a category other than ``--category``, the
+    command exits 1 and prints the tag UUID and that category. Do not create
+    the tag again: change its category with ``pipefy tag update``.
+    """
 
     async def factory(client: PipefyClient):
         tag = await client.create_tag(

@@ -60,7 +60,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `create_table` | `pipefy table create` | shipped | — |
 | `create_table_field` | `pipefy table field create` | shipped | — |
 | `create_table_record` | `pipefy record create` | shipped | — |
-| `create_tag` | `pipefy tag create` | shipped | Organization tag (`--org` UUID or numeric id, `--name`, optional `--description` / `--category` / `--visible-to-members`). No MCP tool or CLI command deletes a tag. Not on the hosted profile. |
+| `create_tag` | `pipefy tag create` | shipped | Organization tag (`--org` UUID or numeric id, `--name`, optional `--description` / `--category` / `--visible-to-members`). When the API saves the tag in a category other than the requested one, the call fails with the tag UUID and that category. No MCP tool or CLI command deletes a tag. Not on the hosted profile. |
 | `create_webhook` | `pipefy webhook create` | shipped | — |
 | `delete_ai_agent` | `pipefy agent delete` | shipped | AI Agents domain. MCP two-step with `confirmation_token`; CLI `--yes` or interactive prompt. |
 | `delete_ai_automation` | `pipefy ai-automation delete` | shipped | AI Automations domain. MCP two-step with `confirmation_token`; CLI `--yes` or interactive prompt. |

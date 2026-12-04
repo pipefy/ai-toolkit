@@ -27,6 +27,13 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 `get_resource_tags` returns every tag of the organization, not only the tags on the resource. The tags on the resource have `onResource: true`. Pages go over tag categories, and each category lists its tags.
 
+## Create a tag
+
+- Without `tag_category_uuid`, the API puts the tag in the default category of the organization.
+- With `tag_category_uuid`, the tool compares the category of the new tag with that UUID. The API can save the tag in the default category when the UUID is not a category of the organization.
+- When the two categories differ, the tool returns an error and the tag exists. `error.details.tag` holds the tag UUID and the category that the API used. `error.details.requested_tag_category_uuid` holds the UUID of the call.
+- Do not call `create_tag` again. Call `update_tag` with that tag UUID and a category UUID from `get_tags`. The CLI prints the same message and exits 1.
+
 ## Add and remove tags
 
 - `ADD` and `REMOVE` change only the tags in `tag_uuids`. Other tags on the resource stay.

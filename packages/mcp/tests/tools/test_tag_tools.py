@@ -12,6 +12,7 @@ from pipefy_sdk import (
     PipefyGraphQLError,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
 )
@@ -23,6 +24,8 @@ from tools.conftest import assert_invalid_arguments_envelope, build_tool_test_se
 ORG_UUID = "550e8400-e29b-41d4-a716-446655440100"
 PIPE_UUID = "11111111-2222-4333-8444-555555555555"
 TAG_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+CATEGORY_UUID = "cccccccc-1111-4222-8333-444444444444"
+DEFAULT_CATEGORY_UUID = "dddddddd-5555-4666-8777-888888888888"
 
 
 @pytest.fixture
@@ -146,6 +149,42 @@ async def test_create_tag_sends_name_and_category(
         visible_to_members=None,
     )
     assert extract_payload(result)["data"] == {"createTag": tag}
+
+
+@pytest.mark.anyio
+async def test_create_tag_reports_a_tag_saved_in_another_category(
+    tag_session, mock_tag_client, extract_payload
+):
+    tag = {
+        "uuid": TAG_UUID,
+        "name": "Finance",
+        "tagCategory": {
+            "uuid": DEFAULT_CATEGORY_UUID,
+            "name": "Uncategorized",
+            "default": True,
+        },
+    }
+    mock_tag_client.create_tag.side_effect = TagCategoryMismatchError(
+        tag, requested_category_uuid=CATEGORY_UUID
+    )
+
+    result = await _call(
+        tag_session,
+        "create_tag",
+        {
+            "organization_id": ORG_UUID,
+            "name": "Finance",
+            "tag_category_uuid": CATEGORY_UUID,
+        },
+    )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert TAG_UUID in tool_error_message(payload)
+    details = payload["error"]["details"]
+    assert details["tag"]["uuid"] == TAG_UUID
+    assert details["tag"]["tagCategory"]["uuid"] == DEFAULT_CATEGORY_UUID
+    assert details["requested_tag_category_uuid"] == CATEGORY_UUID
 
 
 @pytest.mark.anyio

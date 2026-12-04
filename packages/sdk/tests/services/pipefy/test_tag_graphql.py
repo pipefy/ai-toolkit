@@ -6,6 +6,7 @@ from _shared.mock_clients import mock_executor
 from pipefy_sdk.organization_tags import (
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
 )
@@ -23,6 +24,12 @@ from pipefy_sdk.services.tag_graphql import TagGraphQL
 ORG_UUID = "550e8400-e29b-41d4-a716-446655440100"
 PIPE_UUID = "11111111-2222-4333-8444-555555555555"
 TAG_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+CATEGORY_UUID = "cccccccc-1111-4222-8333-444444444444"
+DEFAULT_CATEGORY = {
+    "uuid": "dddddddd-5555-4666-8777-888888888888",
+    "name": "Uncategorized",
+    "default": True,
+}
 
 
 def _change(operation):
@@ -83,7 +90,11 @@ async def test_get_resource_tags_sends_type_uuid_and_page():
 
 @pytest.mark.unit
 async def test_create_tag_sends_the_given_fields_only():
-    tag = {"uuid": TAG_UUID, "name": "Finance"}
+    tag = {
+        "uuid": TAG_UUID,
+        "name": "Finance",
+        "tagCategory": {"uuid": "c1", "name": "AI", "default": False},
+    }
     executor = mock_executor({"createTag": tag})
 
     result = await TagGraphQL(executor=executor).create_tag(
@@ -99,6 +110,33 @@ async def test_create_tag_sends_the_given_fields_only():
             "tagCategoryUuid": "c1",
         }
     }
+    assert result == tag
+
+
+@pytest.mark.unit
+async def test_create_tag_raises_when_the_api_saves_the_tag_in_another_category():
+    tag = {"uuid": TAG_UUID, "name": "Finance", "tagCategory": DEFAULT_CATEGORY}
+    executor = mock_executor({"createTag": tag})
+
+    with pytest.raises(TagCategoryMismatchError) as caught:
+        await TagGraphQL(executor=executor).create_tag(
+            ORG_UUID, "Finance", tag_category_uuid=CATEGORY_UUID
+        )
+
+    executor.execute_query.assert_awaited_once()
+    assert caught.value.tag == tag
+    assert caught.value.requested_category_uuid == CATEGORY_UUID
+    assert TAG_UUID in str(caught.value)
+    assert DEFAULT_CATEGORY["uuid"] in str(caught.value)
+
+
+@pytest.mark.unit
+async def test_create_tag_without_a_category_returns_the_tag_in_the_default_category():
+    tag = {"uuid": TAG_UUID, "name": "Finance", "tagCategory": DEFAULT_CATEGORY}
+    executor = mock_executor({"createTag": tag})
+
+    result = await TagGraphQL(executor=executor).create_tag(ORG_UUID, "Finance")
+
     assert result == tag
 
 

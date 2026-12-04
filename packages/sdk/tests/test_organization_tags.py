@@ -3,16 +3,20 @@ import pytest
 from pipefy_sdk.organization_tags import (
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagOperation,
     TagResourceType,
     TagUpdate,
     ensure_resource_tags_updated,
+    ensure_tag_category_applied,
     parse_tag_name,
 )
 
 PIPE_UUID = "11111111-2222-4333-8444-555555555555"
 TAG_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+CATEGORY_UUID = "cccccccc-1111-4222-8333-444444444444"
+DEFAULT_CATEGORY_UUID = "dddddddd-5555-4666-8777-888888888888"
 
 
 def _change(operation="ADD"):
@@ -22,6 +26,14 @@ def _change(operation="ADD"):
         operation=operation,
         tag_uuids=[TAG_UUID],
     )
+
+
+def _created_tag(category_uuid, category_name="Finance"):
+    return {
+        "uuid": TAG_UUID,
+        "name": "Invoices",
+        "tagCategory": {"uuid": category_uuid, "name": category_name, "default": False},
+    }
 
 
 @pytest.mark.unit
@@ -141,3 +153,33 @@ def test_ensure_resource_tags_updated_raises_when_errors_come_with_success():
     with pytest.raises(ResourceTagsNotUpdatedError) as caught:
         ensure_resource_tags_updated(_change(), payload)
     assert caught.value.tags == ({"uuid": TAG_UUID},)
+
+
+@pytest.mark.unit
+def test_ensure_tag_category_applied_raises_when_the_api_used_another_category():
+    tag = _created_tag(DEFAULT_CATEGORY_UUID, "Uncategorized")
+
+    with pytest.raises(TagCategoryMismatchError) as caught:
+        ensure_tag_category_applied(CATEGORY_UUID, tag)
+
+    message = str(caught.value)
+    assert TAG_UUID in message
+    assert DEFAULT_CATEGORY_UUID in message
+    assert "Uncategorized" in message
+    assert CATEGORY_UUID in message
+    assert "Do not create the tag again" in message
+    assert caught.value.tag == tag
+    assert caught.value.requested_category_uuid == CATEGORY_UUID
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "requested",
+    [
+        pytest.param(CATEGORY_UUID, id="same-uuid"),
+        pytest.param(f" {CATEGORY_UUID.upper()} ", id="other-case-and-spaces"),
+        pytest.param(None, id="no-category-requested"),
+    ],
+)
+def test_ensure_tag_category_applied_accepts_the_tag(requested):
+    assert ensure_tag_category_applied(requested, _created_tag(CATEGORY_UUID)) is None

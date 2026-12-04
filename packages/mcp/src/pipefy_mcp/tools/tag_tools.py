@@ -9,6 +9,7 @@ from mcp.types import ToolAnnotations
 from pipefy_sdk import (
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
 )
@@ -153,6 +154,12 @@ class TagTools:
             category. Call `get_tags` first and reuse a tag that exists. To put
             the new tag on a pipe or database table, call `update_resource_tags`.
 
+            When the API saves the tag in a category other than
+            `tag_category_uuid`, the tool returns an error. The tag exists:
+            `error.details.tag` holds its UUID and the category that the API
+            used. Do not call `create_tag` again. Call `update_tag` with that
+            tag UUID and a category UUID from `get_tags`.
+
             Args:
                 organization_id: Organization UUID or numeric organization ID.
                     Discover via: `list_organizations` or `get_organization`.
@@ -173,6 +180,14 @@ class TagTools:
                 )
             except ValueError as exc:
                 return _invalid_arguments(exc)
+            except TagCategoryMismatchError as exc:
+                return tool_error(
+                    str(exc),
+                    details={
+                        "tag": dict(exc.tag),
+                        "requested_tag_category_uuid": exc.requested_category_uuid,
+                    },
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_tool_graphql_error(exc, "Create tag failed.")
             return tool_success(data={"createTag": tag}, message="Tag created.")

@@ -9,6 +9,7 @@ import pytest
 from pipefy_sdk import (
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
 )
@@ -18,6 +19,8 @@ from pipefy_cli.main import app
 ORG_UUID = "550e8400-e29b-41d4-a716-446655440100"
 PIPE_UUID = "11111111-2222-4333-8444-555555555555"
 TAG_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+CATEGORY_UUID = "cccccccc-1111-4222-8333-444444444444"
+DEFAULT_CATEGORY_UUID = "dddddddd-5555-4666-8777-888888888888"
 
 
 @pytest.fixture
@@ -128,6 +131,43 @@ def test_tag_create_sends_visibility(runner, tag_client):
         tag_category_uuid=None,
         visible_to_members=False,
     )
+
+
+def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):
+    tag = {
+        "uuid": TAG_UUID,
+        "name": "Finance",
+        "tagCategory": {
+            "uuid": DEFAULT_CATEGORY_UUID,
+            "name": "Uncategorized",
+            "default": True,
+        },
+    }
+    tag_client.create_tag.side_effect = TagCategoryMismatchError(
+        tag, requested_category_uuid=CATEGORY_UUID
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "tag",
+            "create",
+            "--org",
+            ORG_UUID,
+            "--name",
+            "Finance",
+            "--category",
+            CATEGORY_UUID,
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert TAG_UUID in result.stderr
+    assert DEFAULT_CATEGORY_UUID in result.stderr
+    assert "Uncategorized" in result.stderr
+    assert CATEGORY_UUID in result.stderr
 
 
 def test_tag_update_sends_the_change(runner, tag_client):

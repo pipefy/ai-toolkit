@@ -13,6 +13,7 @@ from pipefy_sdk.organization_tags import (
     TagOperation,
     TagUpdate,
     ensure_resource_tags_updated,
+    ensure_tag_category_applied,
     parse_tag_name,
 )
 from pipefy_sdk.queries.tag_queries import (
@@ -170,6 +171,11 @@ class TagGraphQL:
         Args:
             organization_uuid: Organization UUID or numeric organization id.
             name: Tag name. Surrounding spaces are removed.
+
+        Raises:
+            TagCategoryMismatchError: The API created the tag in a category
+                other than ``tag_category_uuid``. The tag exists, so do not
+                create it again.
         """
         tag_name = parse_tag_name(name)
         resolved = await resolve_organization_uuid(
@@ -187,7 +193,9 @@ class TagGraphQL:
         data = await self._executor.execute_query(
             CREATE_TAG_MUTATION, {"input": tag_input}
         )
-        return data["createTag"]
+        tag = data["createTag"]
+        ensure_tag_category_applied(tag_category_uuid, tag)
+        return tag
 
     async def update_tag(self, update: TagUpdate) -> TagRecord:
         """Change the name, description, category, or visibility of a tag."""

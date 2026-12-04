@@ -226,7 +226,7 @@ Operation: `update_resource_tags(resource_type="pipe", resource_uuid="<pipe_uuid
 
 `update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the pipe. REMOVE takes the tag off the pipe, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the pipe. To see the tags on the pipe, read `get_resource_tags` again.
 
-No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin.
+No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails because the API used another category, do not create the tag again: change its category with `update_tag`. The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin.
 
 ---
 

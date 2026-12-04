@@ -4375,6 +4375,10 @@ Usage: pipefy tag create [OPTIONS]
 
  Create a tag (``create_tag``). The CLI has no command to delete a tag.
 
+ When the API saves the tag in a category other than ``--category``, the
+ command exits 1 and prints the tag UUID and that category. Do not create the
+ tag again: change its category with ``pipefy tag update``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--o…                            TEXT  Organization UUID or │
 │                                                         numeric organization │

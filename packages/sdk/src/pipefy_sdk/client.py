@@ -2365,6 +2365,11 @@ class PipefyClient:
         Args:
             organization_uuid: Organization UUID or numeric organization id.
             name: Tag name. Surrounding spaces are removed.
+
+        Raises:
+            TagCategoryMismatchError: The API created the tag in a category
+                other than ``tag_category_uuid``. The tag exists, so do not
+                create it again.
         """
         return await self._tag_graphql.create_tag(
             organization_uuid,
