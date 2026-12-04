@@ -1169,12 +1169,7 @@ def _reraise_mapped_html_interface_error(
     )
     if text is None:
         raise exc
-    if text in (
-        _HTML_INTERFACE_PERMISSION_GUIDANCE,
-        _HTML_INTERFACE_SOURCE_ACCESS_DENIED,
-        _HTML_INTERFACE_ACTION_SOURCE_ACCESS_DENIED,
-        _HTML_INTERFACE_MEASURE_SOURCE_ACCESS_DENIED,
-    ):
+    if text in (_HTML_INTERFACE_PERMISSION_GUIDANCE, source_access_denied_message):
         raise PortalPermissionError(text) from exc
     if isinstance(exc, PipefyGraphQLError):
         raise PipefyGraphQLError([{"message": text}]) from exc

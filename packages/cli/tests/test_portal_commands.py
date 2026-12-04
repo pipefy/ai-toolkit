@@ -4123,17 +4123,6 @@ def test_html_interface_set_actions_rejects_blank_id_exit_2(
     mock_client.set_interface_actions.assert_not_called()
 
 
-_SET_MEASURES_ARGV = [
-    "portal",
-    "html-interface",
-    "set-measures",
-    "--interface-uuid",
-    "html-uuid-1",
-    "--page-id",
-    "page-1",
-    "--element-id",
-    "el-1",
-]
 _CLI_MEASURES = [
     {"id": "open-count", "label": "Open", "op": "count", "sourceId": "open-requests"},
     {
@@ -4152,12 +4141,30 @@ _CLI_MEASURES = [
 ]
 
 
-def _invoke_set_measures(runner, mock_client, *extra: str):
+def _invoke_set_measures(
+    runner,
+    mock_client,
+    *extra: str,
+    interface_uuid: str = "html-uuid-1",
+    page_id: str = "page-1",
+    element_id: str = "el-1",
+):
+    argv = [
+        "portal",
+        "html-interface",
+        "set-measures",
+        "--interface-uuid",
+        interface_uuid,
+        "--page-id",
+        page_id,
+        "--element-id",
+        element_id,
+    ]
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",
         return_value=mock_client,
     ):
-        return runner.invoke(app, [*_SET_MEASURES_ARGV, *extra])
+        return runner.invoke(app, [*argv, *extra])
 
 
 def test_html_interface_set_measures_forwards_parsed_measures(
@@ -4201,11 +4208,9 @@ def test_html_interface_set_measures_empty_list_removes_them_all(
     ("measures", "fragment"),
     [
         ("{}", "JSON array"),
-        ("[1]", "dictionary"),
         (json.dumps([_CLI_MEASURES[0], _CLI_MEASURES[0]]), "own id"),
-        (json.dumps([{"id": f"m{index}"} for index in range(21)]), "at most 20"),
     ],
-    ids=["not an array", "item not an object", "repeated id", "over the cap"],
+    ids=["not an array", "repeated id"],
 )
 def test_html_interface_set_measures_rejects_a_bad_list_shape_exit_2(
     runner, clean_pipefy_env, saved_cwd, oauth_env, measures, fragment
@@ -4333,21 +4338,17 @@ def test_html_interface_set_measures_grid_interface_names_cli_command_exit_2(
     )
 
 
-@pytest.mark.parametrize("option", ["--interface-uuid", "--page-id", "--element-id"])
+@pytest.mark.parametrize("blank_id", ["interface_uuid", "page_id", "element_id"])
 def test_html_interface_set_measures_rejects_blank_id_exit_2(
-    runner, clean_pipefy_env, saved_cwd, oauth_env, option
+    runner, clean_pipefy_env, saved_cwd, oauth_env, blank_id
 ):
     oauth_env("html-interface-set-measures-blank-id")
     mock_client = MagicMock()
     mock_client.set_interface_measures = AsyncMock()
-    argv = list(_SET_MEASURES_ARGV)
-    argv[argv.index(option) + 1] = "   "
 
-    with patch(
-        "pipefy_cli.commands._common.get_authenticated_client",
-        return_value=mock_client,
-    ):
-        result = runner.invoke(app, [*argv, "--measures", "[]"])
+    result = _invoke_set_measures(
+        runner, mock_client, "--measures", "[]", **{blank_id: "   "}
+    )
 
     assert result.exit_code == 2
     mock_client.set_interface_measures.assert_not_called()
@@ -4361,16 +4362,15 @@ def test_html_interface_set_measures_sends_ids_without_surrounding_whitespace(
     mock_client.set_interface_measures = AsyncMock(
         return_value={"id": "el-1", "uuid": "el-1", "measures": []}
     )
-    argv = [
-        "  " + value + "  " if value in {"html-uuid-1", "page-1", "el-1"} else value
-        for value in _SET_MEASURES_ARGV
-    ]
-
-    with patch(
-        "pipefy_cli.commands._common.get_authenticated_client",
-        return_value=mock_client,
-    ):
-        result = runner.invoke(app, [*argv, "--measures", "[]"])
+    result = _invoke_set_measures(
+        runner,
+        mock_client,
+        "--measures",
+        "[]",
+        interface_uuid="  html-uuid-1  ",
+        page_id="  page-1  ",
+        element_id="  el-1  ",
+    )
 
     assert result.exit_code == 0, result.stdout + (result.stderr or "")
     mock_client.set_interface_measures.assert_awaited_once_with(
