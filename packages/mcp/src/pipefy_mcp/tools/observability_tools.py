@@ -7,14 +7,15 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
-    AUTOMATION_EVENT_IDS,
     AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE,
     AUTOMATION_EXECUTION_METRICS_PERIODS,
-    AUTOMATION_SORT_BY,
-    AUTOMATION_SORT_ORDER,
     PipefyId,
 )
 
+from pipefy_mcp.tools.automation_list_filters import (
+    invalid_choice_error,
+    parse_automation_list_filters,
+)
 from pipefy_mcp.tools.graphql_error_helpers import extract_error_strings
 from pipefy_mcp.tools.observability_tool_helpers import (
     build_observability_error_payload,
@@ -460,21 +461,21 @@ class ObservabilityTools:
             _, normalized_repo_id, err = validate_optional_tool_id(repo_id, "repo_id")
             if err is not None:
                 return err
-            normalized_action_ids, err = validate_optional_tool_id_list(
-                action_ids, "action_ids"
+            err = invalid_choice_error(
+                "period", period, AUTOMATION_EXECUTION_METRICS_PERIODS
             )
             if err is not None:
                 return err
-            for value, allowed, label in (
-                (period, AUTOMATION_EXECUTION_METRICS_PERIODS, "period"),
-                (event_id, AUTOMATION_EVENT_IDS, "event_id"),
-                (sort_by, AUTOMATION_SORT_BY, "sort_by"),
-                (sort_order, AUTOMATION_SORT_ORDER, "sort_order"),
-            ):
-                if value is not None and value not in allowed:
-                    return build_observability_error_payload(
-                        message=f"Invalid '{label}': must be one of {list(allowed)}.",
-                    )
+            filters, err = parse_automation_list_filters(
+                action_ids=action_ids,
+                event_id=event_id,
+                active=active,
+                search=search,
+                sort_by=sort_by,
+                sort_order=sort_order,
+            )
+            if err is not None:
+                return err
             if (
                 not _MIN_PAGE_SIZE
                 <= first
@@ -486,20 +487,12 @@ class ObservabilityTools:
                         f"{AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE}."
                     ),
                 )
-            normalized_search = search.strip() if search is not None else None
-            if not normalized_search:
-                normalized_search = None
             try:
                 raw = await client.get_automation_execution_metrics(
                     organization_id,
                     normalized_ids,
                     repo_id=normalized_repo_id,
-                    action_ids=normalized_action_ids,
-                    event_id=event_id,
-                    active=active,
-                    search=normalized_search,
-                    sort_by=sort_by,
-                    sort_order=sort_order,
+                    **filters,
                     period=period,
                     first=first,
                     after=after,

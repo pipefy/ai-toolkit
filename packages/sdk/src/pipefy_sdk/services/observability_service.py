@@ -8,6 +8,7 @@ from zipfile import BadZipFile
 import httpx
 from openpyxl.utils.exceptions import InvalidFileException
 
+from pipefy_sdk.automation_list_filters import automation_list_filter_variables
 from pipefy_sdk.graphql_executor import GraphQLExecutor, GraphQLResult
 from pipefy_sdk.queries.observability_queries import (
     CREATE_AUTOMATION_JOBS_EXPORT_MUTATION,
@@ -95,22 +96,6 @@ def _build_usage_variables(
     return variables
 
 
-def _build_sort_criteria(
-    sort_by: str | None, sort_order: str | None
-) -> dict[str, str] | None:
-    """Assemble an ``AutomationSortCriteria`` input, or ``None`` when unset.
-
-    Each field is included only when provided, so a caller may sort by field
-    alone, order alone, or both.
-    """
-    sort: dict[str, str] = {}
-    if sort_by is not None:
-        sort["by"] = sort_by
-    if sort_order is not None:
-        sort["order"] = sort_order
-    return sort or None
-
-
 def _build_execution_metrics_variables(
     organization_id: str,
     automation_ids: list[str] | None,
@@ -131,22 +116,19 @@ def _build_execution_metrics_variables(
         "organizationId": organization_id,
         "period": period,
         "first": first,
+        **automation_list_filter_variables(
+            action_ids=action_ids,
+            event_id=event_id,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        ),
     }
     if automation_ids is not None:
         variables["automationIds"] = automation_ids
     if repo_id is not None:
         variables["repoId"] = repo_id
-    if action_ids is not None:
-        variables["actionIds"] = action_ids
-    if event_id is not None:
-        variables["eventId"] = event_id
-    if active is not None:
-        variables["active"] = active
-    if search is not None:
-        variables["search"] = search
-    sort = _build_sort_criteria(sort_by, sort_order)
-    if sort is not None:
-        variables["sort"] = sort
     if after is not None:
         variables["after"] = after
     return variables
