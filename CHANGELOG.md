@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Copy the complete actions from the original rule definition or a GraphQL query. For each action, preserve `whenEvaluator` and the target field or phase. If the rule has multiple expressions, copy its AND/OR grouping from the same source. `get_field_condition` omits `expressions_structure`, `whenEvaluator`, and phase targets. After the update, use `get_field_condition` to check the saved `field_address`.
 
 - **MCP `move_card_to_phase`**: a move refused both for a destination that is not connected and for an empty required field returned only the destination part. It now returns the API's whole message and the empty required fields.
+- **MCP / CLI usage `filters` and `sort` help**: `get_agents_usage` and `get_automations_usage` named a `pipe` filter key and a `field` and `direction` sort. The API keys are `pipes` (pipe UUIDs), with `action`, `event`, and `status`, each a list, and `by` and `order` for the sort. `pipefy usage agents`, `pipefy usage automations`, and `pipefy automation usage` show the same keys in `--filters` and `--sort` help.
 
 ## [0.5.8-beta.1] - 2026-11-19
 

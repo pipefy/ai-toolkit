@@ -269,15 +269,15 @@ class ObservabilityTools:
             sort: dict[str, Any] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipe/status filtering.
+            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipes/status filtering.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id.
                 filter_date_from: Start of date range (ISO8601).
                 filter_date_to: End of date range (ISO8601).
-                filters: Optional FilterParams dict (action, event, pipe, status keys).
+                filters: Optional FilterParams dict with the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`. Each key takes a list.
                 search: Free-text search.
-                sort: SortCriteria dict (field + direction).
+                sort: Optional SortCriteria dict with the keys `by` and `order` (asc or desc).
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)
@@ -330,9 +330,9 @@ class ObservabilityTools:
                 organization_uuid: Organization UUID, or numeric organization id.
                 filter_date_from: Start of date range (ISO8601).
                 filter_date_to: End of date range (ISO8601).
-                filters: Optional FilterParams dict (action, event, pipe, status keys).
+                filters: Optional FilterParams dict with the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`. Each key takes a list.
                 search: Free-text search.
-                sort: SortCriteria dict (field + direction).
+                sort: Optional SortCriteria dict with the keys `by` and `order` (asc or desc).
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)

@@ -1284,9 +1284,13 @@ Usage: pipefy automation usage [OPTIONS]
 │ *  --to                          TEXT  Range end (ISO8601), maps to          │
 │                                        filter_date.to.                       │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams).  │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list.                         │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON object (SortCriteria).  │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j            Print machine-readable JSON to        │
 │                                        stdout.                               │
 │    --help                              Show this message and exit.           │
@@ -4356,10 +4360,13 @@ Usage: pipefy usage agents [OPTIONS]
 │                                        [required]                            │
 │ *  --to                          TEXT  ISO8601 end (filter_date.to).         │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams    │
-│                                        shape).                               │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list.                         │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON sort criteria object.   │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4373,9 +4380,13 @@ Usage: pipefy usage automations [OPTIONS]
 │ *  --organization,--org          TEXT  [required]                            │
 │ *  --from                        TEXT  [required]                            │
 │ *  --to                          TEXT  [required]                            │
-│    --filters                     TEXT                                        │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list.                         │
 │    --search                      TEXT                                        │
-│    --sort                        TEXT                                        │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯

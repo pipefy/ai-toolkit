@@ -552,6 +552,21 @@ async def test_get_automations_usage_resolves_numeric_organization_id():
     assert result["automationsUsage"]["totalExecutions"] == 42
 
 
+_SYNTHETIC_PIPE_UUID = "00000000-0000-4000-8000-0000000000b1"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_usage_sends_pipe_filter_unchanged():
+    service, executor = _make_service({})
+    filters = {"pipes": [_SYNTHETIC_PIPE_UUID], "status": ["active"]}
+    filter_date = {"from": "2026-03-01T00:00:00Z", "to": "2026-03-31T23:59:59Z"}
+    await service.get_automations_usage(EXAMPLE_ORG_UUID, filter_date, filters=filters)
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables["filters"] == filters
+
+
 def _denied_error(automation_id: str) -> dict:
     return {
         "message": "Permission denied",

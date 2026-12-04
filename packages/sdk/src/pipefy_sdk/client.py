@@ -3178,9 +3178,9 @@ class PipefyClient:
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_agents_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort
@@ -3200,9 +3200,9 @@ class PipefyClient:
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_automations_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort

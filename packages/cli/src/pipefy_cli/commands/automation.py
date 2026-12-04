@@ -13,6 +13,10 @@ from pipefy_sdk import (
 )
 from pydantic import ValidationError
 
+from pipefy_cli.commands._automation_filter_help import (
+    USAGE_FILTERS_HELP,
+    USAGE_SORT_HELP,
+)
 from pipefy_cli.commands._common import (
     ID_POSITIONAL_CONTEXT_SETTINGS,
     confirm_destructive,
@@ -574,15 +578,11 @@ def automation_usage(
         "--to",
         help="Range end (ISO8601), maps to filter_date.to.",
     ),
-    filters: str | None = typer.Option(
-        None, "--filters", help="Optional JSON object (FilterParams)."
-    ),
+    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
     search: str | None = typer.Option(
         None, "--search", help="Optional free-text search."
     ),
-    sort: str | None = typer.Option(
-        None, "--sort", help="Optional JSON object (SortCriteria)."
-    ),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(
         False,
         "--json",

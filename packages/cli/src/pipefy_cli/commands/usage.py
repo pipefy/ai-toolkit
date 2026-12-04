@@ -12,6 +12,10 @@ from pipefy_sdk import (
     PipefyClient,
 )
 
+from pipefy_cli.commands._automation_filter_help import (
+    USAGE_FILTERS_HELP,
+    USAGE_SORT_HELP,
+)
 from pipefy_cli.commands._common import parse_json_object, run_cli_command
 
 usage_app = typer.Typer(help="AI and automation usage metrics.", no_args_is_help=True)
@@ -39,15 +43,11 @@ def usage_agents(
         ..., "--from", help="ISO8601 start (filter_date.from)."
     ),
     date_to: str = typer.Option(..., "--to", help="ISO8601 end (filter_date.to)."),
-    filters: str | None = typer.Option(
-        None, "--filters", help="Optional JSON object (FilterParams shape)."
-    ),
+    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
     search: str | None = typer.Option(
         None, "--search", help="Optional free-text search."
     ),
-    sort: str | None = typer.Option(
-        None, "--sort", help="Optional JSON sort criteria object."
-    ),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
     """AI agent usage for an org (``get_agents_usage``)."""
@@ -72,9 +72,9 @@ def usage_automations(
     organization: str = typer.Option(..., "--organization", "--org"),
     date_from: str = typer.Option(..., "--from"),
     date_to: str = typer.Option(..., "--to"),
-    filters: str | None = typer.Option(None, "--filters"),
+    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
     search: str | None = typer.Option(None, "--search"),
-    sort: str | None = typer.Option(None, "--sort"),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
     """Automation usage for an org (``get_automations_usage``)."""

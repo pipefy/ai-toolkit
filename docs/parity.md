@@ -98,7 +98,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `fill_card_phase_fields` | `pipefy card fill` | shipped | (`--phase`, `--fields` JSON, optional `--required-only`). Non-interactive. Both surfaces filter to editable phase field IDs and skip the write when nothing survives; `skipped_field_ids` lists dropped keys. |
 | `find_cards` | `pipefy card find` | shipped | (`--pipe`, `--field`, `--value`). |
 | `find_records` | `pipefy record find` | shipped | (`--filter` JSON with `field_id` + `field_value`). Unified MCP envelope: top-level `pagination` uses `has_more` / `end_cursor` / `page_size` (same as `get_table_records`). |
-| `get_agents_usage` | `pipefy usage agents` | shipped | (`--organization`, `--from`, `--to`, optional `--filters` / `--search` / `--sort` JSON). |
+| `get_agents_usage` | `pipefy usage agents` | shipped | (`--organization`, `--from`, `--to`, optional `--filters` / `--search` / `--sort` JSON). `--filters` takes the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. `--sort` takes `by` and `order`. |
 | `get_ai_agent` | `pipefy agent get` | shipped | AI Agents domain. |
 | `get_ai_agent_log_details` | `pipefy agent logs get` | shipped | AI Agents domain. |
 | `get_ai_agent_logs` | `pipefy agent logs list` | shipped | AI Agents domain. |
@@ -121,7 +121,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `get_automation_logs_by_repo` | `pipefy automation logs --repo` | shipped | — |
 | `get_automation_simulation` | `pipefy automation simulation` | shipped | Reads `automationSimulation` every 2 seconds until `status` is not `processing` or the limit passes (`--timeout`, 0 to 45, default 30). It starts no simulation. The first read always runs, also with 0, and uses the client's request timeout (30 seconds). Each later wait and read ends by the limit, counted from the start of the call. So one call ends by the limit, unless the first read alone takes longer. `warnings` lists bracket placeholders and, with `--field-id` (MCP `field_ids`), each field with no output. Remote-safe. |
 | `get_automations` | `pipefy automation list` | shipped | (optional `--organization` / `--pipe`; `--first` 1 to 50, `--after` cursor). `--json` prints the whole page (`nodes`, `totalCount`, `pageInfo`); without `--json`, a table of each row's scalar columns plus `totalCount` / `hasNextPage`, with `event_params` and `condition` left to `--json`. |
-| `get_automations_usage` | `pipefy usage automations` (also `pipefy automation usage`) | shipped | (`--organization`, `--from`, `--to` ISO range). |
+| `get_automations_usage` | `pipefy usage automations` (also `pipefy automation usage`) | shipped | (`--organization`, `--from`, `--to` ISO range, optional `--filters` / `--search` / `--sort` JSON). `--filters` takes the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. |
 | `get_available_ai_models` | `pipefy ai-provider models` | shipped | LLM provider discovery; vendor model list (`--provider-name`). |
 | `get_card` | `pipefy card get` | shipped | Supports `--include-fields`. |
 | `get_card_inbox_emails` | `pipefy email inbox list` | shipped | (`--card`). |

@@ -78,9 +78,9 @@ def _build_usage_variables(
     Args:
         organization_uuid: Organization UUID.
         filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-        filters: Optional FilterParams (action, event, pipe, status).
+        filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
         search: Free-text search.
-        sort: SortCriteria (field + direction).
+        sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
     """
     variables: dict[str, Any] = {
         "organizationUuid": organization_uuid,
@@ -361,9 +361,9 @@ class ObservabilityService:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         resolved = await resolve_organization_uuid(
             self._executor.execute_query, organization_uuid
@@ -392,9 +392,9 @@ class ObservabilityService:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         resolved = await resolve_organization_uuid(
             self._executor.execute_query, organization_uuid

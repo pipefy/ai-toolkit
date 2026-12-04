@@ -74,8 +74,8 @@ Empty lists (`totalCount: 0`) are valid: the pipe or automation may have no rece
 
 | Tool | Read-only | Role |
 |------|-----------|------|
-| `get_agents_usage` | Yes | AI agent usage stats for an org within a date range. `filter_date_from` / `filter_date_to` (ISO8601). Optional `filters`, `search`, `sort`. Returns total **AI credits** consumed and per-agent breakdown. Takes org **UUID or numeric** (see Identifiers). |
-| `get_automations_usage` | Yes | Automation usage stats for an org. Same date-range and filter inputs as `get_agents_usage`. Returns total **execution count** and per-automation breakdown (not the same unit as AI credits). Takes org **UUID or numeric**. |
+| `get_agents_usage` | Yes | AI agent usage stats for an org within a date range. `filter_date_from` / `filter_date_to` (ISO8601). Optional `filters`, `search`, and `sort`. The `filters` keys are `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. The `sort` keys are `by` and `order`. Returns total **AI credits** consumed and per-agent breakdown. Takes org **UUID or numeric** (see Identifiers). |
+| `get_automations_usage` | Yes | Automation usage stats for an org. Same date-range, filter, and sort inputs as `get_agents_usage`. Returns total **execution count** and per-automation breakdown (not the same unit as AI credits). Takes org **UUID or numeric**. |
 | `get_ai_credit_usage` | Yes | AI credit dashboard for an org: credit limit, total consumption, per-resource breakdown (AI Agents vs Assistants), addon status. `organization_uuid` may be the org UUID or the **numeric organization id** (string). `period`: `current_month`, `last_month`, or `last_3_months`. |
 | `get_automation_execution_metrics` | Yes | Per-automation rolling-window metrics (`totalRuns`, `successRate`, `failureRate`, `averageDuration`, `lastRun`). Uses numeric `organization_id`; optional `automation_ids` / filters / sort; paginated (`first` ≤ 50, `after`). Partial success returns `partial_errors` for denied ids. |
 
