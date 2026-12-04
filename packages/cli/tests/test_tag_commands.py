@@ -1,0 +1,198 @@
+"""Tests for ``pipefy tag`` subcommands."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from pipefy_sdk import (
+    ResourceTagsChange,
+    ResourceTagsNotUpdatedError,
+    TaggedResource,
+    TagUpdate,
+)
+
+from pipefy_cli.main import app
+
+ORG_UUID = "550e8400-e29b-41d4-a716-446655440100"
+PIPE_UUID = "11111111-2222-4333-8444-555555555555"
+TAG_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+
+
+@pytest.fixture
+def tag_client(clean_pipefy_env, saved_cwd, oauth_env):
+    oauth_env("tag")
+    client = MagicMock()
+    for name in (
+        "get_tags",
+        "get_resource_tags",
+        "create_tag",
+        "update_tag",
+        "update_resource_tags",
+    ):
+        setattr(client, name, AsyncMock())
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client", return_value=client
+    ):
+        yield client
+
+
+def _change(operation):
+    return ResourceTagsChange.parse(
+        resource_type="pipe",
+        resource_uuid=PIPE_UUID,
+        operation=operation,
+        tag_uuids=[TAG_UUID],
+    )
+
+
+def test_tag_list_prints_categories(runner, tag_client):
+    categories = [{"uuid": "c1", "name": "AI", "tags": []}]
+    tag_client.get_tags.return_value = categories
+
+    result = runner.invoke(app, ["tag", "list", "--org", ORG_UUID, "--json"])
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout) == {"tagsByCategory": categories}
+    tag_client.get_tags.assert_awaited_once_with(ORG_UUID, search=None)
+
+
+def test_tag_resource_reads_one_page(runner, tag_client):
+    page = {"totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}
+    tag_client.get_resource_tags.return_value = page
+
+    result = runner.invoke(
+        app,
+        ["tag", "resource", "--type", "database", "--resource", PIPE_UUID, "--json"],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout) == {"tagsByCategoryOnResource": page}
+    tag_client.get_resource_tags.assert_awaited_once_with(
+        TaggedResource.parse("database", PIPE_UUID), search=None, first=None, after=None
+    )
+
+
+def test_tag_resource_rejects_unknown_type(runner, tag_client):
+    result = runner.invoke(
+        app, ["tag", "resource", "--type", "table", "--resource", PIPE_UUID]
+    )
+
+    assert result.exit_code == 2
+    assert "'pipe' or 'database'" in result.stderr
+    tag_client.get_resource_tags.assert_not_awaited()
+
+
+def test_tag_resource_rejects_a_page_size_above_the_limit(runner, tag_client):
+    result = runner.invoke(
+        app,
+        [
+            "tag",
+            "resource",
+            "--type",
+            "pipe",
+            "--resource",
+            PIPE_UUID,
+            "--first",
+            "501",
+        ],
+    )
+
+    assert result.exit_code == 2
+    tag_client.get_resource_tags.assert_not_awaited()
+
+
+def test_tag_create_sends_visibility(runner, tag_client):
+    tag_client.create_tag.return_value = {"uuid": TAG_UUID, "name": "Finance"}
+
+    result = runner.invoke(
+        app,
+        [
+            "tag",
+            "create",
+            "--org",
+            ORG_UUID,
+            "--name",
+            "Finance",
+            "--no-visible-to-members",
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    tag_client.create_tag.assert_awaited_once_with(
+        ORG_UUID,
+        "Finance",
+        description=None,
+        tag_category_uuid=None,
+        visible_to_members=False,
+    )
+
+
+def test_tag_update_sends_the_change(runner, tag_client):
+    tag_client.update_tag.return_value = {"uuid": TAG_UUID, "name": "Ops"}
+
+    result = runner.invoke(
+        app, ["tag", "update", "--tag", TAG_UUID, "--name", "Ops", "--json"]
+    )
+
+    assert result.exit_code == 0, result.stderr
+    tag_client.update_tag.assert_awaited_once_with(
+        TagUpdate.parse(TAG_UUID, name="Ops")
+    )
+
+
+def test_tag_update_rejects_nothing_to_change(runner, tag_client):
+    result = runner.invoke(app, ["tag", "update", "--tag", TAG_UUID])
+
+    assert result.exit_code == 2
+    assert "nothing to change" in result.stderr
+    tag_client.update_tag.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("command", "operation", "root"),
+    [
+        ("add", "ADD", "addTagsToResource"),
+        ("remove", "REMOVE", "removeTagsFromResource"),
+    ],
+)
+def test_tag_add_and_remove_send_the_operation(
+    runner, tag_client, command, operation, root
+):
+    node = {"success": True, "errors": [], "tags": [{"uuid": TAG_UUID}]}
+    tag_client.update_resource_tags.return_value = node
+
+    result = runner.invoke(
+        app,
+        [
+            "tag",
+            command,
+            "--type",
+            "pipe",
+            "--resource",
+            PIPE_UUID,
+            "--tag",
+            TAG_UUID,
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout) == {root: node}
+    tag_client.update_resource_tags.assert_awaited_once_with(_change(operation))
+
+
+def test_tag_add_reports_an_api_failure(runner, tag_client):
+    tag_client.update_resource_tags.side_effect = ResourceTagsNotUpdatedError(
+        _change("ADD"), errors=("Tag is invalid",), tags=()
+    )
+
+    result = runner.invoke(
+        app,
+        ["tag", "add", "--type", "pipe", "--resource", PIPE_UUID, "--tag", TAG_UUID],
+    )
+
+    assert result.exit_code == 1
+    assert "Tag is invalid" in result.stderr
