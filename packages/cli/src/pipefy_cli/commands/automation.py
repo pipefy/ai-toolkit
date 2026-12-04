@@ -14,7 +14,13 @@ from pipefy_sdk import (
 from pydantic import ValidationError
 
 from pipefy_cli.commands._automation_filter_help import (
+    ACTION_FILTER_HELP,
+    ACTIVE_FILTER_HELP,
     AUTOMATIONS_USAGE_FILTERS_HELP,
+    EVENT_FILTER_HELP,
+    SEARCH_FILTER_HELP,
+    SORT_BY_HELP,
+    SORT_ORDER_HELP,
     USAGE_SORT_HELP,
 )
 from pipefy_cli.commands._common import (
@@ -73,6 +79,14 @@ def automation_list(
     after: str | None = typer.Option(
         None, "--after", help="pageInfo.endCursor from the previous page."
     ),
+    action_ids: list[str] = typer.Option([], "--action", help=ACTION_FILTER_HELP),
+    event: str | None = typer.Option(None, "--event", help=EVENT_FILTER_HELP),
+    active: bool | None = typer.Option(
+        None, "--active/--inactive", help=ACTIVE_FILTER_HELP
+    ),
+    search: str | None = typer.Option(None, "--search", help=SEARCH_FILTER_HELP),
+    sort_by: str | None = typer.Option(None, "--sort-by", help=SORT_BY_HELP),
+    sort_order: str | None = typer.Option(None, "--sort-order", help=SORT_ORDER_HELP),
     json_out: bool = typer.Option(
         False,
         "--json",
@@ -86,6 +100,7 @@ def automation_list(
     ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
     each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
     ``event_params`` and ``condition`` are nested and read from ``--json``.
+    With a filter set, ``totalCount`` counts only the rules that match it.
     """
 
     first = validate_cards_page_size(first, max_size=AUTOMATIONS_LIST_MAX_PAGE_SIZE)
@@ -97,6 +112,12 @@ def automation_list(
             pipe_id=pipe,
             first=first,
             after=cursor,
+            action_ids=action_ids or None,
+            event_id=event,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
     page = run_pipefy_client_coroutine(ctx, factory, value_error_exit_code=2)

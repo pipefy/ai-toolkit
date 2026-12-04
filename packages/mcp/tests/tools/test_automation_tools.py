@@ -241,7 +241,16 @@ async def test_get_automations_success(
 
     assert result.is_error is False
     mock_automation_client.get_automations.assert_awaited_once_with(
-        organization_id=None, pipe_id="p9", first=50, after=None
+        organization_id=None,
+        pipe_id="p9",
+        first=50,
+        after=None,
+        action_ids=None,
+        event_id=None,
+        active=None,
+        search=None,
+        sort_by=None,
+        sort_order=None,
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -272,7 +281,16 @@ async def test_get_automations_signals_truncated_listing(
         )
 
     mock_automation_client.get_automations.assert_awaited_once_with(
-        organization_id="7", pipe_id=None, first=10, after="cursor-40"
+        organization_id="7",
+        pipe_id=None,
+        first=10,
+        after="cursor-40",
+        action_ids=None,
+        event_id=None,
+        active=None,
+        search=None,
+        sort_by=None,
+        sort_order=None,
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -308,6 +326,64 @@ async def test_get_automations_rejects_page_size_outside_api_cap(
 
     mock_automation_client.get_automations.assert_not_called()
     assert_invalid_arguments_envelope(result)
+
+
+@pytest.mark.anyio
+async def test_get_automations_forwards_listing_filters(
+    automation_session, mock_automation_client, extract_payload
+):
+    mock_automation_client.get_automations.return_value = _automation_page(
+        [], total=0, has_next=False, end_cursor=None
+    )
+
+    async with automation_session as session:
+        result = await session.call_tool(
+            "get_automations",
+            {
+                "organization_id": "7",
+                "action_ids": ["update_card_field"],
+                "event_id": "scheduler",
+                "active": False,
+                "search": "  nightly  ",
+                "sort_by": "updated_at",
+                "sort_order": "desc",
+            },
+        )
+
+    assert extract_payload(result)["success"] is True
+    mock_automation_client.get_automations.assert_awaited_once_with(
+        organization_id="7",
+        pipe_id=None,
+        first=50,
+        after=None,
+        action_ids=["update_card_field"],
+        event_id="scheduler",
+        active=False,
+        search="nightly",
+        sort_by="updated_at",
+        sort_order="desc",
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("arg", "value"),
+    [("event_id", "card_deleted"), ("sort_by", "priority")],
+)
+async def test_get_automations_rejects_unknown_listing_filter_value(
+    automation_session, mock_automation_client, extract_payload, arg, value
+):
+    async with automation_session as session:
+        result = await session.call_tool(
+            "get_automations", {"organization_id": "7", arg: value}
+        )
+
+    mock_automation_client.get_automations.assert_not_called()
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    message = tool_error_message(payload)
+    assert f"'{arg}'" in message
+    assert f"'{value}'" in message
 
 
 @pytest.mark.anyio

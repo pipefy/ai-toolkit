@@ -1115,18 +1115,39 @@ Usage: pipefy automation list [OPTIONS]
  The API caps a page at 50 rules. ``--json`` prints the whole page (``nodes``,
  ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
  each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
- ``event_params`` and ``condition`` are nested and read from ``--json``.
+ ``event_params`` and ``condition`` are nested and read from ``--json``. With a
+ filter set, ``totalCount`` counts only the rules that match it.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --organization,--org          TEXT     Optional organization id filter.      │
-│ --pipe                        TEXT     Optional pipe id filter.              │
-│ --first                       INTEGER  Page size, 1 to 50 (the API cap).     │
-│                                        Defaults to the cap.                  │
-│ --after                       TEXT     pageInfo.endCursor from the previous  │
-│                                        page.                                 │
-│ --json                -j               Print machine-readable JSON to        │
-│                                        stdout.                               │
-│ --help                                 Show this message and exit.           │
+│ --organization,--org                    TEXT     Optional organization id    │
+│                                                  filter.                     │
+│ --pipe                                  TEXT     Optional pipe id filter.    │
+│ --first                                 INTEGER  Page size, 1 to 50 (the API │
+│                                                  cap). Defaults to the cap.  │
+│ --after                                 TEXT     pageInfo.endCursor from the │
+│                                                  previous page.              │
+│ --action                                TEXT     Action ID to filter by      │
+│                                                  (repeat for multiple).      │
+│ --event                                 TEXT     Filter by trigger event:    │
+│                                                  card_moved | field_updated  │
+│                                                  | card_created | scheduler  │
+│                                                  | sla_based |               │
+│                                                  card_left_phase |           │
+│                                                  card_inbox_received_email | │
+│                                                  all_children_in_phase |     │
+│                                                  http_response_received |    │
+│                                                  manually_triggered.         │
+│ --active                  --inactive             Filter enabled (--active)   │
+│                                                  or disabled (--inactive)    │
+│                                                  automations.                │
+│ --search                                TEXT     Free-text match on          │
+│                                                  automation name.            │
+│ --sort-by                               TEXT     Sort field: created_at |    │
+│                                                  name | updated_at.          │
+│ --sort-order                            TEXT     Sort direction: asc | desc. │
+│ --json                -j                         Print machine-readable JSON │
+│                                                  to stdout.                  │
+│ --help                                           Show this message and exit. │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP automation/logs
@@ -4457,7 +4478,7 @@ Usage: pipefy usage execution-metrics [OPTIONS]
 │    --search                                TEXT     Free-text match on       │
 │                                                     automation name.         │
 │    --sort-by                               TEXT     Sort field: created_at | │
-│                                                     name.                    │
+│                                                     name | updated_at.       │
 │    --sort-order                            TEXT     Sort direction: asc |    │
 │                                                     desc.                    │
 │    --period                                TEXT     FIFTEEN_MINUTES |        │

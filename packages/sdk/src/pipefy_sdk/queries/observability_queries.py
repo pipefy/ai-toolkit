@@ -285,7 +285,7 @@ AUTOMATION_EVENT_IDS: tuple[str, ...] = (
 )
 
 # AutomationSortCriteria fields: `by` (AutomationSortBy) and `order` (SortDirection).
-AUTOMATION_SORT_BY: tuple[str, ...] = ("created_at", "name")
+AUTOMATION_SORT_BY: tuple[str, ...] = ("created_at", "name", "updated_at")
 AUTOMATION_SORT_ORDER: tuple[str, ...] = ("asc", "desc")
 
 GET_AUTOMATION_EXECUTION_METRICS_QUERY = gql(

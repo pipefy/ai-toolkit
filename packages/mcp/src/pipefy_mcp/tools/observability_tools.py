@@ -438,11 +438,11 @@ class ObservabilityTools:
                 organization_id: Organization ID (numeric org id, same as in the Pipefy URL).
                 automation_ids: Automation IDs to fetch. Omit to fetch every automation in the organization (optionally narrowed by the filters below); when provided, must be non-empty.
                 repo_id: Optional pipe/repo ID to scope the query.
-                action_ids: Optional action IDs to filter by; when provided, must be non-empty.
+                action_ids: Optional action IDs to filter by, such as ``update_card_field`` (the ``action_id`` value of a row); when provided, must be non-empty.
                 event_id: Optional trigger event: card_moved, field_updated, card_created, scheduler, sla_based, card_left_phase, card_inbox_received_email, all_children_in_phase, http_response_received, manually_triggered.
                 active: Optional filter for enabled (true) or disabled (false) automations.
                 search: Optional free-text match on automation name.
-                sort_by: Optional sort field: created_at or name.
+                sort_by: Optional sort field: created_at, name, or updated_at.
                 sort_order: Optional sort direction: asc or desc.
                 period: One of FIFTEEN_MINUTES, SIXTY_MINUTES (default), TWELVE_HOURS, TWENTY_FOUR_HOURS.
                 first: Page size, 1 to 50 (default 50).

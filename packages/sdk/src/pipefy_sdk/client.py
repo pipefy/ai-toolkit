@@ -1075,17 +1075,37 @@ class PipefyClient:
         *,
         first: int | None = None,
         after: str | None = None,
+        action_ids: list[str] | None = None,
+        event_id: str | None = None,
+        active: bool | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> AutomationListPage:
         """List one page of traditional automation rules for an organization and/or pipe.
 
         The API caps a page at 50 rules; read ``pageInfo.hasNextPage`` and ``totalCount``
-        before treating the page as the complete set.
+        before treating the page as the complete set. With filters set,
+        ``totalCount`` counts only the matching rules.
+
+        Args:
+            action_ids: ``action_id`` values of rows, such as ``update_card_field``.
+            event_id: One of ``AUTOMATION_EVENT_IDS``.
+            search: Free-text match on automation name.
+            sort_by: One of ``AUTOMATION_SORT_BY``.
+            sort_order: One of ``AUTOMATION_SORT_ORDER``.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,
             pipe_id=pipe_id,
             first=first,
             after=after,
+            action_ids=action_ids,
+            event_id=event_id,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
     async def get_ai_automation(

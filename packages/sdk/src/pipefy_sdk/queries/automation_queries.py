@@ -189,8 +189,26 @@ GET_PIPE_ORGANIZATION_ID_QUERY = gql(
 
 GET_AUTOMATIONS_BY_ORG_QUERY = gql(
     """
-    query automationsForOrganization($organizationId: ID!, $first: Int, $after: String) {
-        automations(organizationId: $organizationId, first: $first, after: $after) {
+    query automationsForOrganization(
+        $organizationId: ID!
+        $first: Int
+        $after: String
+        $actionIds: [ID!]
+        $eventId: AutomationsEvents
+        $active: Boolean
+        $search: String
+        $sort: AutomationSortCriteria
+    ) {
+        automations(
+            organizationId: $organizationId
+            first: $first
+            after: $after
+            actionIds: $actionIds
+            eventId: $eventId
+            active: $active
+            search: $search
+            sort: $sort
+        ) {
             totalCount
             pageInfo {
                 hasNextPage
@@ -235,8 +253,28 @@ GET_AUTOMATIONS_BY_ORG_QUERY = gql(
 
 GET_AUTOMATIONS_FOR_ORG_AND_REPO_QUERY = gql(
     """
-    query automationsForOrgAndRepo($organizationId: ID!, $repoId: ID!, $first: Int, $after: String) {
-        automations(organizationId: $organizationId, repoId: $repoId, first: $first, after: $after) {
+    query automationsForOrgAndRepo(
+        $organizationId: ID!
+        $repoId: ID!
+        $first: Int
+        $after: String
+        $actionIds: [ID!]
+        $eventId: AutomationsEvents
+        $active: Boolean
+        $search: String
+        $sort: AutomationSortCriteria
+    ) {
+        automations(
+            organizationId: $organizationId
+            repoId: $repoId
+            first: $first
+            after: $after
+            actionIds: $actionIds
+            eventId: $eventId
+            active: $active
+            search: $search
+            sort: $sort
+        ) {
             totalCount
             pageInfo {
                 hasNextPage

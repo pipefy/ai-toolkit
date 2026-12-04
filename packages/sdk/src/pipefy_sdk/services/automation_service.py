@@ -7,6 +7,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, cast
 
+from pipefy_sdk.automation_list_filters import automation_list_filter_variables
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
     next_simulation_poll_delay,
@@ -261,6 +262,12 @@ class AutomationService:
         *,
         first: int | None = None,
         after: str | None = None,
+        action_ids: list[str] | None = None,
+        event_id: str | None = None,
+        active: bool | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> AutomationListPage:
         """List one page of automations for an organization and/or pipe.
 
@@ -268,12 +275,19 @@ class AutomationService:
         the organization is resolved from the pipe. The API caps a page at
         ``AUTOMATIONS_LIST_MAX_PAGE_SIZE`` rules whatever ``first`` says, so read
         ``pageInfo.hasNextPage`` and ``totalCount`` before treating the page as complete.
+        With filters set, ``totalCount`` counts only the matching rules.
 
         Args:
             organization_id: Organization ID to filter by, if any.
             pipe_id: Pipe (repo) ID to filter by, if any.
             first: Page size requested from the API (capped server-side at 50).
             after: ``pageInfo.endCursor`` from the previous page.
+            action_ids: ``action_id`` values of rows, such as ``update_card_field``.
+            event_id: Optional trigger event, one of ``AUTOMATION_EVENT_IDS``.
+            active: ``True`` for enabled rules only, ``False`` for disabled only.
+            search: Optional free-text match on automation name.
+            sort_by: Optional sort field, one of ``AUTOMATION_SORT_BY``.
+            sort_order: Optional sort direction, one of ``AUTOMATION_SORT_ORDER``.
         """
         if organization_id is None and pipe_id is None:
             return _empty_automation_page()
@@ -287,7 +301,17 @@ class AutomationService:
         if org_id is None:
             return _empty_automation_page()
 
-        variables: dict[str, Any] = {"organizationId": str(org_id)}
+        variables: dict[str, Any] = {
+            "organizationId": str(org_id),
+            **automation_list_filter_variables(
+                action_ids=action_ids,
+                event_id=event_id,
+                active=active,
+                search=search,
+                sort_by=sort_by,
+                sort_order=sort_order,
+            ),
+        }
         if first is not None:
             variables["first"] = int(first)
         if after is not None:

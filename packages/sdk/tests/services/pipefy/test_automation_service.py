@@ -1007,3 +1007,55 @@ async def test_get_automation_reads_fields_a_caller_needs_to_mirror_a_rule():
         assert set(_fields_of(fields[user_field].selection_set)) == {"id", "name"}
     assert "related_cards" not in fields
     assert "executionMetrics" not in fields
+
+
+_LISTING_FILTER_VARIABLE_TYPES = {
+    "actionIds": "[ID!]",
+    "eventId": "AutomationsEvents",
+    "active": "Boolean",
+    "search": "String",
+    "sort": "AutomationSortCriteria",
+}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pipe_id", [None, "901"])
+async def test_get_automations_sends_listing_filters(pipe_id):
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(
+        organization_id="101",
+        pipe_id=pipe_id,
+        action_ids=["7", "8"],
+        event_id="scheduler",
+        active=False,
+        search="nightly",
+        sort_by="updated_at",
+        sort_order="desc",
+    )
+
+    query, variables = executor.execute_query.call_args[0]
+    assert variables["actionIds"] == ["7", "8"]
+    assert variables["eventId"] == "scheduler"
+    assert variables["active"] is False
+    assert variables["search"] == "nightly"
+    assert variables["sort"] == {"by": "updated_at", "order": "desc"}
+    declared = {
+        definition.variable.name.value: print_ast(definition.type)
+        for definition in query.document.definitions[0].variable_definitions
+    }
+    assert _LISTING_FILTER_VARIABLE_TYPES.items() <= declared.items()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_omits_unset_listing_filters():
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", sort_order="asc")
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables == {"organizationId": "101", "sort": {"order": "asc"}}
