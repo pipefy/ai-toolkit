@@ -826,6 +826,60 @@ class TestRequiredHiddenLint:
 
 
 @pytest.mark.anyio
+class TestFieldConditionArgumentErrorsFromSdk:
+    """The SDK raises ValueError for an address it cannot send; MCP labels it an argument error."""
+
+    _SLUG_ERROR = (
+        "field_address slug 'aprovado' names more than one field "
+        "(internal_id 200, 201); send the internal_id from get_phase_fields "
+        "instead of the slug"
+    )
+
+    async def test_create_field_condition_sdk_value_error_is_invalid_arguments(
+        self,
+        client_session,
+        mock_pipefy_client,
+        extract_payload,
+    ):
+        mock_pipefy_client.create_field_condition = AsyncMock(
+            side_effect=ValueError(self._SLUG_ERROR)
+        )
+        async with client_session as session:
+            result = await session.call_tool(
+                "create_field_condition",
+                {
+                    "phase_id": "342182326",
+                    "condition": _MINIMAL_CREATE_CONDITION,
+                    "actions": _MINIMAL_CREATE_ACTIONS,
+                    "name": "Hide brief",
+                },
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert payload["error"]["code"] == "INVALID_ARGUMENTS"
+        assert tool_error_message(payload) == self._SLUG_ERROR
+
+    async def test_update_field_condition_sdk_value_error_is_invalid_arguments(
+        self,
+        client_session,
+        mock_pipefy_client,
+        extract_payload,
+    ):
+        mock_pipefy_client.update_field_condition = AsyncMock(
+            side_effect=ValueError(self._SLUG_ERROR)
+        )
+        async with client_session as session:
+            result = await session.call_tool(
+                "update_field_condition",
+                {"condition_id": "fc-1", "condition": _MINIMAL_CREATE_CONDITION},
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert payload["error"]["code"] == "INVALID_ARGUMENTS"
+        assert tool_error_message(payload) == self._SLUG_ERROR
+
+
+@pytest.mark.anyio
 class TestDeleteFieldCondition:
     async def test_success(self, client_session, mock_pipefy_client):
         mock_pipefy_client.delete_field_condition.return_value = {"success": True}

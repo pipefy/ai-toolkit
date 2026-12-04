@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import json
+from typing import get_args
+
 import pytest
 from _shared.fixture_ids import EXAMPLE_PIPE_REPO_ID
 from pydantic import ValidationError
 
 from pipefy_sdk.models.portal import (
+    INTERFACE_ACTION_KINDS,
     CreatePortalElementInput,
     DeletePortalElementInput,
+    InterfaceActions,
+    InterfaceDataSource,
+    InterfaceDataSources,
+    InterfaceMeasures,
+    OpenCardAction,
+    OpenRecordAction,
+    OpenStartFormAction,
+    PortalElementType,
+    TriggerAutomationAction,
     UpdatePortalElementInput,
     UpdatePortalInput,
 )
@@ -92,21 +105,45 @@ def test_create_portal_element_input_accepts_link_metadata_with_name_only() -> N
         "button",
         "divider",
         "pages",
+        "subPortal",
         "automationButton",
         "contentBlock",
         "document",
+        "customCode",
     ],
 )
 def test_create_portal_element_input_accepts_all_interface_page_element_types(
     element_type: str,
 ) -> None:
-    """InterfacePageElementType Literal must allow all 15 enum values."""
+    """Every element type that accepts empty metadata validates."""
     element_input = CreatePortalElementInput(
         page_id=_PAGE_ID,
         type=element_type,  # type: ignore[arg-type]
         metadata={},
     )
     assert element_input.type == element_type
+
+
+@pytest.mark.unit
+def test_portal_element_type_lists_every_interface_page_element_type() -> None:
+    assert set(get_args(PortalElementType)) == {
+        "text",
+        "table",
+        "field",
+        "embedLink",
+        "embedVideo",
+        "embedImage",
+        "button",
+        "divider",
+        "link",
+        "forms",
+        "pages",
+        "subPortal",
+        "automationButton",
+        "contentBlock",
+        "document",
+        "customCode",
+    }
 
 
 @pytest.mark.unit
@@ -512,3 +549,407 @@ def test_delete_portal_element_input_rejects_object_layout() -> None:
             page_id=_PAGE_ID,
             layout={"rows": _PRUNED_LAYOUT},
         )
+
+
+_FIELD_UUID = "6a850d1c-0000-4000-8000-000000000016"
+_OPEN_FILTER = {
+    "id": "root",
+    "type": "root",
+    "conjunction": "and",
+    "filterSet": [
+        {"id": "leaf", "columnName": "title", "operator": "not_empty", "value": None}
+    ],
+}
+
+
+def _source(**overrides: object) -> dict[str, object]:
+    return {
+        "id": "open-requests",
+        "name": "Open requests",
+        "repoId": EXAMPLE_PIPE_REPO_ID,
+        "fieldKeys": ["title", _FIELD_UUID],
+        **overrides,
+    }
+
+
+@pytest.mark.unit
+def test_interface_data_source_reads_api_keys_and_snake_case_keys() -> None:
+    camel = InterfaceDataSource.model_validate(_source())
+    snake = InterfaceDataSource.model_validate(
+        {
+            "id": "open-requests",
+            "name": "Open requests",
+            "repo_id": EXAMPLE_PIPE_REPO_ID,
+            "field_keys": ["title", _FIELD_UUID],
+        }
+    )
+
+    assert camel == snake
+    assert camel.repo_id == EXAMPLE_PIPE_REPO_ID
+    assert camel.field_keys == ["title", _FIELD_UUID]
+    assert camel.filters is None
+
+
+@pytest.mark.unit
+def test_interface_data_source_decodes_filters_read_back_as_json() -> None:
+    """A source read from the API carries its filter tree as a JSON string."""
+    source = InterfaceDataSource.model_validate(
+        _source(filters=json.dumps(_OPEN_FILTER))
+    )
+
+    assert source.filters == _OPEN_FILTER
+
+
+@pytest.mark.unit
+def test_interface_data_source_drops_the_read_only_repo_name_and_type() -> None:
+    """A source from get_html_interface can be sent back as it was read."""
+    source = InterfaceDataSource.model_validate(
+        _source(repoName="Requests", repoType="Pipe")
+    )
+
+    assert source == InterfaceDataSource.model_validate(_source())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"id": "  "},
+        {"name": ""},
+        {"repoId": ""},
+        {"fieldKeys": []},
+        {"fieldKeys": [" "]},
+        {"fieldKeys": [f"key-{index}" for index in range(31)]},
+        {"filters": ["not", "an", "object"]},
+        {"filters": "not json"},
+        {"filter": _OPEN_FILTER},
+    ],
+)
+def test_interface_data_source_rejects_what_the_api_would_reject(
+    overrides: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        InterfaceDataSource.model_validate(_source(**overrides))
+
+
+@pytest.mark.unit
+def test_interface_data_source_takes_thirty_field_keys() -> None:
+    keys = [f"key-{index}" for index in range(30)]
+
+    assert (
+        InterfaceDataSource.model_validate(_source(fieldKeys=keys)).field_keys == keys
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("missing", ["id", "name", "repoId", "fieldKeys"])
+def test_interface_data_source_requires_handle_label_repo_and_keys(
+    missing: str,
+) -> None:
+    source = _source()
+    del source[missing]
+
+    with pytest.raises(ValidationError):
+        InterfaceDataSource.model_validate(source)
+
+
+@pytest.mark.unit
+def test_interface_data_sources_takes_ten_sources() -> None:
+    sources = [_source(id=f"s{index}", name=f"S {index}") for index in range(10)]
+
+    assert len(InterfaceDataSources.model_validate(sources).root) == 10
+
+
+@pytest.mark.unit
+def test_interface_data_sources_takes_an_empty_list() -> None:
+    assert InterfaceDataSources.model_validate([]).root == []
+
+
+@pytest.mark.unit
+def test_interface_data_sources_rejects_an_eleventh_source() -> None:
+    sources = [_source(id=f"s{index}", name=f"S {index}") for index in range(11)]
+
+    with pytest.raises(ValidationError, match="at most 10"):
+        InterfaceDataSources.model_validate(sources)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("second", "message"),
+    [
+        ({"name": "Closed requests"}, "own id; repeated: open-requests"),
+        ({"id": "closed-requests"}, "own name; repeated: Open requests"),
+    ],
+)
+def test_interface_data_sources_rejects_a_repeated_id_or_name(
+    second: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        InterfaceDataSources.model_validate([_source(), _source(**second)])
+
+
+_OPEN_START_FORM = {
+    "actionId": "new-request",
+    "kind": "openStartForm",
+    "repoId": EXAMPLE_PIPE_REPO_ID,
+}
+_OPEN_RECORD = {
+    "actionId": "details",
+    "kind": "openRecord",
+    "sourceId": "open-requests",
+    "fieldKeys": ["title"],
+}
+_TRIGGER_AUTOMATION = {
+    "actionId": "approve",
+    "kind": "triggerAutomation",
+    "sourceId": "open-requests",
+    "automationIds": ["301"],
+    "label": "Approve",
+}
+_OPEN_CARD = {"actionId": "open-card", "kind": "openCard"}
+
+
+@pytest.mark.unit
+def test_interface_actions_parses_each_kind_by_its_kind_key() -> None:
+    actions = InterfaceActions.model_validate(
+        [_OPEN_START_FORM, _OPEN_RECORD, _TRIGGER_AUTOMATION, _OPEN_CARD]
+    )
+
+    assert [type(action) for action in actions.root] == [
+        OpenStartFormAction,
+        OpenRecordAction,
+        TriggerAutomationAction,
+        OpenCardAction,
+    ]
+
+
+@pytest.mark.unit
+def test_interface_actions_dump_round_trips_the_api_keys_without_unset_options() -> (
+    None
+):
+    actions = [_OPEN_START_FORM, _OPEN_RECORD, _TRIGGER_AUTOMATION, _OPEN_CARD]
+
+    assert (
+        InterfaceActions.model_validate(actions).model_dump(
+            by_alias=True, exclude_none=True
+        )
+        == actions
+    )
+
+
+@pytest.mark.unit
+def test_interface_actions_open_card_drops_keys_the_api_ignores() -> None:
+    actions = InterfaceActions.model_validate(
+        [{**_OPEN_CARD, "sourceId": "open-requests"}]
+    )
+
+    assert actions.model_dump(by_alias=True, exclude_none=True) == [_OPEN_CARD]
+
+
+@pytest.mark.unit
+def test_interface_actions_reads_snake_case_keys() -> None:
+    snake = InterfaceActions.model_validate(
+        [
+            {
+                "action_id": "details",
+                "kind": "openRecord",
+                "source_id": "open-requests",
+                "display": "page",
+                "page_id": "record-page-uuid",
+            }
+        ]
+    )
+
+    assert snake.model_dump(by_alias=True, exclude_none=True) == [
+        {
+            "actionId": "details",
+            "kind": "openRecord",
+            "sourceId": "open-requests",
+            "display": "page",
+            "pageId": "record-page-uuid",
+        }
+    ]
+
+
+@pytest.mark.unit
+def test_interface_actions_takes_numeric_automation_ids_as_strings() -> None:
+    action = InterfaceActions.model_validate(
+        [{**_TRIGGER_AUTOMATION, "automationIds": [301, " 302 "]}]
+    ).root[0]
+
+    assert isinstance(action, TriggerAutomationAction)
+    assert action.automation_ids == ["301", "302"]
+
+
+@pytest.mark.unit
+def test_interface_actions_takes_an_empty_list() -> None:
+    assert InterfaceActions.model_validate([]).root == []
+
+
+@pytest.mark.unit
+def test_interface_actions_takes_fifty_actions() -> None:
+    actions = [{**_OPEN_START_FORM, "actionId": f"a{index}"} for index in range(50)]
+
+    assert len(InterfaceActions.model_validate(actions).root) == 50
+
+
+@pytest.mark.unit
+def test_interface_actions_rejects_a_fifty_first_action() -> None:
+    actions = [{**_OPEN_START_FORM, "actionId": f"a{index}"} for index in range(51)]
+
+    with pytest.raises(ValidationError, match="at most 50"):
+        InterfaceActions.model_validate(actions)
+
+
+@pytest.mark.unit
+def test_interface_actions_rejects_a_repeated_action_id() -> None:
+    with pytest.raises(ValidationError, match="own actionId; repeated: details"):
+        InterfaceActions.model_validate(
+            [_OPEN_RECORD, {**_TRIGGER_AUTOMATION, "actionId": "details"}]
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "action",
+    [
+        {**_OPEN_START_FORM, "kind": "openUrl"},
+        {key: value for key, value in _OPEN_START_FORM.items() if key != "kind"},
+        {**_OPEN_START_FORM, "actionId": ""},
+        {**_OPEN_START_FORM, "actionId": "has space"},
+        {**_OPEN_START_FORM, "actionId": "ação"},
+        {**_OPEN_START_FORM, "actionId": "a" * 65},
+        {key: value for key, value in _OPEN_START_FORM.items() if key != "actionId"},
+        {**_OPEN_START_FORM, "repoId": " "},
+        {**_OPEN_START_FORM, "sourceId": "open-requests"},
+        {**_OPEN_RECORD, "sourceId": ""},
+        {**_OPEN_RECORD, "display": "drawer"},
+        {**_OPEN_RECORD, "display": "page"},
+        {**_OPEN_RECORD, "fieldKeys": [" "]},
+        {**_TRIGGER_AUTOMATION, "automationIds": []},
+        {**_TRIGGER_AUTOMATION, "automationIds": [""]},
+        {**_TRIGGER_AUTOMATION, "label": 3},
+        {**_TRIGGER_AUTOMATION, "automationIds": ["abc"]},
+        {**_TRIGGER_AUTOMATION, "automationIds": ["2abc"]},
+        {**_TRIGGER_AUTOMATION, "automationIds": ["-301"]},
+        {**_TRIGGER_AUTOMATION, "automation_id": "301"},
+    ],
+    ids=[
+        "unknown kind",
+        "no kind",
+        "blank actionId",
+        "actionId with a space",
+        "actionId with non-ASCII letters",
+        "actionId over 64 characters",
+        "no actionId",
+        "blank repoId",
+        "key of another kind",
+        "blank sourceId",
+        "unknown display",
+        "page display without pageId",
+        "blank field key",
+        "no automation ids",
+        "blank automation id",
+        "label not text",
+        "automation id not digits",
+        "automation id with a digit prefix",
+        "negative automation id",
+        "unknown key",
+    ],
+)
+def test_interface_actions_rejects_what_the_api_would_reject(
+    action: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        InterfaceActions.model_validate([action])
+
+
+@pytest.mark.unit
+def test_interface_actions_page_display_error_names_page_id() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        InterfaceActions.model_validate([{**_OPEN_RECORD, "display": "page"}])
+
+    assert "pageId" in str(excinfo.value)
+
+
+@pytest.mark.unit
+def test_interface_actions_takes_a_64_character_action_id() -> None:
+    action_id = "a" * 62 + "_-"
+
+    assert (
+        InterfaceActions.model_validate([{**_OPEN_START_FORM, "actionId": action_id}])
+        .root[0]
+        .action_id
+        == action_id
+    )
+
+
+@pytest.mark.unit
+def test_interface_action_kinds_lists_every_action_kind() -> None:
+    assert INTERFACE_ACTION_KINDS == (
+        "openStartForm",
+        "openRecord",
+        "triggerAutomation",
+        "openCard",
+    )
+
+
+@pytest.mark.unit
+def test_interface_measures_keeps_each_measure_as_given() -> None:
+    measures = [
+        {"id": "open-count", "op": "count", "filters": [], "extra": 1},
+        {"op": "sum"},
+    ]
+
+    assert InterfaceMeasures.model_validate(measures).root == measures
+
+
+@pytest.mark.unit
+def test_interface_measures_accepts_an_empty_list_and_exactly_20() -> None:
+    assert InterfaceMeasures.model_validate([]).root == []
+    assert (
+        len(InterfaceMeasures.model_validate([{"id": f"m{i}"} for i in range(20)]).root)
+        == 20
+    )
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_more_than_20() -> None:
+    with pytest.raises(ValidationError):
+        InterfaceMeasures.model_validate([{"id": f"m{i}"} for i in range(21)])
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_a_repeated_id() -> None:
+    with pytest.raises(ValidationError, match="repeated: a"):
+        InterfaceMeasures.model_validate([{"id": "a"}, {"id": "b"}, {"id": "a"}])
+
+
+@pytest.mark.unit
+def test_interface_measures_names_every_repeated_id_in_sorted_order() -> None:
+    with pytest.raises(ValidationError, match="repeated: a, b, c"):
+        InterfaceMeasures.model_validate(
+            [{"id": i} for i in ("c", "b", "a", "c", "b", "a")]
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "measures",
+    [
+        [{"label": "A"}, {"label": "B"}],
+        [{"id": 7}, {"id": 7}],
+        [{"id": None}, {"id": None}],
+    ],
+    ids=["no id", "repeated non-string id", "repeated null id"],
+)
+def test_interface_measures_leaves_a_missing_or_non_string_id_to_the_api(
+    measures: list[dict],
+) -> None:
+    assert InterfaceMeasures.model_validate(measures).root == measures
+
+
+@pytest.mark.unit
+def test_interface_measures_rejects_an_item_that_is_not_an_object() -> None:
+    with pytest.raises(ValidationError):
+        InterfaceMeasures.model_validate(["open-count"])

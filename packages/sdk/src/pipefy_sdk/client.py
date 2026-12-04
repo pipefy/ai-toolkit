@@ -1,7 +1,9 @@
-"""Facade that wires Pipefy domain services for MCP tools (delegation only)."""
+"""Facade that wires Pipefy domain services for MCP tools and the CLI."""
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -20,7 +22,12 @@ from pipefy_sdk.automation_preflight import (
     validate_automation_field_map_field_ids,
     validate_traditional_automation_move_transition,
 )
+from pipefy_sdk.automation_simulation import SIMULATION_DEFAULT_WAIT_SECONDS
 from pipefy_sdk.exceptions import AiAgentConfigureError
+from pipefy_sdk.field_condition_planner import (
+    field_condition_actions_from_payload,
+    phase_fields_from_payload,
+)
 from pipefy_sdk.field_filters import (
     filter_editable_field_definitions,
     filter_fields_by_definitions,
@@ -31,6 +38,16 @@ from pipefy_sdk.graphql_executor import (
     AuthenticatedExecutor,
     GraphQLEndpoint,
     GraphQLExecutor,
+    PipefyGraphQLError,
+)
+from pipefy_sdk.graphql_inputs import (
+    CreateFieldConditionInput,
+    CreatePhaseFieldInput,
+    UpdateFieldConditionInput,
+    UpdateLabelInput,
+    UpdatePhaseFieldInput,
+    UpdatePhaseInput,
+    UpdatePipeInput,
 )
 from pipefy_sdk.member_removal import MemberRemovalResult, verify_member_removal
 from pipefy_sdk.models.ai_agent import (
@@ -49,10 +66,25 @@ from pipefy_sdk.models.attachment import (
     AttachmentUploadResult,
     PresignedUploadTarget,
 )
-from pipefy_sdk.models.field_definition import FieldTypeId
 from pipefy_sdk.models.inbox_email import InboxEmailDraft
 from pipefy_sdk.models.knowledge_base import DataLookupCondition
-from pipefy_sdk.models.portal import PortalPageLayoutRow
+from pipefy_sdk.models.portal import (
+    InterfaceAction,
+    InterfaceDataSource,
+    PortalColor,
+    PortalPageLayoutRow,
+)
+from pipefy_sdk.phase_transition import (
+    PhaseRef,
+    PhaseTransitionError,
+    RequiredField,
+    current_phase_from_card_payload,
+    empty_required_fields,
+    filled_field_ids_from_card_payload,
+    is_phase_transition_error,
+    move_targets_from_payload,
+    start_form_phase_id_from_card_payload,
+)
 from pipefy_sdk.services.advanced_automations_service import AdvancedAutomationsService
 from pipefy_sdk.services.ai_agent_service import AiAgentService
 from pipefy_sdk.services.attachment_service import AttachmentService
@@ -62,6 +94,7 @@ from pipefy_sdk.services.automation_graphql_types import (
     AutomationEventRow,
     AutomationListPage,
     AutomationRuleRecord,
+    AutomationSimulationReadResult,
     CreateAutomationMutationResult,
     DeleteAutomationServiceResult,
     SimulateAutomationServiceResult,
@@ -102,6 +135,9 @@ from pipefy_sdk.services.types import (
     AiAgentGraphPayload,
     AutomationServiceResult,
     CardSearch,
+    CreatePipeLabel,
+    CreatePipePhase,
+    CreatePipeStartFormField,
     KnowledgeBaseAccessProbeResult,
     KnowledgeBaseDataLookupPayload,
     KnowledgeBaseDeleteResult,
@@ -115,12 +151,16 @@ from pipefy_sdk.services.types import (
     MePayload,
     ProviderAccessProbeResult,
     ProviderDependenciesResult,
+    RecordFilter,
+    RecordOrder,
     ToggleAgentStatusResult,
 )
 from pipefy_sdk.services.user_service import UserService
 from pipefy_sdk.services.webhook_service import WebhookService
 from pipefy_sdk.settings import PipefySettings
 from pipefy_sdk.telemetry import ClientDeployment, ClientSurface, telemetry_headers
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -256,7 +296,11 @@ class PipefyEngine:
 
 
 class PipefyClient:
-    """Facade client for Pipefy API operations (pure delegation).
+    """Facade client for Pipefy API operations.
+
+    Most methods delegate to one domain service. A few combine reads from
+    several services, such as :meth:`move_card_to_phase`, which reads why the
+    API refused a move.
 
     A session in the engine/session split: an identity-bound surface over the
     shared endpoints. Build one per request via :meth:`PipefyEngine.session`, or
@@ -363,13 +407,41 @@ class PipefyClient:
         """Get a pipe with AI preferences, phases with fields, and start form fields."""
         return await self._pipe_service.get_pipe_with_preferences(pipe_id)
 
-    async def create_pipe(self, name: str, organization_id: str | int) -> dict:
-        """Create a new pipe in the organization."""
-        return await self._pipe_config_service.create_pipe(name, organization_id)
+    async def create_pipe(
+        self,
+        name: str,
+        organization_id: str | int,
+        phases: list[CreatePipePhase] | None = None,
+        start_form_fields: list[CreatePipeStartFormField] | None = None,
+        labels: list[CreatePipeLabel] | None = None,
+    ) -> dict:
+        """Create a new pipe in the organization.
 
-    async def update_pipe(self, pipe_id: str | int, **attrs: Any) -> dict:
-        """Update pipe attributes (see Pipefy `UpdatePipeInput`)."""
-        return await self._pipe_config_service.update_pipe(pipe_id, **attrs)
+        With ``phases``, the pipe gets exactly those phases, in that order, each
+        connected to the phases beside it. Without it, the pipe gets Pipefy's
+        default Inbox, Doing and Done. Phase names must be unique.
+        ``start_form_fields`` and ``labels`` are created in the same call. The
+        result lists the new pipe's phases, start form fields and labels with
+        their ids.
+
+        Raises:
+            ValueError: A phase name is blank or repeated, or a label color is not
+                hex. Nothing was created.
+            PipePhaseSetupError: The pipe was created, but setting up its phases
+                failed. It carries ``pipe_id`` and ``created_phases`` for recovery;
+                the failed call's error is ``__cause__``.
+        """
+        return await self._pipe_config_service.create_pipe(
+            name,
+            organization_id,
+            phases=phases,
+            start_form_fields=start_form_fields,
+            labels=labels,
+        )
+
+    async def update_pipe(self, input: UpdatePipeInput) -> dict:
+        """Update pipe attributes."""
+        return await self._pipe_config_service.update_pipe(input)
 
     async def delete_pipe(self, pipe_id: str | int) -> dict:
         """Delete a pipe by ID (permanent)."""
@@ -403,32 +475,63 @@ class PipefyClient:
             description=description,
         )
 
-    async def update_phase(self, phase_id: str | int, **attrs: Any) -> dict:
-        """Update phase attributes (see Pipefy `UpdatePhaseInput`)."""
-        return await self._pipe_config_service.update_phase(phase_id, **attrs)
+    async def update_phase(self, input: UpdatePhaseInput) -> dict:
+        """Update phase attributes."""
+        return await self._pipe_config_service.update_phase(input)
+
+    async def add_phase_move_targets(
+        self,
+        phase_id: str | int,
+        target_phase_ids: Sequence[str | int],
+    ) -> dict:
+        """Add phases a card can move to from ``phase_id``.
+
+        The call keeps the current connections and adds ``target_phase_ids``. It
+        does not remove a connection. Ask a pipe admin to remove it in the Pipefy
+        UI. The write changes only the connections, not the phase name. Returns the
+        connections read back after the write, in the shape of
+        :meth:`get_phase_allowed_move_targets`. When every target is already
+        connected, the call makes no write and returns its first read.
+
+        The API has no atomic add. The call keeps the connections that its first
+        read returned. If another client saves a connection on the same phase
+        after that read, this write removes it. Send all new destinations of one
+        phase in one call. If you need more than one call for the same phase,
+        wait for each call to finish before you start the next one. The
+        read-back shows the saved state at that moment. It does not stop a
+        later write by another client, such as the Pipefy UI.
+
+        Raises:
+            ValueError: ``target_phase_ids`` is a string or bytes, an id is
+                blank, or the list is empty.
+            PhaseNotFoundError: The first read does not find the phase. It is
+                also a ``ValueError``.
+            PipefyAPIError: The write returns ``success: false``, or the
+                read-back returns no phase.
+        """
+        return await self._pipe_config_service.add_phase_move_targets(
+            phase_id, target_phase_ids
+        )
 
     async def delete_phase(self, phase_id: str | int) -> dict:
         """Delete a phase by ID (permanent)."""
         return await self._pipe_config_service.delete_phase(phase_id)
 
-    async def create_phase_field(
-        self,
-        phase_id: str | int,
-        label: str,
-        field_type: FieldTypeId | str,
-        **attrs: Any,
-    ) -> dict:
-        """Create a field on a phase (`field_type`: a `FieldTypeId` value, passed through)."""
-        return await self._pipe_config_service.create_phase_field(
-            phase_id,
-            label,
-            field_type,
-            **attrs,
-        )
+    async def create_phase_field(self, input: CreatePhaseFieldInput) -> dict:
+        """Create a field on a phase (`type` is passed through to the API)."""
+        return await self._pipe_config_service.create_phase_field(input)
 
-    async def update_phase_field(self, field_id: str | int, **attrs: Any) -> dict:
-        """Update a phase field (see Pipefy `UpdatePhaseFieldInput`)."""
-        return await self._pipe_config_service.update_phase_field(field_id, **attrs)
+    async def update_phase_field(
+        self,
+        input: UpdatePhaseFieldInput,
+        *,
+        phase_id: str | int | None = None,
+        pipe_id: str | int | None = None,
+    ) -> dict:
+        """Update a phase field, resolving a slug `id` when `phase_id`/`pipe_id` is given."""
+        return await self._pipe_config_service.update_phase_field(
+            input, phase_id=phase_id, pipe_id=pipe_id
+        )
 
     async def delete_phase_field(
         self,
@@ -445,31 +548,21 @@ class PipefyClient:
         """Create a label on a pipe."""
         return await self._pipe_config_service.create_label(pipe_id, name, color)
 
-    async def update_label(self, label_id: str | int, **attrs: Any) -> dict:
-        """Update a label (see Pipefy `UpdateLabelInput`)."""
-        return await self._pipe_config_service.update_label(label_id, **attrs)
+    async def update_label(self, input: UpdateLabelInput) -> dict:
+        """Update a label. The API requires both `name` and `color` on every update."""
+        return await self._pipe_config_service.update_label(input)
 
     async def delete_label(self, label_id: str | int) -> dict:
         """Delete a label by ID (permanent)."""
         return await self._pipe_config_service.delete_label(label_id)
 
-    async def create_field_condition(
-        self,
-        phase_id: str | int,
-        condition: dict[str, Any],
-        actions: list[dict[str, Any]],
-        **attrs: Any,
-    ) -> dict:
-        """Create a field condition (``createFieldCondition`` / ``createFieldConditionInput``)."""
-        return await self._pipe_config_service.create_field_condition(
-            phase_id, condition, actions, **attrs
-        )
+    async def create_field_condition(self, input: CreateFieldConditionInput) -> dict:
+        """Create a field condition (``createFieldCondition``)."""
+        return await self._pipe_config_service.create_field_condition(input)
 
-    async def update_field_condition(self, condition_id: str, **attrs: Any) -> dict:
+    async def update_field_condition(self, input: UpdateFieldConditionInput) -> dict:
         """Update an existing field condition."""
-        return await self._pipe_config_service.update_field_condition(
-            condition_id, **attrs
-        )
+        return await self._pipe_config_service.update_field_condition(input)
 
     async def delete_field_condition(self, condition_id: str) -> dict:
         """Delete a field condition by ID (permanent)."""
@@ -588,6 +681,9 @@ class PipefyClient:
             field_id: Table field ID to update.
             table_id: Table ID containing this field (required by API).
             **attrs: Other UpdateTableFieldInput attributes.
+
+        Raises:
+            ValueError: When ``table_id`` is omitted or ``None``.
         """
         return await self._table_service.update_table_field(
             field_id, table_id=table_id, **attrs
@@ -1160,7 +1256,17 @@ class PipefyClient:
         name: str | None = None,
         extra_input: dict[str, Any] | None = None,
     ) -> SimulateAutomationServiceResult:
-        """Dry-run a traditional automation action against a sample card (simulation mutation + query)."""
+        """Start an AI automation simulation on a sample card, and read it one time.
+
+        The API accepts only ``action_id`` ``generate_with_ai``. When ``status`` is
+        ``processing``, read the result with ``get_automation_simulation``. When the
+        first read is already ``success``, ``warnings`` lists the output to check. It
+        uses the rules of ``get_automation_simulation`` and the ``fieldIds`` in the
+        ``action_params.aiParams`` that the call sends, after the ``extra_input``
+        merge. Otherwise ``warnings`` is empty. ``field_ids`` holds those
+        ``fieldIds``. Send them as ``field_ids`` on each ``get_automation_simulation``
+        read.
+        """
         return await self._automation_service.simulate_automation(
             pipe_id=pipe_id,
             action_id=action_id,
@@ -1171,6 +1277,47 @@ class PipefyClient:
             condition=condition,
             name=name,
             extra_input=extra_input,
+        )
+
+    async def get_automation_simulation(
+        self,
+        simulation_id: str,
+        *,
+        timeout_seconds: int = SIMULATION_DEFAULT_WAIT_SECONDS,
+        field_ids: Sequence[str | int] | None = None,
+    ) -> AutomationSimulationReadResult:
+        """Read the result of an AI automation simulation, and wait while it runs.
+
+        ``simulate_automation`` often returns ``status`` ``processing`` with no result.
+        This method reads the simulation every 2 seconds until ``status`` is not
+        ``processing`` or ``timeout_seconds`` passes. It does not start a new
+        simulation. The first read always runs, also with 0, and uses the client's
+        request timeout (30 seconds). Each later wait and read ends by the limit,
+        counted from the start of the call. So one call ends by the limit, unless the
+        first read alone takes longer. If the limit passes first, the result holds the
+        last read, with ``status`` ``processing``. Then call this method again with the
+        same ``simulation_id``.
+
+        ``warnings`` lists the output to check before you trust the prompt. A
+        ``placeholder`` warning holds a bracket placeholder such as ``[Your Name]``. An
+        ``empty`` warning names a field in ``field_ids`` that got no value. A warning does
+        not stop the call. Compare each flagged text with the output that the prompt asks
+        for. Accept text that the prompt asks for, such as a literal ``[URGENT]`` prefix.
+        For an unfilled marker, such as ``[Your Name]`` where the reply needs a real
+        name, correct the instruction in the prompt and simulate again.
+
+        Args:
+            simulation_id: The ``simulation_id`` that ``simulate_automation`` returned.
+            timeout_seconds: Maximum wait, from 0 to 45. With 0, the method reads one time.
+            field_ids: The ``aiParams.fieldIds`` of the simulated prompt. Without them,
+                ``warnings`` has no ``empty`` items.
+
+        Raises:
+            ValueError: ``timeout_seconds`` is not from 0 to 45, or no simulation has
+                this ``simulation_id``.
+        """
+        return await self._automation_service.get_automation_simulation(
+            simulation_id, timeout_seconds=timeout_seconds, field_ids=field_ids
         )
 
     async def delete_automation(
@@ -1662,6 +1809,37 @@ class PipefyClient:
             pipe_id, search, include_fields=include_fields, first=first, after=after
         )
 
+    async def get_records(
+        self,
+        pipe_id: str | int,
+        where: RecordFilter | None = None,
+        search_term: str | None = None,
+        phase_id: str | int | None = None,
+        order_by: list[RecordOrder] | None = None,
+        include_fields: bool = False,
+        *,
+        first: int | None = None,
+        after: str | None = None,
+    ) -> dict:
+        """List, count and filter the cards of a pipe (the ``records`` GraphQL query).
+
+        Returns camelCase ``{"records": {totalCount, pageInfo, edges}}``; ``totalCount`` is the whole result.
+        ``field`` (in ``where`` and ``order_by``) takes the lowercase, hyphenated field uuid, else ``ValueError``.
+        ``in`` matches any and ``contains`` all; ``like``/``ilike`` match each word, any case (``%`` is literal).
+        Dates take an offset, but a ``date`` field the bare date. ``first`` is 1 to 50 (larger is capped); with ``where`` or
+        ``search_term`` pages stop at 10,000. Page by passing ``endCursor`` back as ``after``.
+        """
+        return await self._card_service.get_records(
+            pipe_id,
+            where,
+            search_term,
+            phase_id,
+            order_by,
+            include_fields,
+            first=first,
+            after=after,
+        )
+
     async def find_cards(
         self,
         pipe_id: str | int,
@@ -1694,10 +1872,110 @@ class PipefyClient:
     async def move_card_to_phase(
         self, card_id: str | int, destination_phase_id: str | int
     ) -> dict:
-        """Move a card to a specific phase."""
-        return await self._card_service.move_card_to_phase(
-            card_id, destination_phase_id
+        """Move a card to a specific phase.
+
+        Raises:
+            PhaseTransitionError: The API refused the move. It keeps the API's
+                message and names the card's current phase, the phases it can
+                move to from there, and the required fields of that phase that
+                are empty on the card. The extra reads run only on this error,
+                and one that fails leaves its part unknown.
+        """
+        try:
+            return await self._card_service.move_card_to_phase(
+                card_id, destination_phase_id
+            )
+        except PipefyGraphQLError as exc:
+            if not is_phase_transition_error(exc):
+                raise
+            raise await self._explain_refused_move(
+                exc, str(card_id), str(destination_phase_id)
+            ) from exc
+
+    async def _explain_refused_move(
+        self, exc: PipefyGraphQLError, card_id: str, destination_phase_id: str
+    ) -> PhaseTransitionError:
+        """Read why a move was refused; each read is best effort on this error path."""
+        current_phase: PhaseRef | None = None
+        filled: frozenset[str] = frozenset()
+        start_form_id: str | None = None
+        valid_destinations: tuple[PhaseRef, ...] | None = None
+        required: tuple[RequiredField, ...] | None = None
+        try:
+            card_payload = await self._card_service.get_card_phase_and_field_values(
+                card_id
+            )
+            current_phase = current_phase_from_card_payload(card_payload)
+            filled = filled_field_ids_from_card_payload(card_payload)
+            start_form_id = start_form_phase_id_from_card_payload(card_payload)
+        except Exception:  # noqa: BLE001 - keep the API's error, not the read's
+            logger.info(
+                "Refused move: reading card %s failed; its phase is unknown",
+                card_id,
+                exc_info=True,
+            )
+        if current_phase is not None:
+            try:
+                targets = await self.get_phase_allowed_move_targets(current_phase.id)
+                valid_destinations = move_targets_from_payload(targets)
+            except Exception:  # noqa: BLE001
+                logger.info(
+                    "Refused move: reading the move targets of phase %s failed",
+                    current_phase.id,
+                    exc_info=True,
+                )
+            if current_phase.id == destination_phase_id:
+                required = ()
+            else:
+                required = await self._empty_required_fields(
+                    current_phase.id, start_form_id, filled
+                )
+        return PhaseTransitionError(
+            exc.errors,
+            card_id=card_id,
+            destination_phase_id=destination_phase_id,
+            current_phase=current_phase,
+            valid_destinations=valid_destinations,
+            required_fields=required,
         )
+
+    async def _empty_required_fields(
+        self, phase_id: str, start_form_id: str | None, filled: frozenset[str]
+    ) -> tuple[RequiredField, ...] | None:
+        """The required fields of ``phase_id`` not in ``filled``; ``None`` if unreadable.
+
+        The hide rules come from the phase and from the start form
+        (``start_form_id``), where the API stores a rule created for a phase.
+        When those reads fail, the fields come back with ``hidden_by_condition``
+        unknown.
+        """
+        try:
+            fields = phase_fields_from_payload(await self.get_phase_fields(phase_id))
+        except Exception:  # noqa: BLE001
+            logger.info(
+                "Refused move: reading the fields of phase %s failed",
+                phase_id,
+                exc_info=True,
+            )
+            return None
+        rule_phases = [phase_id]
+        if start_form_id is not None and start_form_id != phase_id:
+            rule_phases.append(start_form_id)
+        actions: list[dict[str, Any]] = []
+        for rule_phase in rule_phases:
+            try:
+                actions += field_condition_actions_from_payload(
+                    await self.get_field_conditions(rule_phase)
+                )
+            except Exception:  # noqa: BLE001
+                logger.info(
+                    "Refused move: reading the field conditions of phase %s "
+                    "failed; hidden_by_condition is unknown",
+                    rule_phase,
+                    exc_info=True,
+                )
+                return empty_required_fields(fields, filled, None)
+        return empty_required_fields(fields, filled, actions)
 
     async def update_card_field(
         self, card_id: str | int, field_id: str, new_value: Any
@@ -2070,6 +2348,282 @@ class PipefyClient:
             portal_uuid: Portal interface UUID.
         """
         return await self._portal_service.get_portal(portal_uuid)
+
+    async def list_html_interfaces(
+        self,
+        organization_uuid: str | int,
+        search_term: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List an organization's HTML interfaces (``contentModeHtml``).
+
+        Args:
+            organization_uuid: Organization UUID, or numeric organization id.
+            search_term: Optional name filter.
+        """
+        return await self._portal_service.list_html_interfaces(
+            organization_uuid, search_term=search_term
+        )
+
+    async def get_html_interface(self, interface_uuid: str) -> dict[str, Any]:
+        """Fetch an HTML interface with each element's live HTML document.
+
+        Args:
+            interface_uuid: HTML interface UUID.
+
+        Raises:
+            PipefyGraphQLError: No interface has this uuid; the API answers a
+                missing uuid with an error.
+            ValueError: The interface is a grid interface, or the response has no
+                interface.
+        """
+        return await self._portal_service.get_html_interface(interface_uuid)
+
+    async def write_html_document(
+        self, *, page_id: str, element_id: str, content: str
+    ) -> dict[str, Any]:
+        """Write and publish the HTML of an HTML interface's ``customCode`` element.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            content: The whole HTML document; it replaces the live one.
+
+        Raises:
+            HtmlValidationError: The HTML broke the API's HTML rules; nothing was
+                stored, and ``violations`` lists every rule it broke.
+            PortalPermissionError: The caller cannot update the interface.
+            PipefyGraphQLError: No page has this id, or the element is not on the
+                page; the API answers a missing target with an error.
+        """
+        return await self._portal_service.write_html_document(
+            page_id=page_id, element_id=element_id, content=content
+        )
+
+    async def list_interface_repos(
+        self,
+        organization_id: str | int,
+        *,
+        interface_uuid: str | None = None,
+        repo_name: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List the pipes and tables an interface element can take as a data source.
+
+        Args:
+            organization_id: Numeric organization id; a uuid is rejected.
+            interface_uuid: Interface the source is for. For a portal or
+                sub-portal, the organization's findable published pipes qualify;
+                otherwise the published pipes and tables the caller administers.
+            repo_name: Case-insensitive part of the repo name.
+
+        Raises:
+            ValueError: ``organization_id`` is not numeric; nothing is sent.
+        """
+        return await self._portal_service.list_interface_repos(
+            organization_id, interface_uuid=interface_uuid, repo_name=repo_name
+        )
+
+    async def get_interface_repo_fields(
+        self, repo_uuid: str, *, interface_uuid: str | None = None
+    ) -> list[dict[str, Any]]:
+        """List a pipe's or table's custom fields, for an interface data source.
+
+        A custom field's data source key is its ``uuid``. The built-in keys (such
+        as ``title``) come from ``get_interface_html_guidelines``, as
+        ``filters.fixedColumnNames``.
+
+        Args:
+            repo_uuid: The repo's uuid, as ``list_interface_repos`` returns it.
+            interface_uuid: Interface the source is for.
+
+        Raises:
+            ValueError: The response has no repo structure.
+            PipefyGraphQLError: No repo has this uuid, or the caller cannot read it.
+        """
+        return await self._portal_service.get_interface_repo_fields(
+            repo_uuid, interface_uuid=interface_uuid
+        )
+
+    async def set_interface_sources(
+        self,
+        page_id: str,
+        element_id: str,
+        data_sources: list[InterfaceDataSource | dict[str, Any]],
+        *,
+        interface_uuid: str,
+    ) -> dict[str, Any]:
+        """Replace the data sources of an HTML interface's ``customCode`` element.
+
+        The element's ``metadata`` and ``editable`` are read and sent back unchanged.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            data_sources: The complete source list (``id``, ``name``, ``repoId``,
+                ``fieldKeys``, optional ``filters``); ``[]`` removes them all.
+            interface_uuid: HTML interface holding the page.
+
+        Returns:
+            The element ``id`` (and ``uuid``) and the ``dataSources`` as sent, once
+            the update reports success; they are not read back. Call
+            ``get_html_interface`` for the stored sources.
+
+        Raises:
+            pydantic.ValidationError: ``data_sources`` breaks a source rule; nothing
+                is sent.
+            ValueError: The element is not on page ``page_id``, is not ``customCode``,
+                or the update reports ``success=false``.
+            PortalPermissionError: The caller cannot update the interface.
+            PipefyGraphQLError: The caller cannot manage a repo that a new or
+                widened source reads, or an action in the element's
+                ``metadata.actions`` no longer passes the API's checks (it names
+                a source the list drops, or a deleted page or automation).
+                Nothing is stored; change or drop that action with
+                ``set_interface_actions`` first.
+        """
+        return await self._portal_service.set_interface_sources(
+            page_id, element_id, data_sources, interface_uuid=interface_uuid
+        )
+
+    async def set_interface_actions(
+        self,
+        page_id: str,
+        element_id: str,
+        actions: list[InterfaceAction | dict[str, Any]],
+        *,
+        interface_uuid: str,
+        editable: bool | None = None,
+    ) -> dict[str, Any]:
+        """Replace the actions of an HTML interface's ``customCode`` element.
+
+        The actions are stored as ``metadata.actions``; the element's other
+        metadata keys and its data sources are read and sent back unchanged, and
+        ``editable`` is kept unless passed. Each action's ``sourceId`` or ``repoId``
+        must name one of the element's sources, so call ``set_interface_sources``
+        first.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            actions: The complete action list (``openStartForm``, ``openRecord``,
+                ``triggerAutomation`` or ``openCard``, each with an ``actionId``);
+                ``[]`` removes them all.
+            interface_uuid: HTML interface holding the page.
+            editable: Whether viewers can save edits to ``data-pfy-editable``
+                fields; ``None`` keeps the stored flag.
+
+        Returns:
+            The element ``id`` (and ``uuid``), the ``actions`` and the ``editable``
+            flag as sent, once the update reports success; they are not read
+            back. Call ``get_html_interface`` for the stored ``metadata.actions``.
+
+        Raises:
+            pydantic.ValidationError: ``actions`` breaks an action rule; nothing is
+                sent.
+            ValueError: The element is not on page ``page_id``, is not
+                ``customCode``, lacks a source or repo an action names, or the
+                update reports ``success=false``.
+            PortalPermissionError: The caller cannot update the interface.
+            PipefyGraphQLError: No interface has ``interface_uuid``, or the API
+                refused an action (for example an automation id that is not
+                manually triggered); nothing is stored.
+        """
+        return await self._portal_service.set_interface_actions(
+            page_id,
+            element_id,
+            actions,
+            interface_uuid=interface_uuid,
+            editable=editable,
+        )
+
+    async def set_interface_measures(
+        self,
+        page_id: str,
+        element_id: str,
+        measures: list[dict[str, Any]],
+        *,
+        interface_uuid: str,
+    ) -> dict[str, Any]:
+        """Replace the measures of an HTML interface's ``customCode`` element.
+
+        The measures are stored as ``metadata.measures``; the element's other
+        metadata keys, its data sources and ``editable`` are read and sent back
+        unchanged. The API checks each measure against the element's sources, so
+        call ``set_interface_sources`` first. The API owns the measure rules
+        (operations, operands, filters); this only checks the list's shape.
+
+        Args:
+            page_id: Page holding the element.
+            element_id: The page's ``customCode`` element.
+            measures: The complete measure list; ``[]`` removes them all.
+            interface_uuid: HTML interface holding the page.
+
+        Returns:
+            The element ``id`` (and ``uuid``) and the ``measures`` as sent, once
+            the update reports success; they are not read back. Call
+            ``get_html_interface`` for the stored ``metadata.measures``.
+
+        Raises:
+            pydantic.ValidationError: ``measures`` has more than 20 items, an item
+                that is not an object, or a repeated ``id``; nothing is sent.
+            ValueError: The element is not on page ``page_id``, is not
+                ``customCode``, or the update reports ``success=false``.
+            PortalPermissionError: The caller cannot update the interface.
+            MeasureInUseError: The published HTML still binds a measure the
+                list drops or renames; nothing is stored.
+            PipefyGraphQLError: No interface has ``interface_uuid``, or the API
+                refused a measure; nothing is stored.
+        """
+        return await self._portal_service.set_interface_measures(
+            page_id, element_id, measures, interface_uuid=interface_uuid
+        )
+
+    async def get_interface_html_guidelines(
+        self, *, include_design_system: bool = False
+    ) -> dict[str, Any]:
+        """Fetch the rules, data-binding vocabulary and design system for ``customCode`` HTML.
+
+        Returns the allowed tags and attributes, every forbidden tag/attribute/CSS
+        construct with its violation code, the full error-code list,
+        ``dataPfyVocabulary`` (what each ``data-pfy-*`` attribute does, for most
+        which element it goes on, and the value it takes), ``customElements``
+        (custom elements a page may use beyond ``allowedTags``; returned even
+        without ``include_design_system``), the filter-tree format (a worked
+        example plus the operators each field type supports), and content-size
+        and nesting limits. The rules are the same for every organization.
+
+        Args:
+            include_design_system: Also select ``designSystem``, a component
+                catalog (tokens, icons and components with usage examples) to
+                style generated content consistently. It is most of the
+                response, so the query skips it unless asked.
+        """
+        return await self._portal_service.get_interface_html_guidelines(
+            include_design_system=include_design_system
+        )
+
+    async def create_interface(
+        self,
+        organization_uuid: str | int,
+        name: str,
+        *,
+        color: PortalColor = "blue",
+        data_sources: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Create an HTML interface (``contentModeHtml``) with one ``customCode`` page.
+
+        Args:
+            organization_uuid: Organization UUID or numeric organization id.
+            name: Interface name; also used as the one page's title.
+            color: A ``PortalColor`` value, e.g. ``blue`` or ``purple``.
+                Defaults to ``blue``.
+            data_sources: The page's element's source bindings; ``[]``/``None``
+                for none. Each source has ``id`` (the handle the HTML reads it
+                by), ``name``, ``repoId``, ``fieldKeys`` (1 to 30) and optional
+                ``filters``. At most 10 sources; ``id``/``name`` unique among them.
+        """
+        return await self._portal_service.create_interface(
+            organization_uuid, name, color=color, data_sources=data_sources
+        )
 
     async def create_portal(self, organization_uuid: str | int) -> dict[str, Any]:
         """Create or fetch the organization's main portal (idempotent).

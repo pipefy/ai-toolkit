@@ -7,14 +7,19 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import PipefyId
-
-from pipefy_mcp.core.tool_error_envelope import tool_error
-from pipefy_mcp.tools.destructive_tool_guard import check_destructive_confirmation
-from pipefy_mcp.tools.field_condition_planner import (
+from pipefy_sdk.field_condition_planner import (
     evaluate_condition_persistence,
     find_required_hidden_fields,
     phase_fields_from_payload,
 )
+from pipefy_sdk.graphql_inputs import (
+    CreateFieldConditionInput,
+    UpdateFieldConditionInput,
+)
+from pipefy_sdk.utils import normalize_field_condition_fields
+
+from pipefy_mcp.core.tool_error_envelope import tool_error
+from pipefy_mcp.tools.destructive_tool_guard import check_destructive_confirmation
 from pipefy_mcp.tools.pipe_config_tool_helpers import (
     build_field_condition_delete_payload,
     build_field_condition_success_payload,
@@ -25,6 +30,7 @@ from pipefy_mcp.tools.pipe_config_tool_helpers import (
 from pipefy_mcp.tools.remote_profile import REMOTE
 from pipefy_mcp.tools.tool_context import get_pipefy_client
 from pipefy_mcp.tools.validation_helpers import (
+    build_graphql_input,
     validate_tool_id,
 )
 
@@ -330,9 +336,10 @@ class FieldConditionTools:
             unavailable (no ``verified`` key).
 
             The API can place a rule requested for an ordinary phase on the
-            pipe's start form. Treat that as a failed create; do not substitute
-            the start form for the user's requested phase. For a rule intended
-            for the start form, resolve its ID from ``get_pipe`` -> ``pipe.startFormPhaseId``.
+            pipe's start form. The tool then returns ``FIELD_CONDITION_WRONG_PHASE``.
+            If the stored phase is the start form phase of the same pipe
+            (``get_pipe`` -> ``pipe.startFormPhaseId``), the rule exists. Do not
+            delete it or create it again.
 
             The toolkit **rejects** ``hide`` on a ``required=true`` field before
             calling the API (``success: false`` listing field ids), even though the
@@ -340,17 +347,17 @@ class FieldConditionTools:
             ``internal_id``, ``id``, or ``uuid``. Clear ``required`` first or do
             not use ``hide``.
 
-            **Working example** — hide field ``425848637`` when field ``425848636``
+            **Working example**: hide field ``421234568`` when field ``421234567``
             equals ``"Option A"``::
 
                 create_field_condition(
-                    phase_id="342182326",
+                    phase_id="341234567",
                     name="Hide brief when campaign is Option A",
                     condition={
                         "expressions": [
                             {
                                 "structure_id": 0,
-                                "field_address": "425848636",
+                                "field_address": "421234567",
                                 "operation": "equals",
                                 "value": "Option A"
                             }
@@ -359,7 +366,7 @@ class FieldConditionTools:
                     },
                     actions=[
                         {
-                            "phaseFieldId": "425848637",
+                            "phaseFieldId": "421234568",
                             "actionId": "hide"
                         }
                     ]
@@ -385,6 +392,9 @@ class FieldConditionTools:
                     objects with ``structure_id``, ``field_address``, ``operation``, ``value``) and
                     ``expressions_structure`` (array of arrays of ``structure_id`` values).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``field_address``.
+                    A field slug in ``field_address`` is sent as the field ``internal_id``.
+                    A slug made only of digits is sent as is. For that field, copy the
+                    ``internal_id`` from ``get_phase_fields`` or ``get_start_form_fields``.
                 actions: List of ``FieldConditionActionInput`` dicts; each needs ``phaseFieldId``.
                     ``phaseFieldId`` is usually the field's ``internal_id`` from ``get_phase_fields``,
                     same pattern as ``fill_card_phase_fields`` and ``create_card_relation``.
@@ -402,11 +412,6 @@ class FieldConditionTools:
             pid, err = validate_tool_id(phase_id, "phase_id")
             if err is not None:
                 return err
-            if not isinstance(condition, dict):
-                return build_pipe_tool_error_payload(
-                    message="Invalid 'condition': provide an object/dict.",
-                    code="INVALID_ARGUMENTS",
-                )
             if not condition:
                 return build_pipe_tool_error_payload(
                     message="Invalid 'condition': provide a non-empty object (e.g. expressions).",
@@ -421,11 +426,6 @@ class FieldConditionTools:
                     ),
                     code="INVALID_ARGUMENTS",
                 )
-            if extra_input is not None and not isinstance(extra_input, dict):
-                return build_pipe_tool_error_payload(
-                    message="Invalid 'extra_input': provide an object/dict or omit.",
-                    code="INVALID_ARGUMENTS",
-                )
             act_err = field_condition_actions_error_message(actions)
             if act_err:
                 return build_pipe_tool_error_payload(
@@ -437,7 +437,7 @@ class FieldConditionTools:
                 if k not in _CREATE_FIELD_CONDITION_EXTRA_RESERVED
             }
             if name is not None:
-                if not isinstance(name, str) or not name.strip():
+                if not name.strip():
                     return build_pipe_tool_error_payload(
                         message="Invalid 'name': provide a non-empty string or omit.",
                         code="INVALID_ARGUMENTS",
@@ -454,12 +454,25 @@ class FieldConditionTools:
             lint_err = await _lint_required_hidden_actions(client, pid, actions)
             if lint_err is not None:
                 return lint_err
+            create_input, err = build_graphql_input(
+                CreateFieldConditionInput,
+                normalize_field_condition_fields(
+                    {
+                        "phaseId": pid,
+                        "condition": condition,
+                        "actions": actions,
+                        **merged,
+                    }
+                ),
+                operation="create_field_condition",
+            )
+            if create_input is None:
+                return err
             try:
-                raw = await client.create_field_condition(
-                    pid,
-                    condition,
-                    actions,
-                    **merged,
+                raw = await client.create_field_condition(create_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
                 )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
@@ -505,7 +518,7 @@ class FieldConditionTools:
             Prefer the explicit ``condition``, ``actions``, and ``name`` parameters
             (same shapes as ``create_field_condition``) when changing rule logic.
             ``extra_input`` still carries other ``UpdateFieldConditionInput`` keys
-            (e.g. ``index``). ``name`` in ``extra_input`` is also accepted for
+            (e.g. ``clientMutationId``). ``name`` in ``extra_input`` is also accepted for
             back-compat (top-level wins when both are set). ``actions`` in
             ``extra_input`` is rejected (``INVALID_ARGUMENTS``); use the top-level
             ``actions`` argument.
@@ -522,10 +535,16 @@ class FieldConditionTools:
                     Discover via: ``get_field_conditions(phase_id)[].id``.
                 condition: Optional ``ConditionInput`` dict (same as create).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``field_address``.
+                    A field slug in ``field_address`` is sent as the field ``internal_id``.
+                    A slug made only of digits is sent as is. For that field, copy the
+                    ``internal_id`` from ``get_phase_fields`` or ``get_start_form_fields``.
                 actions: Optional list of ``FieldConditionActionInput`` dicts (same as create).
                     Discover via: ``get_phase_fields(phase_id)[].internal_id`` for ``phaseFieldId``.
                 name: Optional new rule name.
-                extra_input: Additional fields to merge into ``UpdateFieldConditionInput``.
+                extra_input: Additional fields to merge into ``UpdateFieldConditionInput``:
+                    ``phase_id`` or ``clientMutationId``. ``createFieldConditionInput``
+                    uses ``phaseId``. ``UpdateFieldConditionInput`` uses ``phase_id``
+                    and does not accept ``index``.
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)
@@ -535,22 +554,12 @@ class FieldConditionTools:
             cid_str, err = validate_tool_id(condition_id, "condition_id")
             if err is not None:
                 return err
-            if extra_input is not None and not isinstance(extra_input, dict):
-                return build_pipe_tool_error_payload(
-                    message="Invalid 'extra_input': provide an object/dict or omit.",
-                    code="INVALID_ARGUMENTS",
-                )
             if extra_input is not None and "actions" in extra_input:
                 return build_pipe_tool_error_payload(
                     message=(
                         "Invalid 'extra_input': do not pass 'actions' here; use the "
                         "top-level 'actions' argument."
                     ),
-                    code="INVALID_ARGUMENTS",
-                )
-            if condition is not None and not isinstance(condition, dict):
-                return build_pipe_tool_error_payload(
-                    message="Invalid 'condition': provide an object/dict or omit.",
                     code="INVALID_ARGUMENTS",
                 )
             if condition is not None:
@@ -576,7 +585,7 @@ class FieldConditionTools:
                 if k not in _UPDATE_FIELD_CONDITION_EXTRA_RESERVED
             }
             if name is not None:
-                if not isinstance(name, str) or not name.strip():
+                if not name.strip():
                     return build_pipe_tool_error_payload(
                         message="Invalid 'name': provide a non-empty string or omit.",
                         code="INVALID_ARGUMENTS",
@@ -612,8 +621,19 @@ class FieldConditionTools:
                             return lint_err
                 except Exception:  # noqa: BLE001
                     pass
+            update_input, err = build_graphql_input(
+                UpdateFieldConditionInput,
+                normalize_field_condition_fields({"id": cid_str, **update_attrs}),
+                operation="update_field_condition",
+            )
+            if update_input is None:
+                return err
             try:
-                raw = await client.update_field_condition(cid_str, **update_attrs)
+                raw = await client.update_field_condition(update_input)
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,

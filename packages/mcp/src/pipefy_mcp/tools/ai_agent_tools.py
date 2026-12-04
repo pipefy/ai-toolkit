@@ -49,6 +49,11 @@ VALIDATE_FETCH_TIMEOUT_SECONDS = 30
 
 _RECORD_NOT_SAVED_PATTERN = "RECORD_NOT_SAVED"
 
+_ROLLBACK_RECOVERY_NOTE = (
+    "A rejected update is not rolled back. "
+    "Call get_ai_agent to see what is left, fix the payload, and send the full list again."
+)
+
 _PAYLOAD_OK_SUFFIX = (
     "\n\nNote: Pre-flight found no field, phase, relation, or actionType problems. "
     "RECORD_NOT_SAVED does not name the cause. "
@@ -56,8 +61,7 @@ _PAYLOAD_OK_SUFFIX = (
     "a human_validation action without emails and title, "
     "and other payload errors. "
     "Rule those out before you conclude the pipe does not support AI agent behaviors. "
-    "A rejected update is not rolled back. "
-    "Call get_ai_agent to see what is left, fix the payload, and send the full list again."
+    + _ROLLBACK_RECOVERY_NOTE
 )
 
 
@@ -124,6 +128,7 @@ class AiAgentTools:
                     field_ids,
                     phase_ids,
                     related_pipe_ids,
+                    pipe_event_ids,
                     _fetch_warnings,
                 ) = await fetch_pipe_validation_context(
                     client,
@@ -137,6 +142,7 @@ class AiAgentTools:
                     pipe_field_ids=field_ids,
                     pipe_phase_ids=phase_ids,
                     related_pipe_ids=related_pipe_ids,
+                    pipe_event_ids=pipe_event_ids,
                     unknown_action_types="error",
                 )
                 transition_problems = (
@@ -152,6 +158,8 @@ class AiAgentTools:
                     enriched
                     + "\n\nValidation found problems:\n"
                     + "\n".join(f"  - {p}" for p in all_problems)
+                    + "\n\n"
+                    + _ROLLBACK_RECOVERY_NOTE
                 )
             except Exception:  # noqa: BLE001
                 return enriched
@@ -279,12 +287,24 @@ class AiAgentTools:
             Pipefy-managed/system one).
 
             Optional ``eventParams`` per behavior (filters when the trigger fires):
-              - ``field_updated`` event → ``{"triggerFieldIds": ["<field_id>"]}`` to fire only on specific fields.
-              - ``card_moved`` event → ``{"to_phase_id": "<phase_id>"}`` to fire only when moving to a specific phase.
+              - ``card_moved`` → ``{"to_phase_id": "<phase_id>"}``: the phase the card enters.
+              - ``field_updated`` → ``{"triggerFieldIds": ["<field_id>"]}``: the fields whose change fires it.
+              - ``sla_based`` → ``{"kindOfSla": "Late"}``, or ``Expired``, or ``Overdue``.
+              - ``card_left_phase`` → ``{"fromPhaseId": "<phase_id>"}``: the phase the card leaves.
+              - ``card_inbox_received_email`` → ``{"inPhaseId": "<phase_id>"}``.
+              - ``all_children_in_phase`` → ``{"to_phase_id": "<phase_id>"}``: a phase of
+                the agent's pipe.
+              - ``http_response_received`` → ``{"triggerAutomationId": "<automation_id>"}``: the
+                traditional automation that sends the HTTP request.
+              - ``card_created`` and ``manually_triggered`` take no ``eventParams``.
+            ``scheduler`` is in the ``get_automation_events`` catalog, but AI agents do not
+            accept it. The tool rejects it before any API call.
 
             Behavior keys accept both ``snake_case`` (``event_id``, ``event_params``,
             ``action_params``) and ``camelCase`` (``eventId``, ``eventParams``, ``actionParams``).
-            The canonical wire format is camelCase.
+            The canonical wire format is camelCase. ``eventParams`` keys also accept the
+            snake_case names that ``get_automation_events`` lists (``from_phase_id``,
+            ``kind_of_sla``).
 
             Important constraints:
               - **Full-replace save**: the API replaces the entire behaviors list on every call.
@@ -662,6 +682,8 @@ class AiAgentTools:
             For ``move_card`` with trigger ``card_moved`` and ``eventParams.to_phase_id``,
             the tool also checks that ``destinationPhaseId`` is allowed from that phase
             (``cards_can_be_moved_to_phases``).
+            For ``all_children_in_phase``, ``eventParams.to_phase_id`` must be a phase
+            of this pipe.
             For ``create_table_record``, ``fieldsAttributes`` hold **table** field IDs — they are not
             validated against the source pipe; the tool adds a **warning** to verify IDs with
             ``get_table`` / ``get_table_record`` instead. ``send_email_template`` does not run
@@ -670,8 +692,9 @@ class AiAgentTools:
             Runs Pydantic model validation (same as the mutation tools) plus cross-references
             against live pipe data. Does not persist anything. Model validation rejects
             malformed ``capabilitiesAttributes`` entries (each must be
-            ``{"capabilityType": "<type>", "enabled": true|false}``) and a behavior that sets
-            both ``providerId`` and ``systemProviderId``. ``capabilityType`` values are not
+            ``{"capabilityType": "<type>", "enabled": true|false}``), a behavior that sets
+            both ``providerId`` and ``systemProviderId``, and ``event_id`` ``scheduler``,
+            which AI agents do not accept. ``capabilityType`` values are not
             checked against a known-enum set — any value passes through and the API validates
             the enum on write (capabilities may also require organization-level enablement).
 

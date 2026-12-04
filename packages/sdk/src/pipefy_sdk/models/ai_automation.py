@@ -169,8 +169,8 @@ class AutomationActionParamsInput(BaseModel):
     Only the fields preflight touches are typed (``field_map``, ``to_phase_id`` — both
     snake wire names, so no alias); ``extra="allow"`` passes every other declared or
     unknown key (``card_id``, ``aiBehaviorParams``, ``httpMethod``, …) through verbatim.
-    There is deliberately no ``phase`` field: it is not a declared write input (Core
-    rejects it), only an output-type convenience derived from ``to_phase_id``.
+    There is deliberately no ``phase`` field: it is not a declared write input (the
+    API rejects it), only an output-type convenience derived from ``to_phase_id``.
     """
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
@@ -252,6 +252,10 @@ class CreateAiAutomationInput(BaseModel):
     field_ids: list[str] = Field(
         min_length=1,
         description="Non-empty list of field internal IDs as strings",
+    )
+    active: bool = Field(
+        default=True,
+        description="Whether the rule starts enabled. Use false to create it off.",
     )
     skills_ids: list[str] = Field(
         default_factory=list,

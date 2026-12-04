@@ -13,8 +13,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from pipefy_sdk import PipefyGraphQLError
-from pipefy_sdk.exceptions import PortalPermissionError
-from pipefy_sdk.models.portal import DeletePortalElementInput
+from pipefy_sdk.exceptions import (
+    HtmlValidationError,
+    HtmlViolation,
+    MeasureInUseError,
+    PortalPermissionError,
+)
+from pipefy_sdk.models.portal import INTERFACE_ACTION_KINDS, DeletePortalElementInput
 from pydantic import ValidationError
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
@@ -39,23 +44,50 @@ _PORTAL_OPERATION_FAILED = (
 )
 
 
+def _html_violation_line(violation: HtmlViolation) -> str:
+    """One violation as ``- CODE at selector[attribute]: message``."""
+    location = violation.selector or ""
+    if violation.attribute:
+        location += f"[{violation.attribute}]"
+    location_clause = f" at {location}" if location else ""
+    return f"- {violation.code}{location_clause}: {violation.message}"
+
+
+def _html_validation_message(exc: HtmlValidationError) -> str:
+    count = len(exc.violations)
+    noun = "violation" if count == 1 else "violations"
+    lines = [
+        f"The HTML was not saved: it has {count} {noun}. "
+        "Fix every one, then write the whole document again.",
+        *(_html_violation_line(violation) for violation in exc.violations),
+    ]
+    return "\n".join(lines)
+
+
 def map_portal_error_to_message(
     exc: BaseException,
     *,
+    not_found_message: str | None = None,
     empty_fallback: str = _PORTAL_OPERATION_FAILED,
 ) -> str:
     """Map portal SDK/GraphQL failures to agent-friendly messages.
 
     Args:
         exc: Exception raised by ``PipefyClient`` portal methods or GraphQL transport.
+        not_found_message: Message naming what the call was given, returned in
+            place of the API's own not-found text (not fit to show). Omit to
+            leave a not-found error unmapped, as every caller does today.
         empty_fallback: Non-empty message when ``str(exc)`` is blank after strip.
             Writes keep the default write-style fallback; reads pass a plain
             read-domain string.
 
     Returns:
         User-visible error string; permission failures mention ``create_portal``
-        and ``manage_portals``.
+        and ``manage_portals``, and HTML validation failures list every violation.
     """
+    if isinstance(exc, HtmlValidationError):
+        return _html_validation_message(exc)
+
     if isinstance(exc, PortalPermissionError):
         return ensure_non_empty_error_message(
             str(exc).strip(), _PORTAL_PERMISSION_GUIDANCE
@@ -75,6 +107,11 @@ def map_portal_error_to_message(
             if isinstance(code, str):
                 codes.append(code)
 
+    if not_found_message is not None and (
+        _NOT_FOUND_CODES.intersection(codes) or lowered.startswith("couldn't find")
+    ):
+        return not_found_message
+
     if "PERMISSION_DENIED" in codes or "permission denied" in lowered:
         return _PORTAL_PERMISSION_GUIDANCE
 
@@ -84,6 +121,181 @@ def map_portal_error_to_message(
             return "; ".join(messages)
 
     return ensure_non_empty_error_message(text, empty_fallback)
+
+
+_NOT_FOUND_CODES = frozenset({"RECORD_NOT_FOUND", "RESOURCE_NOT_FOUND"})
+_SOURCE_ACCESS_DENIED = (
+    "Permission denied for a data source: you can bind only the pipes and tables "
+    "list_interface_repos returns for this interface."
+)
+
+
+_ACTION_SOURCE_ACCESS_DENIED = (
+    "Permission denied for a data source of this element: you can set its "
+    "actions only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+
+
+def _map_interface_element_error(
+    exc: BaseException,
+    *,
+    not_found_message: str,
+    access_denied_message: str,
+    empty_fallback: str,
+) -> str:
+    if not isinstance(exc, PipefyGraphQLError):
+        return map_portal_error_to_message(exc, empty_fallback=empty_fallback)
+    codes = extract_graphql_error_codes(exc)
+    lowered = str(exc).strip().lower()
+    if _NOT_FOUND_CODES.intersection(codes) or lowered.startswith("couldn't find"):
+        return not_found_message
+    if not codes and lowered == "permission denied":
+        return access_denied_message
+    return map_portal_error_to_message(exc, empty_fallback=empty_fallback)
+
+
+def map_interface_source_error_to_message(
+    exc: BaseException,
+    *,
+    not_found_message: str,
+    empty_fallback: str = _PORTAL_OPERATION_FAILED,
+) -> str:
+    """Map failures of the interface data source tools to agent-friendly messages.
+
+    The API's text for an unknown repo or interface uuid is not fit to show, so a
+    not-found error becomes ``not_found_message``. A ``Permission denied`` with no
+    error code is the API refusing a source's repo, not the interface.
+
+    Args:
+        exc: Exception raised by a ``PipefyClient`` interface source method.
+        not_found_message: Message naming the ids the call was given.
+        empty_fallback: Message for any other error whose text is blank.
+    """
+    return _map_interface_element_error(
+        exc,
+        not_found_message=not_found_message,
+        access_denied_message=_SOURCE_ACCESS_DENIED,
+        empty_fallback=empty_fallback,
+    )
+
+
+def map_interface_action_error_to_message(
+    exc: BaseException,
+    *,
+    not_found_message: str,
+    empty_fallback: str = _PORTAL_OPERATION_FAILED,
+) -> str:
+    """Map failures of ``set_interface_actions`` to agent-friendly messages.
+
+    As ``map_interface_source_error_to_message``: a not-found error becomes
+    ``not_found_message``, and a ``Permission denied`` with no error code is the
+    API refusing a repo of the element's sources, which the update sends back.
+
+    Args:
+        exc: Exception raised by ``PipefyClient.set_interface_actions``.
+        not_found_message: Message naming the ids the call was given.
+        empty_fallback: Message for any other error whose text is blank.
+    """
+    return _map_interface_element_error(
+        exc,
+        not_found_message=not_found_message,
+        access_denied_message=_ACTION_SOURCE_ACCESS_DENIED,
+        empty_fallback=empty_fallback,
+    )
+
+
+_MEASURE_SOURCE_ACCESS_DENIED = (
+    "Permission denied for a data source of this element: you can set its "
+    "measures only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+
+
+def map_interface_measure_error_to_message(
+    exc: BaseException,
+    *,
+    not_found_message: str,
+    empty_fallback: str = _PORTAL_OPERATION_FAILED,
+) -> str:
+    """Map failures of ``set_interface_measures`` to agent-friendly messages.
+
+    As ``map_interface_action_error_to_message``, plus ``MEASURE_IN_USE``: the
+    API refused to drop or rename a measure the published HTML still binds
+    (``MeasureInUseError``), so the message names those measures and says to
+    remove their ``data-pfy-measure`` or ``data-pfy-chart`` bindings first. The
+    API's own text for a refused measure passes through, since it says which
+    measure and which rule.
+
+    Args:
+        exc: Exception raised by ``PipefyClient.set_interface_measures``.
+        not_found_message: Message naming the ids the call was given.
+        empty_fallback: Message for any other error whose text is blank.
+    """
+    if isinstance(exc, MeasureInUseError):
+        return (
+            "Measures removed or renamed while the page's HTML still uses them: "
+            f"{', '.join(exc.measure_ids)}. Remove their data-pfy-measure or "
+            "data-pfy-chart bindings with write_interface_html, then set the "
+            "measures again."
+        )
+    return _map_interface_element_error(
+        exc,
+        not_found_message=not_found_message,
+        access_denied_message=_MEASURE_SOURCE_ACCESS_DENIED,
+        empty_fallback=empty_fallback,
+    )
+
+
+def _list_validation_error(
+    exc: ValidationError, *, argument: str, union_tags: frozenset[str] = frozenset()
+) -> dict[str, object]:
+    clauses: list[str] = []
+    for err in exc.errors(include_url=False):
+        inner = (err.get("ctx") or {}).get("error")
+        if err.get("type") == "value_error" and inner is not None:
+            message = str(inner)
+        else:
+            message = str(err.get("msg", ""))
+        where = argument + "".join(
+            f"[{part}]" if isinstance(part, int) else f".{part}"
+            for part in err.get("loc", ())
+            if part not in union_tags
+        )
+        if err.get("type") in ("union_tag_invalid", "union_tag_not_found"):
+            where += ".kind"
+        clauses.append(f"{where}: {message}")
+    return tool_error("; ".join(clauses), code="INVALID_ARGUMENTS")
+
+
+def interface_sources_validation_error(exc: ValidationError) -> dict[str, object]:
+    """Map an ``InterfaceDataSources`` validation error to ``INVALID_ARGUMENTS``.
+
+    Each problem reads ``data_sources[index].key: message``; a rule over the whole
+    list (a repeated ``id`` or ``name``) keeps its own message.
+    """
+    return _list_validation_error(exc, argument="data_sources")
+
+
+def interface_actions_validation_error(exc: ValidationError) -> dict[str, object]:
+    """Map an ``InterfaceActions`` validation error to ``INVALID_ARGUMENTS``.
+
+    Each problem reads ``actions[index].key: message``, without the ``kind`` the
+    union was matched on; a rule over the whole list (a repeated ``actionId``)
+    keeps its own message.
+    """
+    return _list_validation_error(
+        exc, argument="actions", union_tags=frozenset(INTERFACE_ACTION_KINDS)
+    )
+
+
+def interface_measures_validation_error(exc: ValidationError) -> dict[str, object]:
+    """Map an ``InterfaceMeasures`` validation error to ``INVALID_ARGUMENTS``.
+
+    Each problem reads ``measures[index]: message``; a rule over the whole list
+    (a repeated ``id``) keeps its own message.
+    """
+    return _list_validation_error(exc, argument="measures")
 
 
 def validate_tool_ids(
@@ -298,6 +510,10 @@ def plan_portal_element_delete_confirmation(
 __all__ = [
     "PortalElementDeleteConfirmation",
     "finalize_internal_api_mutation",
+    "interface_actions_validation_error",
+    "interface_sources_validation_error",
+    "map_interface_action_error_to_message",
+    "map_interface_source_error_to_message",
     "map_portal_error_to_message",
     "plan_portal_element_delete_confirmation",
     "portal_element_validation_error",

@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, get_args
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.shared.exceptions import NoBackChannelError
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
+    RECORDS_MAX_PAGE_SIZE,
     CardSearch,
     CommentInput,
     DeleteCommentInput,
+    PhaseTransitionError,
     PipefyId,
+    RecordAttribute,
+    RecordFilter,
+    RecordOrder,
     UpdateCommentInput,
     copy_card_search,
     create_form_model,
@@ -25,7 +30,7 @@ from pipefy_sdk import (
 from pipefy_sdk import phase_fill_no_write_result as _phase_fill_no_write_result
 from pipefy_sdk import skipped_field_ids as _skipped_field_ids
 from pipefy_sdk.models.form import MalformedFieldDefinitionError
-from pydantic import ValidationError
+from pydantic import ValidationError, WithJsonSchema
 
 from pipefy_mcp.core.tool_error_envelope import (
     is_unified_envelope_enabled,
@@ -40,16 +45,13 @@ from pipefy_mcp.tools.graphql_error_helpers import (
     extract_graphql_correlation_id,
     extract_graphql_error_codes,
     handle_tool_graphql_error,
+    timeout_message_or,
     with_debug_suffix,
 )
 from pipefy_mcp.tools.mcp_capabilities import supports_elicitation
 from pipefy_mcp.tools.pagination_helpers import (
     build_pagination_info,
     validate_page_size,
-)
-from pipefy_mcp.tools.phase_transition_helpers import (
-    try_enrich_move_card_to_phase_failure,
-    try_enrich_required_field_move_failure,
 )
 from pipefy_mcp.tools.pipe_tool_helpers import (
     FIND_CARDS_EMPTY_MESSAGE,
@@ -84,6 +86,38 @@ from pipefy_mcp.tools.validation_helpers import validate_tool_id
 
 # Key for findCards response; used when reading edges and adding empty message.
 FIND_CARDS_RESPONSE_KEY = "findCards"
+
+
+def _record_filter_json_schema() -> dict[str, Any]:
+    properties: dict[str, Any] = {}
+    for key in RecordFilter.__annotations__:
+        if key in ("and", "or"):
+            properties[key] = {"type": "array", "items": {"type": "object"}}
+        elif key == "attribute":
+            properties[key] = {"enum": list(get_args(RecordAttribute))}
+        elif key == "field":
+            properties[key] = {"type": "string"}
+        elif key in ("contains", "ncontains", "in", "nin"):
+            properties[key] = {"type": "array"}
+        elif key in ("between", "nbetween"):
+            properties[key] = {
+                "type": "object",
+                "properties": {"min": {}, "max": {}},
+                "required": ["min", "max"],
+                "additionalProperties": False,
+            }
+        else:
+            properties[key] = {}
+    return {
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": False,
+    }
+
+
+# The generated schema for the recursive RecordFilter is ~3k characters and the only
+# recursive $ref in the server; publish a flat one. Validation still uses RecordFilter.
+_RECORD_FILTER_ARG_SCHEMA = {"anyOf": [_record_filter_json_schema(), {"type": "null"}]}
 
 
 class PipeTools:
@@ -730,6 +764,101 @@ class PipeTools:
             ),
             meta=REMOTE,
         )
+        async def get_records(
+            ctx: Context,
+            pipe_id: PipefyId,
+            where: Annotated[
+                RecordFilter | None, WithJsonSchema(_RECORD_FILTER_ARG_SCHEMA)
+            ] = None,
+            search_term: str | None = None,
+            phase_id: PipefyId | None = None,
+            order_by: list[RecordOrder] | None = None,
+            include_fields: bool = False,
+            first: int | None = None,
+            after: str | None = None,
+            debug: bool = False,
+        ) -> dict:
+            """List, count and filter the cards of a pipe on the server (the ``records`` query).
+
+            Not for database-table records; use ``find_records`` / ``get_table_records``.
+            For a count, pass ``first=1`` and read ``records.totalCount``.
+
+            Returns ``records.totalCount`` (the whole result, not the page),
+            ``pageInfo`` and ``edges`` in camelCase. ``where`` is a filter node
+            (``attribute`` or ``field`` plus one operator) or ``and``/``or`` lists of
+            nodes. ``field`` (in ``where`` and ``order_by``) must be the custom field
+            uuid from ``get_phase_fields``; for a start-form field, call
+            ``get_phase_fields`` with ``phase_id`` set to ``get_pipe``'s
+            ``startFormPhaseId``. CREATOR takes a user id and CREATOR_EMAIL an email.
+            On ASSIGNEES and LABELS, ``in`` matches any and ``contains`` matches all.
+            ``like`` and ``ilike`` both ignore case and match each word of the value as
+            a substring, in any order; ``%`` and ``_`` are literal characters, not
+            wildcards. Dates are ISO 8601: give date-time attributes such as
+            ``CREATED_AT`` and ``FINISHED_AT`` an offset, but give a ``date`` custom
+            field the bare date (``2026-07-03``), because a non-UTC offset makes ``eq``
+            return 0 and shifts a ``between`` window. Pages hold at most 50 cards; with
+            ``where`` or ``search_term`` paging stops at 10,000 cards.
+
+            To read every page, pass ``pageInfo.endCursor`` back as ``after`` until
+            ``hasNextPage`` is false; never build a cursor.
+
+            Args:
+                pipe_id: The ID of the pipe.
+                where: Filter tree, e.g. ``{"attribute": "ASSIGNEES", "in": ["<user id>"]}``.
+                search_term: Matches title and subtitle fields; to find a card by id,
+                    use ``where={"attribute": "ID", "eq": "<id>"}``.
+                phase_id: Only cards currently in this phase.
+                order_by: List of ``{attribute or field, direction}`` (ASC or DESC); ``field`` is the field uuid.
+                include_fields: If True, include each card's custom fields.
+                first: Cards per page (1-50).
+                after: ``pageInfo.endCursor`` from the previous page, passed back exactly.
+                debug: When True, append GraphQL codes and correlation_id on errors.
+            """
+            client = get_pipefy_client(ctx)
+            if first is not None:
+                first, err = validate_page_size(first, max_size=RECORDS_MAX_PAGE_SIZE)
+                if err is not None:
+                    return err
+
+            try:
+                raw = await client.get_records(
+                    pipe_id,
+                    where,
+                    search_term,
+                    phase_id,
+                    order_by,
+                    include_fields,
+                    first=first,
+                    after=after,
+                )
+            except ValueError as exc:
+                return tool_error(str(exc), code="INVALID_ARGUMENTS")
+            except Exception as exc:  # noqa: BLE001
+                return handle_tool_graphql_error(
+                    exc,
+                    "Get records failed.",
+                    debug=debug,
+                    resource_kind="pipe",
+                    resource_id=pipe_id,
+                )
+            if is_unified_envelope_enabled():
+                pagination = None
+                if first is not None:
+                    pagination = build_pagination_info(
+                        page_info=(raw.get("records") or {}).get("pageInfo"),
+                        page_size=first,
+                    )
+                return tool_success(
+                    data=raw, message="Records retrieved.", pagination=pagination
+                )
+            return raw
+
+        @mcp.tool(
+            annotations=ToolAnnotations(
+                readOnlyHint=True,
+            ),
+            meta=REMOTE,
+        )
         async def find_cards(
             pipe_id: PipefyId,
             field_id: str,
@@ -937,11 +1066,22 @@ class PipeTools:
         ) -> dict:
             """Move a card to a target phase (Kanban column) within the same pipe.
 
-            Use this when the workflow should advance or regress a card. On failure, if the
-            destination is not among allowed targets for the card's current phase, the tool may
-            return ``success: false`` with ``valid_destinations`` instead of only the raw API error.
-            On required-field failures, it may return ``success: false`` naming the field (and a
-            hint when a field condition may hide that still-required field).
+            Use this when the workflow should advance or regress a card. When Pipefy
+            refuses the move, the tool returns ``success: false`` with the API's message
+            in ``error``, the card's ``current_phase``, the ``valid_destinations`` it can
+            move to from there, and the ``required_fields`` of that phase that are empty
+            on the card (each with ``hidden_by_condition``). If ``valid_destinations``
+            includes the requested phase, fix the other reason (usually
+            ``required_fields``) and retry the same move. Suggest another route only when
+            ``valid_destinations`` rules it out; if it is null, read the connections
+            first. ``hidden_by_condition: true`` means a field condition (on the current
+            phase or the start form) can hide the field, not that it is hidden now.
+            ``required_fields`` can list a field that the move does not need, when a
+            rule hides it on this card; the API's message names only the fields that
+            block the move.
+            Reaching a phase several connections away takes one move per connection, and
+            each move can run automations or stop on required fields, so confirm such a
+            route with the user before running it.
 
             Args:
                 card_id: The card to move.
@@ -951,30 +1091,17 @@ class PipeTools:
                     ``current_phase_id`` comes from ``get_card(card_id).current_phase.id``.
 
             Returns:
-                dict: Pipefy move mutation response on success. On some validation failures,
-                a structured payload with ``success: false`` and ``valid_destinations`` when the
-                destination phase is not allowed from the current phase, or ``success: false``
-                naming a blocking required field when that pattern is detected.
+                dict: Pipefy move mutation response on success. When the move is refused,
+                ``success: false`` with ``error``, ``current_phase``, ``valid_destinations``
+                and ``required_fields``. ``current_phase``, ``valid_destinations``,
+                ``required_fields`` and a field's ``hidden_by_condition`` are ``null``
+                when they could not be read.
             """
             client = get_pipefy_client(ctx)
             try:
                 return await client.move_card_to_phase(card_id, destination_phase_id)
-            except Exception as exc:  # noqa: BLE001
-                enriched = await try_enrich_move_card_to_phase_failure(
-                    client,
-                    card_id,
-                    destination_phase_id,
-                )
-                if enriched is not None:
-                    return enriched
-                required_enriched = await try_enrich_required_field_move_failure(
-                    client,
-                    card_id,
-                    str(exc),
-                )
-                if required_enriched is not None:
-                    return required_enriched
-                raise exc
+            except PhaseTransitionError as exc:
+                return {**tool_error(str(exc)), **exc.details()}
 
         @mcp.tool(
             annotations=ToolAnnotations(readOnlyHint=False),
@@ -1341,6 +1468,9 @@ class PipeTools:
             if ``pipesCount`` exceeds the number of pipes returned, or if ``pipesCount``
             is missing and the org returned ``max_pipes_per_org`` pipes (conservative:
             the full org list may be larger).
+            Both search modes omit null pipe rows from the API response.
+            A null row sets ``search_limits.pipes_truncated`` to True.
+            It also sets ``pipes_truncated`` on the organization if that organization is returned.
 
             Results are also membership shaped: each organization returns only the
             pipes the calling identity is a member of, so the list can fall below
@@ -1411,8 +1541,11 @@ class PipeTools:
             except Exception as exc:  # noqa: BLE001
                 codes = extract_graphql_error_codes(exc)
                 correlation_id = extract_graphql_correlation_id(exc)
-                base = map_delete_card_error_to_message(
-                    card_id=card_id_str, card_title="Unknown", codes=codes
+                base = timeout_message_or(
+                    exc,
+                    map_delete_card_error_to_message(
+                        card_id=card_id_str, card_title="Unknown", codes=codes
+                    ),
                 )
                 return build_delete_card_error_payload(
                     message=with_debug_suffix(
@@ -1457,8 +1590,11 @@ class PipeTools:
             except Exception as exc:  # noqa: BLE001
                 codes = extract_graphql_error_codes(exc)
                 correlation_id = extract_graphql_correlation_id(exc)
-                base = map_delete_card_error_to_message(
-                    card_id=card_id_str, card_title=card_title, codes=codes
+                base = timeout_message_or(
+                    exc,
+                    map_delete_card_error_to_message(
+                        card_id=card_id_str, card_title=card_title, codes=codes
+                    ),
                 )
                 return build_delete_card_error_payload(
                     message=with_debug_suffix(

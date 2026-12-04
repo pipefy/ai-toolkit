@@ -90,6 +90,26 @@ GET_PIPE_RELATIONS_QUERY = gql(
     """
 )
 
+# Constraint flags only: ``update_pipe_relation`` reads them to keep the values the
+# caller leaves out, since ``UpdatePipeRelationInput`` requires all of them.
+GET_PIPE_RELATION_CONSTRAINTS_QUERY = gql(
+    """
+    query GetPipeRelationConstraints($ids: [ID!]!) {
+        pipe_relations(ids: $ids) {
+            id
+            allChildrenMustBeDoneToFinishParent
+            allChildrenMustBeDoneToMoveParent
+            autoFillFieldEnabled
+            canConnectExistingItems
+            canConnectMultipleItems
+            canCreateNewItems
+            childMustExistToFinishParent
+            childMustExistToMoveParent
+        }
+    }
+    """
+)
+
 GET_TABLE_RELATIONS_QUERY = gql(
     """
     query GetTableRelations($ids: [ID!]!) {
@@ -176,9 +196,8 @@ CREATE_CARD_RELATION_MUTATION = gql(
     """
 )
 
-# ``deleteCardRelation`` is only available on the internal GraphQL schema
-# (core_api / internal_v1), not the Public API. It runs through the Internal API
-# executor, which accepts a ``gql()`` query like every other executor.
+# ``deleteCardRelation`` is only available on the Internal API schema, not the
+# Public API, so it runs through the Internal API executor.
 INTERNAL_DELETE_CARD_RELATION_MUTATION = gql(
     """
     mutation deleteCardRelation(
@@ -201,6 +220,7 @@ __all__ = [
     "CREATE_CARD_RELATION_MUTATION",
     "CREATE_PIPE_RELATION_MUTATION",
     "DELETE_PIPE_RELATION_MUTATION",
+    "GET_PIPE_RELATION_CONSTRAINTS_QUERY",
     "GET_PIPE_RELATIONS_QUERY",
     "GET_TABLE_RELATIONS_QUERY",
     "INTERNAL_DELETE_CARD_RELATION_MUTATION",

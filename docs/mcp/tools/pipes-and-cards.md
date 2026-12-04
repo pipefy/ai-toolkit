@@ -1,6 +1,6 @@
 # Pipes & Cards
 
-Read, create, update, and delete pipes, phases, phase fields, labels, cards, and field conditions. **41 tools.** (Card-to-card relation tools `get_card_relations` / `delete_card_relation` / `create_card_relation` are documented in [Connections & Relations](relations.md).)
+Read, create, update, and delete pipes, phases, phase fields, labels, cards, and field conditions. **43 tools.** (Card-to-card relation tools `get_card_relations` / `delete_card_relation` / `create_card_relation` are documented in [Connections & Relations](relations.md).)
 
 ## Cross-cutting patterns
 
@@ -16,8 +16,8 @@ Which **form** each tool wants (slug vs `internal_id` vs uuid vs numeric id) is 
 
 Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most other nodes.
 
-- **Prefer string arguments** when calling tools (e.g. `card_id: "1332881010"`, `pipe_id: "306996634"`). This matches API responses (`get_pipe`, `get_card`, `create_card`, etc.).
-- **Integer JSON values** (e.g. `1332881010` without quotes) are still accepted on many tools: they are **coerced to strings** before variables are sent to GraphQL, so behavior matches the API.
+- **Prefer string arguments** when calling tools (e.g. `card_id: "1312345678"`, `pipe_id: "301234567"`). This matches API responses (`get_pipe`, `get_card`, `create_card`, etc.).
+- **Integer JSON values** (e.g. `1312345678` without quotes) are still accepted on many tools: they are **coerced to strings** before variables are sent to GraphQL, so behavior matches the API.
 - **Validation:** empty strings, whitespace-only IDs, and non-positive numeric IDs are rejected with a clear tool error (no spurious `ValueError` from type mixing).
 - **`delete_card`:** `card_id` follows the same rule — use a **string** (recommended) or a positive integer; the tool normalizes to a string for `getCard` / `deleteCard`. On success, `card_id` in the payload is a **string**.
 
@@ -41,6 +41,7 @@ Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most ot
 | Tool | Role |
 |------|------|
 | `get_cards` | List cards in a pipe. Use `include_fields` for custom field name/value on each card. |
+| `get_records` | List, count and filter the cards of a pipe on the server: `where` filters by dates, phase, labels, assignees, creator, title and custom fields (`field`, in `where` and `order_by`, takes the field uuid; `like`/`ilike` ignore case and match each word of the value, in any order, with no wildcards; a `date` field takes the bare date), `totalCount` is exact, and pages hold up to 50 cards. |
 | `get_card` | Load a single card by ID (title, phase, pipe; not labels or assignees). |
 | `find_cards` | Search cards by title or field values. |
 
@@ -48,9 +49,9 @@ Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most ot
 
 | Group | Tools | Notes |
 |-------|-------|-------|
-| Pipe | `create_pipe`, `update_pipe`, `delete_pipe`, `clone_pipe` | `delete_pipe`: [two-step](cross-cutting.md#destructive-operations) with `confirmation_token`. |
+| Pipe | `create_pipe`, `update_pipe`, `delete_pipe`, `clone_pipe` | `create_pipe` takes optional `phases`, `start_form_fields` and `labels`. With `phases`, the pipe gets exactly those phases, in order, each connected to the phases beside it, instead of Inbox, Doing and Done; the result lists the new phases, start form fields and labels with their ids. A failure after the pipe exists returns `PIPE_PHASE_SETUP_FAILED` with `pipe_id` and the phases created so far in `error.details`. `delete_pipe`: [two-step](cross-cutting.md#destructive-operations) with `confirmation_token`. |
 | Phase | `create_phase`, `update_phase`, `delete_phase` | `index` is a float sort key: a value between two existing keys inserts between those phases. Equal keys have no fixed order; use a key no other phase has. A new pipe's Inbox, Doing and Done keys are 1, 2 and 3, and 0 omits the phase from `get_pipe` phases. `get_pipe` returns each key as `phases[].index`, in ascending order. `update_phase` has no index field. To move a phase that has no cards, delete it and create it again with the sort key. `delete_phase`: [two-step](cross-cutting.md#destructive-operations) with `confirmation_token`. |
-| Phase transitions | `get_phase_allowed_move_targets` | Read-only; mirrors **Phase → Connections** (`cards_can_be_moved_to_phases`). Call before `move_card_to_phase`. Edges are configured in the Pipefy UI only. |
+| Phase transitions | `get_phase_allowed_move_targets`, `add_phase_move_targets` | `get_phase_allowed_move_targets` is read-only and mirrors **Phase → Connections** (`cards_can_be_moved_to_phases`). Call it before `move_card_to_phase`. `create_phase`, and `create_pipe` with `phases`, connect each new phase to the phases beside it. `add_phase_move_targets` adds other connections and keeps the current ones. It does not remove a connection. Ask a pipe admin to remove it in the Pipefy UI. |
 | Phase field | `create_phase_field`, `update_phase_field`, `delete_phase_field` | `field_type` maps to API `type`; `field_id` may be a slug or numeric ID. |
 | Label | `create_label`, `update_label`, `delete_label` | `color` must be a hex string (e.g. `#FF0000`), not a name. |
 
@@ -63,7 +64,7 @@ Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most ot
 | `add_card_comment` | Add a comment to a card. |
 | `update_comment` | Update an existing comment. |
 | `delete_comment` | Delete a comment ([two-step](cross-cutting.md#destructive-operations) with `confirmation_token`; `destructiveHint=True`). |
-| `move_card_to_phase` | Move card to another phase. On failure for a required empty field, may return `success: false` naming that field; when a hide condition on the same required field is detected, the error may note that the field may be hidden while still required. |
+| `move_card_to_phase` | Move card to another phase. When Pipefy refuses the move, returns `success: false` with the API's message in `error`, `current_phase`, `valid_destinations` (the phases the card can move to from there) and `required_fields` (the required fields of that phase that are empty on the card, each with `id`, `label` and `hidden_by_condition`). `current_phase`, `valid_destinations`, `required_fields` and `hidden_by_condition` are `null` when they could not be read. `hidden_by_condition: true` means a field condition can hide the field (the SDK reads the rules of the card's current phase and of the pipe's start form, where Pipefy stores a rule created for a phase); it does not check whether that rule applies to this card, so the field may be visible. `required_fields` can list a field that the move does not need, when a rule hides it on this card; the API's message names only the fields that block the move. `false` means no such rule was found, and `null` means the check did not run. If `valid_destinations` includes the requested phase, the move failed for another reason, usually `required_fields`: fix that and retry the same move. Suggest another route only when `valid_destinations` rules out the requested phase. If `valid_destinations` is `null`, read the connections with `get_phase_allowed_move_targets` first. A phase several connections away takes one move per connection. |
 | `update_card_field` | Single-field update (`updateCardField`). |
 | `update_card` | Metadata (title, assignees, labels, due date) **or** custom fields via `field_updates` (the two modes are exclusive). |
 | `delete_card` | [Two-step](cross-cutting.md#destructive-operations) with `confirmation_token`. `card_id` is a **string** in the API; pass `"…"` or a coerced positive integer (see [Pipefy IDs](#pipefy-ids-type-safety)). |
@@ -89,7 +90,7 @@ create_card(pipe_id, fields={…}) → supply every required field ID
 get_pipe(pipe_id)                → phases[].id / cards_count for workflow inventory
 create_card(
   pipe_id,
-  phase_id="340012345",
+  phase_id="341234567",
   skip_elicitation=true,
   title="Seeded card",
   fields={…},
@@ -128,21 +129,25 @@ Use these when you need per-phase totals or card lists without pipe-wide `CardSe
 Discovery path: `get_pipe(pipe_id)` → `phases[].id` for workflow phases; omit `phase_id` on `create_card` for start-form intake.
 
 ```
-get_phase_cards_count(phase_id="340012345")
-get_phase_cards(phase_id="340012345", first=50, include_fields=true)
+get_phase_cards_count(phase_id="341234567")
+get_phase_cards(phase_id="341234567", first=50, include_fields=true)
 ```
 
-### Phase transitions (`get_phase_allowed_move_targets`)
+### Phase transitions (`get_phase_allowed_move_targets`, `add_phase_move_targets`)
 
-Outbound moves are constrained by UI-configured connections — there is no API to add edges.
+A card moves only to a phase that its current phase connects to. Move rules in automations and AI agents have the same limit.
 
 1. Resolve source phase: `get_card(card_id).current_phase.id` (or known `phase_id` before move).
 2. `get_phase_allowed_move_targets(phase_id=<source>)` → `allowed_phases` (`{id, name}`).
 3. `move_card_to_phase(card_id, destination_phase_id=<allowed id>)`.
 
-CLI: `pipefy phase targets <phase_id> --json`.
+To add a connection, call `add_phase_move_targets(phase_id=<source>, target_phase_ids=[<destination>])`. The API replaces the whole list on each write. The tool therefore reads the current connections, writes them with the new ones through `updatePhaseJumps`, and reads the list back. When every id is already connected, the tool makes no write and returns the list that it read. It does not remove a connection. Ask a pipe admin to remove it in the Pipefy UI. The write changes only the connections, not the phase name. A connection goes one way, from the source phase to the destination. Each destination must be a phase of the same pipe. The source phase and the start form phase are not valid destinations. Pipefy rejects the source phase with `RECORD_INVALID`. It rejects the start form phase or a phase of another pipe with `INVALID_INPUT` and names the id in the message. A rejected call saves no change. The result holds the list that the tool reads back after the write, in the shape of `get_phase_allowed_move_targets`.
 
-Empty `allowed_phases` means no outbound transitions are configured in the UI.
+The API has no atomic add. Two additions on the same phase can read the same list, and the later write removes the destination that the other one saved. A new connection applies to every card in the source phase, so add only the connections that the user or the process design asks for. Send all new destinations of one phase in one call. If you need more than one call on the same phase, wait for each call to finish before you start the next one. The read-back returns the saved state at that moment. It does not stop a later write by another client, such as the Pipefy UI.
+
+CLI: `pipefy phase targets <phase_id> --json` lists the connections. `--add <id>` adds a destination. The option is repeatable.
+
+Empty `allowed_phases` means the phase has no outgoing connections.
 
 ## Field condition tools
 
@@ -152,13 +157,12 @@ Five tools read and configure conditional visibility on phase fields.
 |------|-----------|------|
 | `get_field_conditions` | Yes | Lists conditions for a phase (expressions, actions). |
 | `get_field_condition` | Yes | Loads one condition by ID. |
-| `create_field_condition` | No | Creates a rule: `phase_id`, `condition` (dict), `actions` (list of dicts), optional `extra_input`. Re-reads after create: `verified: true` when the rule exists on the requested phase; missing/wrong phase → `success: false` with codes `FIELD_CONDITION_NOT_PERSISTED` / `FIELD_CONDITION_WRONG_PHASE` and `error.details` (`condition_id`, `phase_id`, optional `actual_phase_id`). Two-step delete (`confirmation_token`) before recreating; if verify reads are inconclusive, may return success with a warning (verification unavailable). Rejects `hide`/`hidden` on a `required=true` field before the mutation (matches `internal_id`, `id`, or `uuid`). |
+| `create_field_condition` | No | Creates a rule: `phase_id`, `condition` (dict), `actions` (list of dicts), optional `extra_input`. Re-reads after create: `verified: true` when the rule exists on the requested phase; missing/wrong phase → `success: false` with codes `FIELD_CONDITION_NOT_PERSISTED` / `FIELD_CONDITION_WRONG_PHASE` and `error.details` (`condition_id`, `phase_id`, optional `actual_phase_id`). Pipefy can store the rule on the pipe's start form, and the tool then returns `FIELD_CONDITION_WRONG_PHASE`. If the stored phase is the start form phase of the same pipe, the rule exists. Do not delete it or create it again. For a rule on any other phase, two-step delete (`confirmation_token`) before recreating. If verify reads are inconclusive, may return success with a warning (verification unavailable). Rejects `hide`/`hidden` on a `required=true` field before the mutation (matches `internal_id`, `id`, or `uuid`). |
 | `update_field_condition` | No | Patches an existing rule: `condition_id` and at least one of `condition`, `actions`, or `extra_input`. `actions` must be top-level (`actions` in `extra_input` → `INVALID_ARGUMENTS`). When top-level `actions` is provided, rejects `hide`/`hidden` on a `required=true` field before the mutation (best-effort if phase fields cannot be loaded). |
 | `delete_field_condition` | No | Deletes a rule (`destructiveHint=True`; [two-step](cross-cutting.md#destructive-operations) with `confirmation_token`). |
 
 - `create_field_condition` maps to `createFieldConditionInput`: `phase_id`, `condition`, `actions`.
 - Action entries use `phaseFieldId` with the target field's `internal_id` from `get_phase_fields` (not the slug `id`).
 - The tool rejects an empty `condition`, an empty `expressions` list, and slug-like `phaseFieldId` values.
+- A field slug in `field_address` is sent as the field `internal_id`. Pipefy saves a slug there as sent. Then a move fails for each card of the pipe that has an empty required field in its phase. A value that is no field slug of the pipe, such as `title`, is sent as is. Only the first segment of a connected-field path changes. A slug made only of digits is sent as is. For that field, copy the `internal_id` from `get_phase_fields` or `get_start_form_fields`.
 - Use `introspect_type('createFieldConditionInput')` / `UpdateFieldConditionInput` for optional keys in `extra_input`.
-
-The API can place a condition requested for an ordinary phase on the pipe's start form. The MCP tool reports this as `FIELD_CONDITION_WRONG_PHASE`. Keep `error.details.condition_id` for cleanup even though `success` is false. Do not substitute the start form for the requested phase or retry the same create. For a rule intended for the start form, use `pipe.startFormPhaseId` from `get_pipe`.

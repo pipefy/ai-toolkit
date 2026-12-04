@@ -26,6 +26,7 @@ REMOTE_SEED = frozenset(
         "get_pipe",
         "get_card",
         "get_cards",
+        "get_records",
         "find_cards",
         "find_records",
         "get_table",
@@ -83,6 +84,7 @@ REMOTE_SEED = frozenset(
         "get_automation_execution_metrics",
         "get_automation_logs",
         "get_automation_logs_by_repo",
+        "get_automation_simulation",
         "get_automations_usage",
         "get_automation_jobs_export",
         "get_automation_jobs_export_csv",
@@ -116,8 +118,15 @@ REMOTE_SEED = frozenset(
         "get_table_relations",
         "get_webhooks",
         "get_email_templates",
+        "get_interface_html_guidelines",
         "get_portal",
         "list_portals",
+        # HTML interface reads: same reasoning as the portal reads above, over
+        # the same Interfaces schema and the same request-scoped bearer.
+        "get_interface_html",
+        "get_interface_repo_fields",
+        "list_interface_repos",
+        "list_interfaces",
         # service-account tools: the first public-GraphQL write mutations on the
         # seed (the iPaaS meta-tools are also writes, but reach the iPaaS host, not
         # the public API). Each reaches the API with the request-scoped bearer and
@@ -159,6 +168,7 @@ REMOTE_SEED = frozenset(
         "clone_pipe",
         "create_phase",
         "update_phase",
+        "add_phase_move_targets",
         "delete_phase",
         "create_phase_field",
         "update_phase_field",
@@ -232,6 +242,17 @@ REMOTE_SEED = frozenset(
         "unpublish_sub_portal",
         "update_sub_portal_element",
         "delete_sub_portal_element",
+        # HTML interface writes: same reasoning as the portal writes above.
+        # set_interface_sources, set_interface_actions, set_interface_measures
+        # and create_html_interface validate their lists client-side before any
+        # call, which narrows input, not authorization; the API still governs
+        # whether the caller can bind each source's repo, which automations an
+        # action may run and which measures an element may declare.
+        "create_html_interface",
+        "set_interface_actions",
+        "set_interface_measures",
+        "set_interface_sources",
+        "write_interface_html",
         # webhook / member / email writes: create/update/delete, membership
         # ops, and inbox/template email sends that reach the public API with the
         # request-scoped bearer and are governed by API permissions (pipe-admin to

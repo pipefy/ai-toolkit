@@ -123,6 +123,23 @@ def test_ai_agent_selection_round_trips_capabilities_and_provider_ids(document):
     assert "systemProviderId" in printed
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "document",
+    [GET_AI_AGENT_QUERY.document, UPDATE_AI_AGENT_MUTATION.document],
+    ids=["get", "update"],
+)
+def test_ai_agent_selection_preserves_sla_event_params(document):
+    assert {
+        "kindOfSla",
+        "fromPhaseId",
+        "inPhaseId",
+        "to_phase_id",
+        "triggerFieldIds",
+        "triggerAutomationId",
+    } <= _selected_under(document, "event_params")
+
+
 def _make_behavior_dict(instruction="", actions=None):
     result = {
         "name": "Test Behavior",
@@ -348,7 +365,7 @@ def test_inject_reference_ids_replaces_placeholder_lines_from_a_previous_update(
 @pytest.mark.unit
 def test_inject_reference_ids_drops_the_persisted_action_id():
     """A read action ``id`` is dropped: under a new behavior it fails the save (RECORD_NOT_SAVED)."""
-    action = {**_make_action_dict(), "id": "eb30b574-9d45-4da0-bd11-219d5546bdb8"}
+    action = {**_make_action_dict(), "id": "550e8400-e29b-41d4-a716-446655440107"}
     behavior = _make_behavior_dict(instruction="Move it.", actions=[action])
 
     result = inject_reference_ids([behavior])
@@ -416,7 +433,7 @@ _MCP_TOOL_METADATA = {
 def _agent_behavior_as_read() -> dict:
     """A behavior shaped like a ``get_ai_agent`` read, after one earlier update."""
     return {
-        "id": "308221777",
+        "id": "308123456",
         "name": "Review then look up",
         "active": True,
         "eventId": "card_created",

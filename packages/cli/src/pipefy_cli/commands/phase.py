@@ -6,6 +6,9 @@ from typing import Any
 
 import typer
 from pipefy_sdk import PipefyClient
+from pipefy_sdk.graphql_inputs import (
+    UpdatePhaseInput,
+)
 from pipefy_sdk.phase_inventory import (
     get_phase_not_found_message,
     is_get_phase_not_found_error,
@@ -15,7 +18,9 @@ from pipefy_sdk.transition_hints import TRANSITION_RULES_HINT
 from pipefy_cli.commands._common import (
     ID_POSITIONAL_CONTEXT_SETTINGS,
     confirm_destructive,
+    graphql_input_or_bad_parameter,
     parse_json_object,
+    reject_reserved_extra_keys,
     resource_id_argument,
     run_cli_command,
     validate_cards_page_size,
@@ -57,6 +62,11 @@ def phase_targets(
     phase_id: str = resource_id_argument(
         help="Source phase id (card's current phase)."
     ),
+    add: list[str] = typer.Option(
+        [],
+        "--add",
+        help="Destination phase id to connect. Keeps the current connections (repeatable).",
+    ),
     json_out: bool = typer.Option(
         False,
         "--json",
@@ -64,9 +74,24 @@ def phase_targets(
         help="Print machine-readable JSON to stdout.",
     ),
 ) -> None:
-    """List phases a card may move to from this phase (UI transition rules)."""
+    """List the phases a card may move to from this phase, or add to them.
+
+    Without --add, the command lists the connections. It does not remove a
+    connection. Ask a pipe admin to remove it in the Pipefy UI. Each destination
+    must be a phase of the same pipe. The source phase and the start form phase are
+    not valid destinations. An addition keeps the phase name.
+
+    --add keeps the connections that it reads before the write. If another client
+    saves a connection on the same phase after that read, the write removes it.
+    Pass every new destination of one phase with repeated --add in one command. If
+    you run more than one command for the same phase, wait for each one to finish
+    before you start the next one. The printed list is the saved state at the time
+    of the read-back. It does not stop a later write by another client.
+    """
 
     async def factory(client: PipefyClient):
+        if add:
+            return await client.add_phase_move_targets(phase_id, add)
         return await client.get_phase_allowed_move_targets(phase_id)
 
     run_cli_command(ctx, json_out, factory)
@@ -217,7 +242,10 @@ def phase_update(
     it and create it again with the sort key.
     """
 
-    extra = parse_json_object(extra_json, "--extra")
+    extra = reject_reserved_extra_keys(
+        parse_json_object(extra_json, "--extra"),
+        reserved=frozenset({"id"}),
+    )
     update_attrs: dict[str, Any] = {}
     if name is not None:
         update_attrs["name"] = name
@@ -250,7 +278,12 @@ def phase_update(
                     f"Phase {phase_id} not found or has no name; pass --name explicitly."
                 )
             update_attrs["name"] = current
-        return await client.update_phase(phase_id, **update_attrs)
+        return await client.update_phase(
+            graphql_input_or_bad_parameter(
+                UpdatePhaseInput,
+                {"id": phase_id, **update_attrs},
+            )
+        )
 
     run_cli_command(ctx, json_out, factory)
     typer.echo(TRANSITION_RULES_HINT, err=True)

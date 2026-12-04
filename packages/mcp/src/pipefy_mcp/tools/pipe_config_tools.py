@@ -4,7 +4,23 @@ from typing import Any
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
-from pipefy_sdk import FieldTypeId, PipefyClient, PipefyId
+from pipefy_sdk import (
+    CreatePipeLabel,
+    CreatePipePhase,
+    CreatePipeStartFormField,
+    FieldTypeId,
+    PhaseNotFoundError,
+    PipefyClient,
+    PipefyId,
+    PipePhaseSetupError,
+)
+from pipefy_sdk.graphql_inputs import (
+    CreatePhaseFieldInput,
+    UpdateLabelInput,
+    UpdatePhaseFieldInput,
+    UpdatePhaseInput,
+    UpdatePipeInput,
+)
 from pipefy_sdk.phase_inventory import (
     get_phase_not_found_message,
     is_get_phase_not_found_error,
@@ -21,6 +37,7 @@ from pipefy_mcp.tools.graphql_error_helpers import (
     extract_error_strings,
     extract_graphql_correlation_id,
     extract_graphql_error_codes,
+    timeout_message_or,
     with_debug_suffix,
 )
 from pipefy_mcp.tools.pagination_helpers import (
@@ -44,6 +61,7 @@ from pipefy_mcp.tools.pipe_tool_helpers import find_label_dependents
 from pipefy_mcp.tools.remote_profile import REMOTE
 from pipefy_mcp.tools.tool_context import get_pipefy_client
 from pipefy_mcp.tools.validation_helpers import (
+    build_graphql_input,
     validate_optional_tool_id,
     validate_tool_id,
 )
@@ -135,15 +153,34 @@ class PipeConfigTools:
             name: str,
             organization_id: PipefyId,
             ctx: Context,
+            phases: list[CreatePipePhase] | None = None,
+            start_form_fields: list[CreatePipeStartFormField] | None = None,
+            labels: list[CreatePipeLabel] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Create a new empty pipe in an organization.
+            """Create a pipe in an organization, with its phases, start form fields and labels in one call.
 
-            Add phases, fields, and labels with the dedicated tools after the pipe exists.
+            Without ``phases``, the pipe gets Pipefy's default phases Inbox, Doing and Done.
+            With ``phases``, it gets exactly those phases, in that order, each connected to
+            the phases beside it so cards can move between them. Mark the final phase
+            ``done: true``. The result lists the new phases, start form fields and labels
+            with their ids. Add fields to the other phases with ``create_phase_field``.
+
+            When setting up the phases fails after the pipe exists, the error code is
+            ``PIPE_PHASE_SETUP_FAILED`` and ``error.details`` holds ``pipe_id`` and the
+            phases created so far. Read the pipe with ``get_pipe``, then fix its phases
+            or delete it with ``delete_pipe``.
 
             Args:
                 name: Display name of the pipe.
                 organization_id: Organization ID that will own the pipe.
+                phases: Optional phases, in order: ``name`` (unique in the pipe) and
+                    optional ``done``.
+                start_form_fields: Optional start form fields: ``label``, ``type_id``
+                    and optional ``description``, ``help``, ``required``, ``editable``,
+                    ``options``.
+                labels: Optional labels: ``name`` and ``color`` (hex ``#RGB`` or
+                    ``#RRGGBB``).
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)
@@ -156,7 +193,34 @@ class PipeConfigTools:
             if err is not None:
                 return err
             try:
-                raw = await client.create_pipe(name.strip(), org_id)
+                raw = await client.create_pipe(
+                    name.strip(),
+                    org_id,
+                    phases=phases,
+                    start_form_fields=start_form_fields,
+                    labels=labels,
+                )
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
+            except PipePhaseSetupError as exc:
+                cause = exc.__cause__
+                return build_pipe_tool_error_payload(
+                    message=with_debug_suffix(
+                        str(exc),
+                        debug=debug,
+                        codes=extract_graphql_error_codes(cause) if cause else [],
+                        correlation_id=(
+                            extract_graphql_correlation_id(cause) if cause else None
+                        ),
+                    ),
+                    code="PIPE_PHASE_SETUP_FAILED",
+                    details={
+                        "pipe_id": exc.pipe_id,
+                        "created_phases": exc.created_phases,
+                    },
+                )
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
@@ -209,14 +273,21 @@ class PipeConfigTools:
                     ),
                     code="INVALID_ARGUMENTS",
                 )
+            update_input, err = build_graphql_input(
+                UpdatePipeInput,
+                {
+                    "id": pipe_id_str,
+                    "name": name,
+                    "icon": icon,
+                    "color": color,
+                    "preferences": preferences,
+                },
+                operation="update_pipe",
+            )
+            if update_input is None:
+                return err
             try:
-                raw = await client.update_pipe(
-                    pipe_id_str,
-                    name=name,
-                    icon=icon,
-                    color=color,
-                    preferences=preferences,
-                )
+                raw = await client.update_pipe(update_input)
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
@@ -268,10 +339,13 @@ class PipeConfigTools:
             except Exception as exc:  # noqa: BLE001
                 codes = extract_graphql_error_codes(exc)
                 correlation_id = extract_graphql_correlation_id(exc)
-                base = map_delete_pipe_error_to_message(
-                    pipe_id=pipe_id_str,
-                    pipe_name=pipe_name,
-                    codes=codes,
+                base = timeout_message_or(
+                    exc,
+                    map_delete_pipe_error_to_message(
+                        pipe_id=pipe_id_str,
+                        pipe_name=pipe_name,
+                        codes=codes,
+                    ),
                 )
                 return build_delete_pipe_error_payload(
                     message=with_debug_suffix(
@@ -308,10 +382,13 @@ class PipeConfigTools:
             except Exception as exc:  # noqa: BLE001
                 codes = extract_graphql_error_codes(exc)
                 correlation_id = extract_graphql_correlation_id(exc)
-                base = map_delete_pipe_error_to_message(
-                    pipe_id=pipe_id_str,
-                    pipe_name=pipe_name,
-                    codes=codes,
+                base = timeout_message_or(
+                    exc,
+                    map_delete_pipe_error_to_message(
+                        pipe_id=pipe_id_str,
+                        pipe_name=pipe_name,
+                        codes=codes,
+                    ),
                 )
                 return build_delete_pipe_error_payload(
                     message=with_debug_suffix(
@@ -386,12 +463,12 @@ class PipeConfigTools:
             ctx: Context,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """List phases a card may move to from a source phase (UI transition rules).
+            """List phases a card may move to from a source phase (phase connections).
 
             Read-only mirror of Pipefy **Phase -> Connections** (GraphQL
             ``phase.cards_can_be_moved_to_phases``). Call before ``move_card_to_phase``
-            to avoid trial-and-error moves. Transition rules are configured in the
-            Pipefy UI and are not editable via API.
+            to avoid trial-and-error moves. ``create_phase`` connects a new phase to
+            the phases beside it. ``add_phase_move_targets`` adds other connections.
 
             Args:
                 phase_id: Source phase ID (typically the card's ``current_phase.id``).
@@ -575,11 +652,11 @@ class PipeConfigTools:
         ) -> dict[str, Any]:
             """Create a phase in a pipe.
 
-            Phase Connections / ``allowed_phases`` (the move-transition rules)
-            are configured in the Pipefy UI and are not editable via API. Call
-            ``get_phase_allowed_move_targets`` on the source phase to read its
-            current move targets before a move. The success payload repeats this
-            as a ``connection_hint`` key.
+            The new phase is connected to the phases beside it in ``index`` order,
+            so cards can move between them. Call ``get_phase_allowed_move_targets``
+            on the new phase and its neighbors to read the result. Use
+            ``add_phase_move_targets`` to add connections. The success payload
+            repeats this as a ``connection_hint`` key.
 
             Args:
                 pipe_id: Pipe that will contain the phase.
@@ -592,9 +669,8 @@ class PipeConfigTools:
                     are 1, 2 and 3, and 0 omits the phase from ``get_pipe``
                     phases. ``get_pipe`` returns each key as
                     ``phases[].index``, in ascending order.
-                    Index only sets order - it does not configure Phase
-                    Connections / ``allowed_phases`` (UI-only); call
-                    ``get_phase_allowed_move_targets`` before moves.
+                    The phases beside the new phase in this order are the
+                    phases it is connected to.
                 description: Optional phase description.
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
@@ -656,8 +732,8 @@ class PipeConfigTools:
             name (resolved via get_phase_fields). Values identical to the current state
             are accepted but result in a no-op API call.
 
-            Updating a phase does not configure its Phase Connections /
-            ``allowed_phases`` (UI-only, not editable via API). Call
+            This tool does not change the phases that a card can move to. Use
+            ``add_phase_move_targets`` for those connections. Call
             ``get_phase_allowed_move_targets`` on the source phase before a move.
             The success payload repeats this as a ``connection_hint`` key.
 
@@ -723,8 +799,15 @@ class PipeConfigTools:
                     )
                 update_attrs["name"] = current
 
+            update_input, err = build_graphql_input(
+                UpdatePhaseInput,
+                {"id": phase_id, **update_attrs},
+                operation="update_phase",
+            )
+            if update_input is None:
+                return err
             try:
-                raw = await client.update_phase(phase_id, **update_attrs)
+                raw = await client.update_phase(update_input)
             except Exception as exc:  # noqa: BLE001
                 return handle_pipe_config_tool_graphql_error(
                     exc,
@@ -737,6 +820,82 @@ class PipeConfigTools:
                 label="Phase updated.",
                 data=raw,
                 connection_hint=TRANSITION_RULES_HINT,
+            )
+
+        @mcp.tool(
+            annotations=ToolAnnotations(
+                readOnlyHint=False,
+            ),
+            meta=REMOTE,
+        )
+        async def add_phase_move_targets(
+            phase_id: PipefyId,
+            target_phase_ids: list[PipefyId],
+            ctx: Context,
+            debug: bool = False,
+        ) -> dict[str, Any]:
+            """Add phases that a card can move to from a source phase.
+
+            A card moves only to a phase that its current phase connects to. A move
+            rule in an automation or an AI agent has the same limit. A new phase
+            connects only to the phases beside it. Use this tool to add other
+            connections, for example from an approval phase to a rejection phase.
+
+            The tool keeps the current connections and adds ``target_phase_ids``.
+            It does not remove a connection. Ask a pipe admin to remove it in the
+            Pipefy UI. The tool changes only the connections, not the
+            phase name. ``data`` holds the list that the tool reads back after the
+            write, in the shape of ``get_phase_allowed_move_targets``. When every id
+            is already connected, the tool makes no write and returns the current
+            list.
+
+            The API has no atomic add. The tool keeps the connections that it
+            reads before the write. If another client saves a connection on the
+            same phase after that read, the write removes it. Send all new
+            destinations of one phase in one call. If you need more than one call
+            for the same phase, wait for each call to return before you start the
+            next one. ``data`` shows the saved state at the time of the read-back.
+            It does not stop a later write by another client, such as the Pipefy UI.
+
+            A connection goes one way, from the source phase to the destination.
+            Each destination must be a phase of the same pipe. The source phase and
+            the start form phase are not valid destinations. Pipefy rejects the
+            source phase with ``RECORD_INVALID``. It rejects the start form phase or
+            a phase of another pipe with ``INVALID_INPUT`` and names the id in the
+            message. A rejected call saves no change.
+
+            Args:
+                phase_id: Source phase ID.
+                    Discover via: ``get_pipe(pipe_id).phases[].id``.
+                target_phase_ids: Destination phase IDs. Send at least one.
+                    Discover via: ``get_pipe(pipe_id).phases[].id``.
+                debug: When True, append GraphQL codes and correlation_id to errors.
+            """
+            client = get_pipefy_client(ctx)
+            phase_id_str, err = validate_tool_id(phase_id, "phase_id")
+            if err is not None:
+                return err
+            try:
+                raw = await client.add_phase_move_targets(
+                    phase_id_str, target_phase_ids
+                )
+            except PhaseNotFoundError as exc:
+                return build_pipe_tool_error_payload(message=str(exc), code="NOT_FOUND")
+            except ValueError as exc:
+                return build_pipe_tool_error_payload(
+                    message=str(exc), code="INVALID_ARGUMENTS"
+                )
+            except Exception as exc:  # noqa: BLE001
+                return handle_pipe_config_tool_graphql_error(
+                    exc,
+                    "Add phase move targets failed.",
+                    debug=debug,
+                    resource_kind="phase",
+                    resource_id=phase_id_str,
+                )
+            return tool_success(
+                data=normalize_phase_allowed_move_targets(raw),
+                message="Phase move targets saved.",
             )
 
         @mcp.tool(
@@ -875,13 +1034,20 @@ class PipeConfigTools:
                 merged["description"] = description
             if required is not None:
                 merged["required"] = required
-            try:
-                raw = await client.create_phase_field(
-                    phase_id,
-                    label.strip(),
-                    field_type.strip(),
+            create_input, err = build_graphql_input(
+                CreatePhaseFieldInput,
+                {
+                    "phase_id": phase_id,
+                    "label": label.strip(),
+                    "type": field_type.strip(),
                     **merged,
-                )
+                },
+                operation="create_phase_field",
+            )
+            if create_input is None:
+                return err
+            try:
+                raw = await client.create_phase_field(create_input)
             except Exception as exc:  # noqa: BLE001
                 # The API's RESOURCE_NOT_FOUND names the phase, the field type, or the
                 # connected repo, so skip only the relabel to "Phase not found".
@@ -977,6 +1143,11 @@ class PipeConfigTools:
                 for k, v in (extra_input or {}).items()
                 if k not in _UPDATE_PHASE_FIELD_EXTRA_RESERVED
             }
+            # phase_id / pipe_id are not fields of UpdatePhaseFieldInput, so they
+            # are lifted out of extra_input rather than rejected. The declared
+            # arguments win when both carry one.
+            extra_phase_id = update_attrs.pop("phase_id", None)
+            extra_pipe_id = update_attrs.pop("pipe_id", None)
             update_attrs["label"] = label
             if description is not None:
                 update_attrs["description"] = description
@@ -986,13 +1157,20 @@ class PipeConfigTools:
                 update_attrs["options"] = options
             if uuid is not None:
                 update_attrs["uuid"] = uuid
-            if phase_id_norm is not None:
-                update_attrs["phase_id"] = phase_id_norm
-            if pipe_id_norm is not None:
-                update_attrs["pipe_id"] = pipe_id_norm
             fid = field_id.strip() if isinstance(field_id, str) else field_id
+            update_input, err = build_graphql_input(
+                UpdatePhaseFieldInput,
+                {"id": fid, **update_attrs},
+                operation="update_phase_field",
+            )
+            if update_input is None:
+                return err
             try:
-                raw = await client.update_phase_field(fid, **update_attrs)
+                raw = await client.update_phase_field(
+                    update_input,
+                    phase_id=phase_id_norm or extra_phase_id,
+                    pipe_id=pipe_id_norm or extra_pipe_id,
+                )
             except ValueError as exc:
                 return build_pipe_tool_error_payload(
                     message=str(exc),
@@ -1249,8 +1427,15 @@ class PipeConfigTools:
             }
             update_attrs["name"] = name.strip()
             update_attrs["color"] = color
+            update_input, err = build_graphql_input(
+                UpdateLabelInput,
+                {"id": label_id, **update_attrs},
+                operation="update_label",
+            )
+            if update_input is None:
+                return err
             try:
-                raw = await client.update_label(label_id, **update_attrs)
+                raw = await client.update_label(update_input)
             except ValueError as exc:
                 return build_pipe_tool_error_payload(
                     message=str(exc),

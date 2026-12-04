@@ -2,20 +2,37 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, Self
+import json
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
+    RootModel,
     ValidationError,
     model_validator,
 )
 
-from pipefy_sdk.models.validators import NonBlankStr
+from pipefy_sdk.models.validators import NonBlankStr, PipefyId
 
 PortalVisibility = Literal["internal", "private", "public"]
+
+PortalColor = Literal[
+    "blue",
+    "cyan",
+    "gray",
+    "green",
+    "indigo",
+    "lime",
+    "pink",
+    "purple",
+    "orange",
+    "red",
+    "sky",
+    "yellow",
+]
 
 PortalElementType = Literal[
     "text",
@@ -33,6 +50,7 @@ PortalElementType = Literal[
     "automationButton",
     "contentBlock",
     "document",
+    "customCode",
 ]
 
 
@@ -92,6 +110,23 @@ class CreatePortalInput(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
+
+
+class CreateInterfaceInput(BaseModel):
+    """Validated input for ``createInterface`` (Interfaces schema, plain creation).
+
+    ``data_sources`` is validated separately as ``InterfaceDataSources``, not a
+    field here: it has its own rules (uniqueness, a 10-source cap) independent
+    of ``organization_uuid``/``name``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    organization_uuid: str | int = Field(
+        description="Organization UUID or numeric organization id."
+    )
+    name: NonBlankStr
+    color: PortalColor = "blue"
 
 
 class UpdatePortalInput(BaseModel):
@@ -299,13 +334,244 @@ class UpdatePortalElementInput(BaseModel):
         return self
 
 
+MAX_DATA_SOURCE_FIELD_KEYS = 30
+MAX_CUSTOM_CODE_DATA_SOURCES = 10
+
+# Keys a read returns that the update input does not take.
+_READ_ONLY_DATA_SOURCE_KEYS = frozenset({"repoName", "repoType"})
+
+
+def _decode_json_string(value: object) -> object:
+    """Decode a Json value read back as a string; a non-JSON string stays for the type check."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        return value
+
+
+class InterfaceDataSource(BaseModel):
+    """One data source of an HTML interface's ``customCode`` element.
+
+    ``id`` is the handle the element's HTML reads the source by and ``name`` its
+    label; both are unique within the element. ``field_keys`` lists custom field
+    uuids and built-in keys such as ``title``. ``filters`` is a filter tree, as
+    ``get_interface_html_guidelines`` describes it, or ``None``. A source read from
+    ``get_html_interface`` can be passed back as read: ``repoName`` and ``repoType``
+    are dropped, and ``filters`` read as a JSON string is decoded.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    id: NonBlankStr
+    name: NonBlankStr
+    repo_id: NonBlankStr = Field(alias="repoId")
+    field_keys: list[NonBlankStr] = Field(
+        alias="fieldKeys", min_length=1, max_length=MAX_DATA_SOURCE_FIELD_KEYS
+    )
+    filters: Annotated[dict[str, Any] | None, BeforeValidator(_decode_json_string)] = (
+        None
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_read_only_keys(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {
+                key: value
+                for key, value in data.items()
+                if key not in _READ_ONLY_DATA_SOURCE_KEYS
+            }
+        return data
+
+
+class InterfaceDataSources(RootModel[list[InterfaceDataSource]]):
+    """The complete data source list of an HTML interface's ``customCode`` element.
+
+    At most 10 sources, each with its own ``id`` and ``name``; ``[]`` is an
+    element with no sources.
+    """
+
+    root: list[InterfaceDataSource] = Field(max_length=MAX_CUSTOM_CODE_DATA_SOURCES)
+
+    @model_validator(mode="after")
+    def ids_and_names_are_unique(self) -> Self:
+        for attribute in ("id", "name"):
+            values = [getattr(source, attribute) for source in self.root]
+            repeated = sorted({value for value in values if values.count(value) > 1})
+            if repeated:
+                msg = (
+                    f"Each data source needs its own {attribute}; "
+                    f"repeated: {', '.join(repeated)}."
+                )
+                raise ValueError(msg)
+        return self
+
+
+MAX_CUSTOM_CODE_ACTIONS = 50
+
+# NOTE: ASCII classes on purpose: Python's \w also matches non-ASCII letters,
+# which the API's actionId rule rejects.
+_ACTION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+_AUTOMATION_ID_PATTERN = r"^[0-9]+$"
+
+
+class _InterfaceAction(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    action_id: str = Field(alias="actionId", pattern=_ACTION_ID_PATTERN)
+
+
+class OpenStartFormAction(_InterfaceAction):
+    """Opens the start form of ``repo_id``, the repo of one of the element's sources."""
+
+    kind: Literal["openStartForm"]
+    repo_id: NonBlankStr = Field(alias="repoId")
+
+
+class OpenRecordAction(_InterfaceAction):
+    """Opens a record of source ``source_id``, in a modal (the default) or on a page.
+
+    ``field_keys`` picks the fields the modal shows, from the source's own
+    ``fieldKeys``. ``display="page"`` needs ``page_id``, a record layout page of
+    the interface for the source's repo.
+    """
+
+    kind: Literal["openRecord"]
+    source_id: NonBlankStr = Field(alias="sourceId")
+    display: Literal["modal", "page"] | None = None
+    field_keys: list[NonBlankStr] | None = Field(default=None, alias="fieldKeys")
+    page_id: NonBlankStr | None = Field(default=None, alias="pageId")
+
+    @model_validator(mode="after")
+    def page_display_names_its_page(self) -> Self:
+        if self.display == "page" and self.page_id is None:
+            msg = (
+                f"Action {self.action_id} opens the record on a page, so it needs "
+                "a pageId: a record layout page of this interface for the "
+                "source's repo."
+            )
+            raise ValueError(msg)
+        return self
+
+
+class TriggerAutomationAction(_InterfaceAction):
+    """Runs ``automation_ids`` on a record of source ``source_id``.
+
+    Each id is a manually triggered automation of the source's repo, as a string of
+    digits.
+    """
+
+    kind: Literal["triggerAutomation"]
+    source_id: NonBlankStr = Field(alias="sourceId")
+    automation_ids: list[Annotated[PipefyId, Field(pattern=_AUTOMATION_ID_PATTERN)]] = (
+        Field(alias="automationIds", min_length=1)
+    )
+    label: str | None = None
+
+
+class OpenCardAction(_InterfaceAction):
+    """Links an ``<a>`` inside a record to that record's card, whatever its source.
+
+    The SDK drops any other key, because an ``openCard`` action uses none. A list
+    read from the element can then be sent back as it is.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    kind: Literal["openCard"]
+
+
+_ACTION_MODELS = (
+    OpenStartFormAction,
+    OpenRecordAction,
+    TriggerAutomationAction,
+    OpenCardAction,
+)
+
+InterfaceAction = Annotated[
+    OpenStartFormAction | OpenRecordAction | TriggerAutomationAction | OpenCardAction,
+    Field(discriminator="kind"),
+]
+
+INTERFACE_ACTION_KINDS: tuple[str, ...] = tuple(
+    kind
+    for action in _ACTION_MODELS
+    for kind in get_args(action.model_fields["kind"].annotation)
+)
+
+
+class InterfaceActions(RootModel[list[InterfaceAction]]):
+    """The complete action list of an HTML interface's ``customCode`` element.
+
+    The element's HTML runs an action with ``data-pfy-action="<actionId>"``. At
+    most 50 actions, each with its own ``actionId``; ``[]`` is an element with
+    no actions.
+    """
+
+    root: list[InterfaceAction] = Field(max_length=MAX_CUSTOM_CODE_ACTIONS)
+
+    @model_validator(mode="after")
+    def action_ids_are_unique(self) -> Self:
+        ids = [action.action_id for action in self.root]
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            msg = (
+                f"Each action needs its own actionId; repeated: {', '.join(repeated)}."
+            )
+            raise ValueError(msg)
+        return self
+
+
+MAX_CUSTOM_CODE_MEASURES = 20
+
+
+class InterfaceMeasures(RootModel[list[dict[str, Any]]]):
+    """The complete measure list of an HTML interface's ``customCode`` element.
+
+    Only the shape of the list is checked here: at most 20 measures, each an
+    object, with its own ``id`` when it has one. The API owns every other
+    measure rule (operations, operands, filters), so it is the one to refuse
+    them. ``[]`` is an element with no measures.
+    """
+
+    root: list[dict[str, Any]] = Field(max_length=MAX_CUSTOM_CODE_MEASURES)
+
+    @model_validator(mode="after")
+    def measure_ids_are_unique(self) -> Self:
+        ids = [
+            measure["id"] for measure in self.root if isinstance(measure.get("id"), str)
+        ]
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            msg = f"Each measure needs its own id; repeated: {', '.join(repeated)}."
+            raise ValueError(msg)
+        return self
+
+
 __all__ = [
+    "INTERFACE_ACTION_KINDS",
+    "MAX_CUSTOM_CODE_ACTIONS",
+    "MAX_CUSTOM_CODE_DATA_SOURCES",
+    "MAX_CUSTOM_CODE_MEASURES",
+    "MAX_DATA_SOURCE_FIELD_KEYS",
     "CreatePortalElementInput",
     "CreatePortalInput",
     "DeletePortalElementInput",
+    "InterfaceAction",
+    "InterfaceActions",
+    "InterfaceDataSource",
+    "InterfaceDataSources",
+    "InterfaceMeasures",
+    "OpenCardAction",
+    "OpenRecordAction",
+    "OpenStartFormAction",
+    "PortalColor",
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",
+    "TriggerAutomationAction",
     "UpdatePortalElementInput",
     "UpdatePortalInput",
     "parse_portal_page_layout",

@@ -10,6 +10,36 @@ This tree summarizes how to work with **`pipefy`**: the vendor GraphQL client, s
 
 For a short in-repo overview and dev commands, see **[`../../packages/sdk/README.md`](../../packages/sdk/README.md)**.
 
+## Typed mutation inputs
+
+These pipe-configuration methods take a typed input model: `update_pipe`, `update_phase`, `create_phase_field`, `update_phase_field`, `update_label`, `create_field_condition`, and `update_field_condition`. Each model mirrors its GraphQL input object.
+
+```python
+from pipefy_sdk.graphql_inputs import UpdatePipeInput
+
+await client.update_pipe(UpdatePipeInput(id=pipe_id, name="Onboarding", color="blue"))
+```
+
+The model carries the `id`, because `UpdatePipeInput.id` is `ID!` in the schema. Fields you leave unset are not sent, so a partial update stays partial. The consequence is that no field can be sent as an explicit `null`.
+
+A misspelled field is rejected by name, before the request:
+
+```python
+UpdatePipeInput(id=pipe_id, nmae="Onboarding")
+# pydantic_core.ValidationError: nmae — Extra inputs are not permitted
+```
+
+This adds no rule of its own. Pipefy answers the same call with `InputObject 'UpdatePipeInput' doesn't accept argument 'nmae'`; the model only moves the rejection to before the round trip. `pipefy_sdk.graphql_inputs.describe_input_rejection` turns that `ValidationError` into one line naming the field, which is how the MCP tools and the CLI word their own message.
+
+The input models follow these rules:
+
+- **`ID` is not coerced.** A GraphQL `ID` accepts a string or an integer and the models pass through whichever you gave. `createFieldCondition` needs integers in `expressions_structure` and answers strings with an opaque 500, so coercing either way would break one caller to serve another.
+- **Enums are soft.** A GraphQL enum is typed `str`, and the documented values are exported as a tuple (`COLORS_VALUES`). Any value is sent and the API validates it, so a value added server-side works without an SDK release.
+- **A resolution hint is a parameter, not a field.** `update_phase_field` takes `phase_id` / `pipe_id` keyword arguments, which the mutation has no fields for. They let the SDK resolve a slug `id` to the field's `uuid` before it calls the API.
+- **A field condition needs its shape repaired first.** GraphQL coerces a bare value into a single-item list, so `expressions_structure: [0]` is a legal way to write `[[0]]` on the wire. A model mirroring `[[ID]]` refuses it, so run `normalize_field_condition_fields` on the raw mapping before constructing `CreateFieldConditionInput` or `UpdateFieldConditionInput`. It is idempotent, and the service runs the same repair on the serialized payload for callers who skip it.
+
+The models are generated from a snapshot of the live schema by `scripts/generate_graphql_inputs.py`; see [`../../packages/sdk/README.md`](../../packages/sdk/README.md) for regenerating them. Methods that still take `**attrs` are migrating one batch at a time.
+
 ## Skills in the package
 
 The `pipefy` wheel includes the versioned skill catalog. After installing the wheel, each skill is available at `<skill-name>/SKILL.md` under the directory returned by `pipefy_sdk.skills.directory()`. Its `references/` files use the same relative paths as the source catalog. Use `parse_skill_surfaces()` to select skills for your client; an omitted `metadata.surfaces` field means SDK, MCP, and CLI all apply.
@@ -24,8 +54,8 @@ for skill_file in skills.directory().glob("*/SKILL.md"):
 
 ## Errors
 
-`PipefyError` is the root of the API error types. Catch it to handle a failure
-the Pipefy API reported:
+`PipefyError` is the root of the SDK error types. Catch it to handle any SDK
+error:
 
 ```python
 from pipefy_sdk import PipefyError, PipefyGraphQLError
@@ -37,16 +67,17 @@ except PipefyGraphQLError as exc:
     # message and extensions; read codes off that rather than the message text.
     codes = [(e.get("extensions") or {}).get("code") for e in exc.errors]
 except PipefyError:
-    # any other failure the API reported; see the carve-outs below
+    # any other SDK error; see the carve-outs below
     ...
 ```
 
 The hierarchy:
 
-- **`PipefyError`** — root of the API error types below.
+- **`PipefyError`** — root of the SDK error types below.
 - **`PipefyAPIError`** — the API returned an error payload.
 - **`PipefyGraphQLError`** — a GraphQL response carried `errors`. Subclasses `PipefyAPIError`, and carries the raw list on `.errors`. This is what most failures arrive as.
 - **`AiAgentConfigureError`** — `create_ai_agent` created the agent, but the update that writes its instruction and behaviors failed. The agent exists, and it is disabled when `.disabled_at` (the create's `disabledAt`) is set. To recover, write its behaviors with `update_ai_agent(agent_uuid, ...)`, which keeps it disabled, then activate it with `toggle_ai_agent_status`. To discard it, call `delete_ai_agent`. The error message says the same. The update's own error is `__cause__`.
+- **`PipefyRequestTimeoutError`** — the request exceeded the SDK's request timeout; the SDK stopped waiting and the API reported nothing. Subclasses both `PipefyError` and `TimeoutError`, so `except PipefyError` and a plain `except TimeoutError` both catch it. A timed-out write can still have been applied — see the timeout note below before you retry.
 
 Catch the specific type before the root, since `except PipefyError` also catches
 `PipefyGraphQLError` and would otherwise shadow it.
@@ -58,7 +89,12 @@ Other exported error types sit outside this root. Catch these by name:
 - **`AttachmentUploadError`** and **`KnowledgeBaseDocumentUploadError`**
   subclass `Exception`.
 
-Transport-level failures (connection refused, timeouts) surface as `gql`'s
+A request that exceeds the SDK's request timeout
+(`GraphQLEndpoint.GRAPHQL_REQUEST_TIMEOUT_SECONDS`) raises
+`PipefyRequestTimeoutError`, whose message names the limit and warns that a
+timed-out write can still have been applied: the server does not abort a mutation
+when the client stops waiting, so read the state back before you retry. Other
+transport-level failures (connection refused, for example) surface as `gql`'s
 `TransportError`, which the SDK does not wrap.
 
 ## AI agents

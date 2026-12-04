@@ -5,6 +5,7 @@ from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, Mock
 
+import jsonschema
 import pytest
 from _mcp_compat import (
     create_connected_server_and_client_session as create_client_session,
@@ -16,7 +17,16 @@ from mcp.types import (
     ElicitRequestParams,
     ElicitResult,
 )
-from pipefy_sdk import PipefyClient, PipefyGraphQLError
+from pipefy_sdk import (
+    PhaseRef,
+    PhaseTransitionError,
+    PipefyClient,
+    PipefyGraphQLError,
+    PipefyRequestTimeoutError,
+    RecordFilter,
+    RequiredField,
+)
+from pydantic import TypeAdapter, ValidationError
 
 from pipefy_mcp.auth import RequestScopedIdentity
 from pipefy_mcp.core.runtime import McpRuntime
@@ -26,8 +36,12 @@ from pipefy_mcp.tools.pipe_tool_helpers import (
     FIND_CARDS_EMPTY_MESSAGE,
     DeleteCardErrorPayload,
 )
-from pipefy_mcp.tools.pipe_tools import FIND_CARDS_RESPONSE_KEY, PipeTools
-from tools.conftest import build_tool_test_server
+from pipefy_mcp.tools.pipe_tools import (
+    _RECORD_FILTER_ARG_SCHEMA,
+    FIND_CARDS_RESPONSE_KEY,
+    PipeTools,
+)
+from tools.conftest import assert_invalid_arguments_envelope, build_tool_test_server
 from tools.destructive_confirm_test_support import confirm_after_preview
 
 
@@ -914,66 +928,45 @@ class TestDirectToolCalls:
         assert result.is_error is False
         mock_pipefy_client.move_card_to_phase.assert_called_once_with("100", "200")
 
-    async def test_move_card_to_phase_returns_enriched_payload_when_transition_invalid(
+    async def test_move_card_to_phase_returns_the_refused_move_details(
         self, client_session, mock_pipefy_client, extract_payload
     ):
-        """On API failure, enrich if destination is not in cards_can_be_moved_to_phases."""
-
-        async def _fail_move(*_args):
-            raise RuntimeError("not a valid target phase")
-
-        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=_fail_move)
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"id": "1", "current_phase": {"id": "10", "name": "Doing"}},
-            }
+        """A refused move comes back as success:false with what the SDK read about it."""
+        refused = PhaseTransitionError(
+            [{"message": "Not a valid target phase."}],
+            card_id="1",
+            destination_phase_id="99",
+            current_phase=PhaseRef(id="10", name="Doing"),
+            valid_destinations=(PhaseRef(id="11", name="Done"),),
+            required_fields=(
+                RequiredField(id="foo", label="Foo", hidden_by_condition=True),
+            ),
         )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "11", "name": "Done"},
-                    ],
-                }
-            }
-        )
+        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=refused)
         async with client_session as session:
             result = await session.call_tool(
                 "move_card_to_phase",
                 {"card_id": 1, "destination_phase_id": 99},
             )
         assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        assert "99" in tool_error_message(payload)
-        assert payload["valid_destinations"] == [{"id": "11", "name": "Done"}]
+        assert extract_payload(result) == {
+            "success": False,
+            "error": {"message": str(refused)},
+            "current_phase": {"id": "10", "name": "Doing"},
+            "valid_destinations": [{"id": "11", "name": "Done"}],
+            "required_fields": [
+                {"id": "foo", "label": "Foo", "hidden_by_condition": True}
+            ],
+        }
 
-    async def test_move_card_to_phase_surfaces_original_error_when_destination_allowed(
+    async def test_move_card_to_phase_surfaces_other_api_errors(
         self, client_session, mock_pipefy_client
     ):
-        """If transition is allowed, surface the original API error (e.g. permissions)."""
-
-        async def _fail_move(*_args):
-            raise RuntimeError("forbidden")
-
-        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=_fail_move)
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
+        """An error other than a refused move stays a tool error with the API's text."""
+        mock_pipefy_client.move_card_to_phase = AsyncMock(
+            side_effect=PipefyGraphQLError(
+                [{"message": "forbidden", "extensions": {"code": "PERMISSION_DENIED"}}]
+            )
         )
         async with client_session as session:
             result = await session.call_tool(
@@ -982,106 +975,6 @@ class TestDirectToolCalls:
             )
         assert result.is_error is True
         assert "forbidden" in (result.content[0].text if result.content else "")
-
-    async def test_move_card_to_phase_returns_tool_error_for_required_field_when_dest_allowed(
-        self, client_session, mock_pipefy_client, extract_payload
-    ):
-        """Required-field move failures become success:false (not a tool crash)."""
-        api_msg = 'Field "Foo" is required! Please fill it and you\'ll be ready to go!'
-        mock_pipefy_client.move_card_to_phase = AsyncMock(
-            side_effect=PipefyGraphQLError([{"message": api_msg}])
-        )
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
-        )
-        mock_pipefy_client.get_phase_fields = AsyncMock(
-            return_value={
-                "fields": [
-                    {
-                        "id": "slug-foo",
-                        "internal_id": "123",
-                        "label": "Foo",
-                        "required": True,
-                    },
-                ]
-            }
-        )
-        mock_pipefy_client.get_field_conditions = AsyncMock(
-            return_value={
-                "phase": {
-                    "fieldConditions": [
-                        {
-                            "id": "fc-1",
-                            "actions": [
-                                {"phaseFieldId": "123", "actionId": "hide"},
-                            ],
-                        }
-                    ]
-                }
-            }
-        )
-        async with client_session as session:
-            result = await session.call_tool(
-                "move_card_to_phase",
-                {"card_id": 1, "destination_phase_id": 99},
-            )
-        assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        message = tool_error_message(payload)
-        assert "Foo" in message
-        assert "may be hidden by a field condition while still required" in message
-
-    async def test_move_card_to_phase_required_field_without_hide_still_tool_error(
-        self, client_session, mock_pipefy_client, extract_payload
-    ):
-        """Pattern match alone wraps the API message even when hide cross-check misses."""
-        api_msg = 'Field "Foo" is required! Please fill it and you\'ll be ready to go!'
-        mock_pipefy_client.move_card_to_phase = AsyncMock(
-            side_effect=PipefyGraphQLError([{"message": api_msg}])
-        )
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
-        )
-        mock_pipefy_client.get_phase_fields = AsyncMock(
-            side_effect=RuntimeError("fields unavailable")
-        )
-        async with client_session as session:
-            result = await session.call_tool(
-                "move_card_to_phase",
-                {"card_id": 1, "destination_phase_id": 99},
-            )
-        assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        message = tool_error_message(payload)
-        assert "Foo" in message
-        assert "hidden by a field condition" not in message
 
     async def test_get_start_form_fields_forwards_params_to_client(
         self, client_session, mock_pipefy_client, pipe_id, extract_payload
@@ -1465,6 +1358,216 @@ class TestGetCardsTool:
             first=None,
             after=None,
         )
+
+
+_RECORDS_FIELD_UUID = "00000000-0000-4000-8000-0000000000aa"
+
+
+def _records_response():
+    return {
+        "records": {
+            "totalCount": 1,
+            "pageInfo": {"hasNextPage": False, "endCursor": "c1=="},
+            "edges": [{"node": {"id": "1"}}],
+        }
+    }
+
+
+@pytest.mark.anyio
+class TestGetRecordsTool:
+    async def test_get_records_forwards_every_argument_to_client(
+        self, client_session, mock_pipefy_client, pipe_id
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=_records_response())
+        where = {
+            "and": [
+                {"attribute": "ASSIGNEES", "in": ["900000001"]},
+                {
+                    "attribute": "FINISHED_AT",
+                    "between": {
+                        "min": "2026-01-01T00:00:00-03:00",
+                        "max": "2026-01-31T23:59:59-03:00",
+                    },
+                },
+            ]
+        }
+        order_by = [{"attribute": "CREATED_AT", "direction": "DESC"}]
+
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records",
+                {
+                    "pipe_id": pipe_id,
+                    "where": where,
+                    "search_term": "acme",
+                    "phase_id": 900000201,
+                    "order_by": order_by,
+                    "include_fields": True,
+                    "first": 20,
+                    "after": "c0==",
+                },
+            )
+
+        assert result.is_error is False
+        mock_pipefy_client.get_records.assert_called_once_with(
+            str(pipe_id),
+            where,
+            "acme",
+            "900000201",
+            order_by,
+            True,
+            first=20,
+            after="c0==",
+        )
+
+    async def test_get_records_first_above_fifty_returns_invalid_arguments(
+        self,
+        client_session,
+        mock_pipefy_client,
+        pipe_id,
+        extract_payload,
+        envelope_flag,
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=_records_response())
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records", {"pipe_id": pipe_id, "first": 51}
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert payload["error"]["code"] == "INVALID_ARGUMENTS"
+        assert payload["error"]["details"]["max"] == 50
+        mock_pipefy_client.get_records.assert_not_called()
+
+    async def test_get_records_field_slug_returns_invalid_arguments(
+        self, client_session, mock_pipefy_client, pipe_id, extract_payload
+    ):
+        mock_pipefy_client.get_records = AsyncMock(
+            side_effect=ValueError(
+                "field must be the custom field uuid (from get_phase_fields), "
+                "got 'total_value'"
+            )
+        )
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records",
+                {"pipe_id": pipe_id, "where": {"field": "total_value", "eq": "x"}},
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert payload["error"]["code"] == "INVALID_ARGUMENTS"
+        assert "uuid" in tool_error_message(payload)
+
+    @pytest.mark.parametrize(
+        "where",
+        [
+            {"attribute": "TITLE", "bogus_op": "x"},
+            {"AND": [{"attribute": "TITLE", "eq": "a"}]},
+        ],
+    )
+    async def test_get_records_unknown_filter_key_returns_invalid_arguments(
+        self, client_session, mock_pipefy_client, pipe_id, where
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=_records_response())
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records", {"pipe_id": pipe_id, "where": where}
+            )
+        assert_invalid_arguments_envelope(result)
+        mock_pipefy_client.get_records.assert_not_called()
+
+    async def test_get_records_publishes_a_flat_filter_schema(self, client_session):
+        async with client_session as session:
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        schema = tools["get_records"].input_schema
+        where = next(
+            s for s in schema["properties"]["where"]["anyOf"] if s.get("properties")
+        )
+
+        assert "RecordFilter" not in json.dumps(schema)
+        assert where["additionalProperties"] is False
+        assert len(where["properties"]["attribute"]["enum"]) == 13
+        assert {"and", "or", "field", "eq", "in", "between", "ilike"} <= where[
+            "properties"
+        ].keys()
+        assert len(json.dumps(where)) < 1000
+
+    async def test_get_records_flat_schema_still_validates_nested_keys(
+        self, client_session, mock_pipefy_client, pipe_id
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=_records_response())
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records",
+                {
+                    "pipe_id": pipe_id,
+                    "where": {"and": [{"attribute": "TITLE", "eqq": 1}]},
+                },
+            )
+        assert_invalid_arguments_envelope(result)
+        mock_pipefy_client.get_records.assert_not_called()
+
+    async def test_get_records_permission_denied_says_pipe_is_not_visible(
+        self, client_session, mock_pipefy_client, pipe_id, extract_payload
+    ):
+        mock_pipefy_client.get_records = AsyncMock(
+            side_effect=PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            )
+        )
+        async with client_session as session:
+            result = await session.call_tool("get_records", {"pipe_id": pipe_id})
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert payload["error"]["code"] == "PERMISSION_DENIED"
+        message = tool_error_message(payload)
+        assert f"Cannot access pipe (ID: {pipe_id})" in message
+        assert message.isascii()
+
+    @pytest.mark.parametrize("raw", [{"records": None}, {}])
+    async def test_get_records_missing_records_payload_still_returns_an_envelope(
+        self,
+        client_session,
+        mock_pipefy_client,
+        pipe_id,
+        extract_payload,
+        unified_envelope,
+        raw,
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=raw)
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records", {"pipe_id": pipe_id, "first": 10}
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is True
+        assert payload["data"] == raw
+
+    async def test_get_records_first_emits_pagination(
+        self,
+        client_session,
+        mock_pipefy_client,
+        pipe_id,
+        extract_payload,
+        unified_envelope,
+    ):
+        mock_pipefy_client.get_records = AsyncMock(return_value=_records_response())
+        async with client_session as session:
+            result = await session.call_tool(
+                "get_records", {"pipe_id": pipe_id, "first": 10}
+            )
+        payload = extract_payload(result)
+        assert payload["pagination"] == {
+            "has_more": False,
+            "end_cursor": "c1==",
+            "page_size": 10,
+        }
+        assert payload["data"] == _records_response()
 
 
 @pytest.mark.anyio
@@ -2283,6 +2386,40 @@ class TestDeleteCardTool:
                 ),
             )
             assert payload == expected_payload
+
+    async def test_request_timeout_surfaces_timeout_message(
+        self,
+        client_session,
+        mock_pipefy_client,
+    ) -> None:
+        """A timed-out delete reports the timeout, not the generic retry message.
+
+        A timeout carries no GraphQL error code, so before the fix the write path
+        folded it into "Please try again or contact support.", which invites a retry
+        of a delete the API may already have committed. The reply now names the
+        timeout and warns the mutation may have applied.
+        """
+        mock_pipefy_client.get_card.return_value = {
+            "card": {
+                "id": "12345",
+                "title": "Test Card",
+                "pipe": {"name": "Test Pipe"},
+            }
+        }
+        mock_pipefy_client.delete_card.side_effect = PipefyRequestTimeoutError(30)
+
+        async with client_session as session:
+            payload = await confirm_after_preview(
+                session, "delete_card", {"card_id": 12345}
+            )
+
+            mock_pipefy_client.delete_card.assert_called_once_with("12345")
+
+            message = tool_error_message(payload)
+            assert payload["success"] is False
+            assert "timed out" in message.lower()
+            assert "30" in message
+            assert "try again" not in message.lower()
 
     async def test_deletion_fails_with_success_false(
         self,
@@ -3554,3 +3691,47 @@ async def test_comment_and_card_mutations_emit_unstructured_content(
     # The tool body returns a plain success dict; structured_output=False
     # means no structuredContent is emitted on the MCP protocol side.
     assert result.structured_content is None
+
+
+_FILTER_UUID = "00000000-0000-4000-8000-0000000000aa"
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        {"attribute": "TITLE", "ilike": "acme"},
+        {"field": _FILTER_UUID, "eq": None},
+        {"attribute": "ASSIGNEES", "in": ["900000001", 2]},
+        {
+            "attribute": "FINISHED_AT",
+            "between": {"min": "2026-01-01", "max": "2026-01-31"},
+        },
+        {
+            "and": [
+                {"attribute": "TITLE", "eq": "a"},
+                {"or": [{"field": _FILTER_UUID, "gt": 1.5}]},
+            ]
+        },
+        {"attribute": "EMAIL_READ", "eq": True},
+    ],
+)
+def test_get_records_schema_accepts_what_the_model_accepts(where):
+    TypeAdapter(RecordFilter).validate_python(where)
+    jsonschema.validate(where, _RECORD_FILTER_ARG_SCHEMA)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        {"attribute": "TITLE", "eqq": 1},
+        {"attribute": "created_at", "eq": 1},
+        {"attribute": "FINISHED_AT", "between": {"min": "2026-01-01"}},
+        {"attribute": "FINISHED_AT", "between": {"min": 1, "max": 2, "x": 3}},
+        {"and": "x"},
+    ],
+)
+def test_get_records_schema_rejects_what_the_model_rejects(where):
+    with pytest.raises(ValidationError):
+        TypeAdapter(RecordFilter).validate_python(where)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(where, _RECORD_FILTER_ARG_SCHEMA)

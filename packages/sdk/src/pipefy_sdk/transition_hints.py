@@ -1,12 +1,16 @@
-"""Shared copy for phase transition validation (UI rules vs GraphQL read-only)."""
+"""Shared copy for phase transition rules: how phases get connected and how to read them."""
 
 from __future__ import annotations
 
 TRANSITION_RULES_HINT = (
-    "Phase transition rules are configured in the Pipefy UI "
-    "(Pipe settings -> Phase -> Connections) and are not editable via API. "
+    "Phase transition rules (Pipe settings -> Phase -> Connections) set where a card "
+    "can move. create_phase connects a new phase to the phases beside it. "
     "Use get_phase_allowed_move_targets on the source phase to list valid destinations "
-    "(GraphQL field phase.cards_can_be_moved_to_phases)."
+    "(GraphQL field phase.cards_can_be_moved_to_phases). A new connection applies to "
+    "every card in the source phase. Add one only when the user asks for it or the "
+    "process design needs it, with add_phase_move_targets (CLI: pipefy phase targets "
+    "--add). If the session does not have that tool, ask a pipe admin to add the "
+    "connection."
 )
 
 

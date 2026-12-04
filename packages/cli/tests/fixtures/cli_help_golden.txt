@@ -319,20 +319,25 @@ Usage: pipefy ai-automation create [OPTIONS]
  Create an AI automation (``create_ai_automation``).
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --pipe                  TEXT  Pipe id. [required]                         │
-│ *  --name          -n      TEXT  Automation name. [required]                 │
-│ *  --event-id              TEXT  Trigger event id. [required]                │
-│ *  --prompt                TEXT  AI prompt with %{internal_id} refs.         │
-│                                  [required]                                  │
-│ *  --field-ids             TEXT  JSON array of output field ids. [required]  │
-│    --action-repo           TEXT  Optional action repo id (defaults to        │
-│                                  --pipe).                                    │
-│    --skills-ids            TEXT  Optional JSON array of skill id strings.    │
-│    --event-params          TEXT  Optional JSON object.                       │
-│    --condition             TEXT  Optional JSON object (omit for default      │
-│                                  placeholder).                               │
+│ *  --pipe                             TEXT  Pipe id. [required]              │
+│ *  --name          -n                 TEXT  Automation name. [required]      │
+│ *  --event-id                         TEXT  Trigger event id. [required]     │
+│ *  --prompt                           TEXT  AI prompt with %{internal_id}    │
+│                                             refs.                            │
+│                                             [required]                       │
+│ *  --field-ids                        TEXT  JSON array of output field ids.  │
+│                                             [required]                       │
+│    --active            --no-active          Create enabled or disabled.      │
+│                                             [default: active]                │
+│    --action-repo                      TEXT  Optional action repo id          │
+│                                             (defaults to --pipe).            │
+│    --skills-ids                       TEXT  Optional JSON array of skill id  │
+│                                             strings.                         │
+│    --event-params                     TEXT  Optional JSON object.            │
+│    --condition                        TEXT  Optional JSON object (omit for   │
+│                                             default placeholder).            │
 │    --json          -j                                                        │
-│    --help                        Show this message and exit.                 │
+│    --help                                   Show this message and exit.      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP ai-automation/delete
@@ -883,6 +888,8 @@ Usage: pipefy automation [OPTIONS] COMMAND [ARGS]...
 │ delete             Delete an automation rule (``delete_automation``).        │
 │ simulate           Dry-run an automation against a card                      │
 │                    (``simulate_automation``).                                │
+│ simulation         Read a simulation result and wait while it runs           │
+│                    (``get_automation_simulation``).                          │
 │ logs               List automation execution logs (``get_automation_logs``   │
 │                    or ``get_automation_logs_by_repo``).                      │
 │ event-attributes   List official event-attribute tokens                      │
@@ -1197,6 +1204,43 @@ Usage: pipefy automation simulate [OPTIONS]
 │    --help                         Show this message and exit.                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
+### HELP automation/simulation
+Usage: pipefy automation simulation [OPTIONS] SIMULATION_ID
+
+ Read a simulation result and wait while it runs
+ (``get_automation_simulation``).
+
+ The command reads the simulation every 2 seconds until its status is not
+ processing or the --timeout passes. It does not start a new simulation. The
+ first read always runs, also with 0, and uses the client's request timeout (30
+ seconds). Each later wait and read ends by the limit, counted from the start
+ of the call. So one call ends by the limit, unless the first read alone takes
+ longer. ``warnings`` lists bracket placeholders such as [Your Name] and the
+ --field-id fields with no output. Compare each flagged text with the output
+ that the prompt asks for. Accept text that the prompt asks for, such as a
+ literal [URGENT] prefix. For an unfilled marker, such as [Your Name] where the
+ reply needs a real name, correct the instruction in the prompt and simulate
+ again.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    simulation_id      TEXT  The simulation_id that `pipefy automation      │
+│                               simulate` printed.                             │
+│                               [required]                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --timeout           INTEGER RANGE [0<=x<=45]  Maximum wait in seconds, from  │
+│                                               0 to 45. With 0, the command   │
+│                                               reads one time.                │
+│                                               [default: 30]                  │
+│ --field-id          TEXT                      A field id of the simulated    │
+│                                               prompt (aiParams.fieldIds), to │
+│                                               list fields with no output     │
+│                                               (repeatable).                  │
+│ --json      -j                                Print machine-readable JSON to │
+│                                               stdout.                        │
+│ --help                                        Show this message and exit.    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
 ### HELP automation/update
 Usage: pipefy automation update [OPTIONS] AUTOMATION_ID
 
@@ -1259,6 +1303,7 @@ Usage: pipefy card [OPTIONS] COMMAND [ARGS]...
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ get       Fetch a card by id (title, phase, pipe; not labels or assignees).  │
 │ list      List cards in a pipe (get_cards): browse, filter, and paginate.    │
+│ records   List, count and filter the cards of a pipe (records query).        │
 │ find      Find cards in a pipe where a custom field equals a value.          │
 │ create    Create a card in a pipe (start-form or phase fields via --fields   │
 │           JSON when required).                                               │
@@ -1450,6 +1495,11 @@ Usage: pipefy card move [OPTIONS] CARD_ID
 
  Move a card to another phase.
 
+ When Pipefy refuses the move, prints the API's error with its code on stderr,
+ as other commands do, and ``success: false`` on stdout with the card's current
+ phase, the phases it can move to from there and the required fields of that
+ phase that are empty on the card, then exits 1.
+
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    card_id      TEXT  Card id. [required]                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -1457,6 +1507,46 @@ Usage: pipefy card move [OPTIONS] CARD_ID
 │ *  --phase          TEXT  Destination phase id. [required]                   │
 │    --json   -j                                                               │
 │    --help                 Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP card/records
+Usage: pipefy card records [OPTIONS]
+
+ List, count and filter the cards of a pipe (records query).
+
+ totalCount counts the whole result. On ASSIGNEES and LABELS, in matches any
+ and contains matches all; like and ilike ignore case and match each word of
+ the value, in any order, with no wildcards; dates are ISO 8601, with an offset
+ on date-time attributes (CREATED_AT, FINISHED_AT) and as a bare date
+ (2026-07-03) on a date field. With --where or --search-term, paging stops at
+ 10,000 cards. Page with --after set to pageInfo.endCursor until hasNextPage is
+ false. For a count, pass --first 1 and read totalCount.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --pipe                    TEXT     Pipe id whose cards to load.           │
+│                                       [required]                             │
+│    --where                   TEXT     JSON filter object, e.g. {"attribute": │
+│                                       "ASSIGNEES", "in": ["<user id>"]};     │
+│                                       and/or take a list of filters. field   │
+│                                       must be the custom field uuid          │
+│                                       (lowercase, hyphenated). like/ilike    │
+│                                       ignore case and match each word of the │
+│                                       value as a substring, in any order; %  │
+│                                       and _ are literal.                     │
+│    --search-term             TEXT     Match title and subtitle fields; for a │
+│                                       card id use --where '{"attribute":     │
+│                                       "ID", "eq": "<id>"}'.                  │
+│    --phase                   TEXT     Only cards currently in this phase.    │
+│    --order-by                TEXT     JSON list, e.g. [{"attribute":         │
+│                                       "CREATED_AT", "direction": "DESC"}];   │
+│                                       field takes the custom field uuid.     │
+│    --include-fields                   Include each card's custom fields.     │
+│    --first                   INTEGER  Max cards per page (1-50).             │
+│    --after                   TEXT     Pagination cursor                      │
+│                                       (pageInfo.endCursor), passed back      │
+│                                       exactly.                               │
+│    --json            -j               Print machine-readable JSON to stdout. │
+│    --help                             Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP card/update
@@ -1697,7 +1787,12 @@ Usage: pipefy field-condition create [OPTIONS]
 │ *  --condition          TEXT  JSON object: ConditionInput. Example:          │
 │                               '{"expressions":[{"structure_id":0,"field_add… │
 │                               structure_id / expressions_structure entries   │
-│                               are coerced to int by the SDK.                 │
+│                               are coerced to int by the SDK. A field slug in │
+│                               field_address is sent as the field             │
+│                               internal_id. A slug made only of digits is     │
+│                               sent as is. For that field, copy the           │
+│                               internal_id from get_phase_fields or           │
+│                               get_start_form_fields.                         │
 │                               [required]                                     │
 │ *  --actions            TEXT  JSON array: action objects. Each item needs    │
 │                               phaseFieldId (use the field's internal_id from │
@@ -1759,7 +1854,11 @@ Usage: pipefy field-condition update [OPTIONS] CONDITION_ID
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --extra          TEXT  JSON object: fields to patch (camelCase keys for   │
-│                           UpdateFieldConditionInput).                        │
+│                           UpdateFieldConditionInput). A field slug in        │
+│                           field_address is sent as the field internal_id. A  │
+│                           slug made only of digits is sent as is. For that   │
+│                           field, copy the internal_id from get_phase_fields  │
+│                           or get_start_form_fields.                          │
 │                           [required]                                         │
 │    --json   -j            Print machine-readable JSON to stdout.             │
 │    --help                 Show this message and exit.                        │
@@ -2005,8 +2104,9 @@ Usage: pipefy kb data-lookup create [OPTIONS]
 │ *  --pipe-uuid               TEXT  Pipe UUID (not the numeric ID; `pipefy    │
 │                                    pipe get` shows the uuid).                │
 │                                    [required]                                │
-│ *  --name                    TEXT  Display name (required). [required]       │
-│ *  --description             TEXT  Description (required, 1-900 characters). │
+│ *  --name                    TEXT  Display name (required, 1-80 characters). │
+│                                    [required]                                │
+│ *  --description             TEXT  Description (required, 1-300 characters). │
 │                                    [required]                                │
 │ *  --source-repo-id          TEXT  Numeric ID of the source pipe to look up  │
 │                                    data from.                                │
@@ -2100,8 +2200,8 @@ Usage: pipefy kb data-lookup update [OPTIONS]
 │    --search-query            TEXT  Backend-defined search mode marker; leave │
 │                                    unset unless you know the backend value   │
 │                                    you need. Omitted means cleared.          │
-│    --name                    TEXT  New name (non-blank).                     │
-│    --description             TEXT  New description (1-900 characters).       │
+│    --name                    TEXT  New name (1-80 characters).               │
+│    --description             TEXT  New description (1-300 characters).       │
 │    --json            -j            Print machine-readable JSON to stdout.    │
 │    --help                          Show this message and exit.               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -2133,8 +2233,8 @@ Usage: pipefy kb document create [OPTIONS]
 
  One-shot: presigned URL, S3 PUT, then the create mutation. Gated on the
  read-access probe. Client-side checks fail fast (``.pdf`` extension, 20 MiB
- cap, description 1-900). Indexing is asynchronous, so the document may not be
- searchable by agents immediately.
+ cap, name 1-80, description 1-300). Indexing is asynchronous, so the document
+ may not be searchable by agents immediately.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --pipe-uuid            TEXT  Pipe UUID (not the numeric ID; `pipefy pipe  │
@@ -2143,8 +2243,9 @@ Usage: pipefy kb document create [OPTIONS]
 │ *  --file         -f      PATH  Local .pdf file to upload (<=20 MiB).        │
 │                                 Supports ~ expansion.                        │
 │                                 [required]                                   │
-│ *  --name                 TEXT  Display name (required). [required]          │
-│ *  --description          TEXT  Description (required, 1-900 characters).    │
+│ *  --name                 TEXT  Display name (required, 1-80 characters).    │
+│                                 [required]                                   │
+│ *  --description          TEXT  Description (required, 1-300 characters).    │
 │                                 [required]                                   │
 │    --json         -j            Print machine-readable JSON to stdout.       │
 │    --help                       Show this message and exit.                  │
@@ -2202,8 +2303,8 @@ Usage: pipefy kb document update [OPTIONS]
 │ *  --pipe-uuid            TEXT  Pipe UUID (not the numeric ID; `pipefy pipe  │
 │                                 get` shows the uuid).                        │
 │                                 [required]                                   │
-│    --name                 TEXT  New name (non-blank).                        │
-│    --description          TEXT  New description (1-900 characters).          │
+│    --name                 TEXT  New name (1-80 characters).                  │
+│    --description          TEXT  New description (1-300 characters).          │
 │    --json         -j            Print machine-readable JSON to stdout.       │
 │    --help                       Show this message and exit.                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -2249,18 +2350,20 @@ Usage: pipefy kb plain-text create [OPTIONS]
  Create a knowledge base plain text (``create_ai_knowledge_base_plain_text``).
 
  Gated on the read-access probe: fails with the classified problem if the
- credential cannot read the pipe's knowledge bases. Client-side limits (content
- 1-3500, description 1-900) fail fast before the mutation is sent.
+ credential cannot read the pipe's knowledge bases. Client-side limits (name
+ 1-80, content 1-3500, description 1-300) fail fast before the mutation is
+ sent.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --pipe-uuid            TEXT  Pipe UUID (not the numeric ID; `pipefy pipe  │
 │                                 get` shows the uuid).                        │
 │                                 [required]                                   │
-│ *  --name                 TEXT  Display name (required). [required]          │
+│ *  --name                 TEXT  Display name (required, 1-80 characters).    │
+│                                 [required]                                   │
 │ *  --content              TEXT  Plain text content (required, 1-3500         │
 │                                 characters).                                 │
 │                                 [required]                                   │
-│ *  --description          TEXT  Description (required, 1-900 characters).    │
+│ *  --description          TEXT  Description (required, 1-300 characters).    │
 │                                 [required]                                   │
 │    --json         -j            Print machine-readable JSON to stdout.       │
 │    --help                       Show this message and exit.                  │
@@ -2317,9 +2420,9 @@ Usage: pipefy kb plain-text update [OPTIONS]
 │ *  --pipe-uuid            TEXT  Pipe UUID (not the numeric ID; `pipefy pipe  │
 │                                 get` shows the uuid).                        │
 │                                 [required]                                   │
-│    --name                 TEXT  New name (non-blank).                        │
+│    --name                 TEXT  New name (1-80 characters).                  │
 │    --content              TEXT  New content (1-3500 characters).             │
-│    --description          TEXT  New description (1-900 characters).          │
+│    --description          TEXT  New description (1-300 characters).          │
 │    --json         -j            Print machine-readable JSON to stdout.       │
 │    --help                       Show this message and exit.                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -2555,8 +2658,8 @@ Usage: pipefy phase [OPTIONS] COMMAND [ARGS]...
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ get       Load phase metadata and fields by id (via ``get_phase_fields``).   │
-│ targets   List phases a card may move to from this phase (UI transition      │
-│           rules).                                                            │
+│ targets   List the phases a card may move to from this phase, or add to      │
+│           them.                                                              │
 │ count     Return native ``Phase.cards_count`` for a phase (fast inventory).  │
 │ cards     List cards in a phase (``Phase.cards`` pagination).                │
 │ create    Create a phase in a pipe.                                          │
@@ -2654,14 +2757,27 @@ Usage: pipefy phase get [OPTIONS] PHASE_ID
 ### HELP phase/targets
 Usage: pipefy phase targets [OPTIONS] PHASE_ID
 
- List phases a card may move to from this phase (UI transition rules).
+ List the phases a card may move to from this phase, or add to them.
+
+ Without --add, the command lists the connections. It does not remove a
+ connection. Ask a pipe admin to remove it in the Pipefy UI. Each destination
+ must be a phase of the same pipe. The source phase and the start form phase
+ are not valid destinations. An addition keeps the phase name.
+ --add keeps the connections that it reads before the write. If another client
+ saves a connection on the same phase after that read, the write removes it.
+ Pass every new destination of one phase with repeated --add in one command. If
+ you run more than one command for the same phase, wait for each one to finish
+ before you start the next one. The printed list is the saved state at the time
+ of the read-back. It does not stop a later write by another client.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    phase_id      TEXT  Source phase id (card's current phase). [required]  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json  -j        Print machine-readable JSON to stdout.                     │
-│ --help            Show this message and exit.                                │
+│ --add           TEXT  Destination phase id to connect. Keeps the current     │
+│                       connections (repeatable).                              │
+│ --json  -j            Print machine-readable JSON to stdout.                 │
+│ --help                Show this message and exit.                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP phase/update
@@ -2707,7 +2823,8 @@ Usage: pipefy pipe [OPTIONS] COMMAND [ARGS]...
 │              (``get_start_form_fields``).                                    │
 │ list         Search pipes across organizations (same as MCP                  │
 │              ``search_pipes``).                                              │
-│ create       Create an empty pipe in an organization.                        │
+│ create       Create a pipe, optionally with its phases, start form fields    │
+│              and labels.                                                     │
 │ update       Update pipe settings (pass at least one attribute).             │
 │ delete       Delete a pipe permanently.                                      │
 │ clone        Clone a pipe from a template pipe id.                           │
@@ -2731,15 +2848,31 @@ Usage: pipefy pipe clone [OPTIONS] TEMPLATE_PIPE_ID
 ### HELP pipe/create
 Usage: pipefy pipe create [OPTIONS] NAME
 
- Create an empty pipe in an organization.
+ Create a pipe, optionally with its phases, start form fields and labels.
+
+ Without ``--phases`` the pipe gets the default phases Inbox, Doing and Done.
+ With it, the pipe gets exactly those phases, in order, each connected to the
+ phases beside it. The result lists the new phases, fields and labels with ids.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    name      TEXT  Display name for the new pipe. [required]               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --org           TEXT  Organization id that will own the pipe. [required]  │
-│    --json  -j                                                                │
-│    --help                Show this message and exit.                         │
+│ *  --org                        TEXT  Organization id that will own the      │
+│                                       pipe.                                  │
+│                                       [required]                             │
+│    --phases                     TEXT  JSON array of phases in order, e.g.    │
+│                                       [{"name": "Triage"}, {"name": "Done",  │
+│                                       "done": true}]. Replaces the default   │
+│                                       phases.                                │
+│    --start-form-fields          TEXT  JSON array of start form fields:       │
+│                                       label, type_id, and optional           │
+│                                       description, help, required, editable, │
+│                                       options.                               │
+│    --labels                     TEXT  JSON array of labels: name and color   │
+│                                       (hex #RGB or #RRGGBB).                 │
+│    --json               -j                                                   │
+│    --help                             Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP pipe/delete
@@ -2830,14 +2963,17 @@ Usage: pipefy portal [OPTIONS] COMMAND [ARGS]...
 │ --help          Show this message and exit.                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list         List portals for an organization.                               │
-│ get          Fetch a portal by UUID.                                         │
-│ create       Create or fetch the organization's main portal (idempotent).    │
-│ update       Update portal metadata (pass at least one attribute).           │
-│ delete       Delete a portal permanently.                                    │
-│ page         Portal page operations.                                         │
-│ element      Portal page elements (widgets / tools in the Pipefy UI).        │
-│ sub-portal   Sub-portal create, attach, publish, and delete.                 │
+│ list             List portals for an organization.                           │
+│ get              Fetch a portal by UUID.                                     │
+│ create           Create or fetch the organization's main portal              │
+│                  (idempotent).                                               │
+│ update           Update portal metadata (pass at least one attribute).       │
+│ delete           Delete a portal permanently.                                │
+│ page             Portal page operations.                                     │
+│ element          Portal page elements (widgets / tools in the Pipefy UI).    │
+│ sub-portal       Sub-portal create, attach, publish, and delete.             │
+│ html-interface   HTML interfaces (contentModeHtml): create, read, and        │
+│                  rewrite customCode pages.                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP portal/create
@@ -2986,6 +3122,211 @@ Usage: pipefy portal get [OPTIONS] PORTAL_UUID
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json  -j        Print machine-readable JSON to stdout.                     │
 │ --help            Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface
+Usage: pipefy portal html-interface [OPTIONS] COMMAND [ARGS]...
+
+ HTML interfaces (contentModeHtml): create, read, and rewrite customCode pages.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ list          List an organization's HTML interfaces (grid portals are not   │
+│               returned here).                                                │
+│ guidelines    Fetch the HTML/CSS authoring rules and data-source filter      │
+│               format.                                                        │
+│ get           Fetch an HTML interface with each customCode element's live    │
+│               HTML.                                                          │
+│ write         Write and publish the HTML of an HTML interface's customCode   │
+│               element.                                                       │
+│ create        Create an HTML interface and write its first page in one call. │
+│ repos         List the pipes and tables an interface element can take as a   │
+│               data source.                                                   │
+│ repo-fields   List a pipe's or table's custom fields, for an interface data  │
+│               source.                                                        │
+│ set-sources   Replace the data sources of an HTML interface's customCode     │
+│               element.                                                       │
+│ set-actions   Replace the actions of an HTML interface's customCode element. │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/create
+Usage: pipefy portal html-interface create [OPTIONS]
+
+ Create an HTML interface and write its first page in one call.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization-uuid          TEXT                  Organization UUID, or  │
+│                                                       numeric organization   │
+│                                                       id.                    │
+│                                                       [required]             │
+│ *  --name                       TEXT                  Interface name; also   │
+│                                                       used as the one page's │
+│                                                       title.                 │
+│                                                       [required]             │
+│    --html                       TEXT                  The page's whole HTML  │
+│                                                       document. Mutually     │
+│                                                       exclusive with         │
+│                                                       --html-file.           │
+│    --html-file                  PATH                  Read the page's whole  │
+│                                                       HTML document from     │
+│                                                       this file instead of   │
+│                                                       --html.                │
+│    --color                      [blue|cyan|gray|gree  One of: blue, cyan,    │
+│                                 n|indigo|lime|pink|p  gray, green, indigo,   │
+│                                 urple|orange|red|sky  lime, pink, purple,    │
+│                                 |yellow]              orange, red, sky,      │
+│                                                       yellow.                │
+│                                                       [default: blue]        │
+│    --data-sources               TEXT                  Optional JSON array of │
+│                                                       source bindings (id,   │
+│                                                       name, repoId,          │
+│                                                       fieldKeys, optional    │
+│                                                       filters); at most 10,  │
+│                                                       id/name unique among   │
+│                                                       them.                  │
+│    --json               -j                            Print machine-readable │
+│                                                       JSON to stdout.        │
+│    --help                                             Show this message and  │
+│                                                       exit.                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/get
+Usage: pipefy portal html-interface get [OPTIONS] INTERFACE_UUID
+
+ Fetch an HTML interface with each customCode element's live HTML.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    interface_uuid      TEXT  HTML interface UUID. [required]               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json  -j        Print machine-readable JSON to stdout.                     │
+│ --help            Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/guidelines
+Usage: pipefy portal html-interface guidelines [OPTIONS]
+
+ Fetch the HTML/CSS authoring rules and data-source filter format.
+
+ The rules are the same for every organization; this takes no required
+ argument.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --include-design-system            Also return the designSystem component    │
+│                                    catalog. It is most of the response;      │
+│                                    request it only when styling a page.      │
+│ --json                   -j        Print machine-readable JSON to stdout.    │
+│ --help                             Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/list
+Usage: pipefy portal html-interface list [OPTIONS]
+
+ List an organization's HTML interfaces (grid portals are not returned here).
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization-uuid          TEXT  Organization UUID, or numeric          │
+│                                       organization id.                       │
+│                                       [required]                             │
+│    --search-term                TEXT  Optional interface name filter.        │
+│    --json               -j            Print machine-readable JSON to stdout. │
+│    --help                             Show this message and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/repo-fields
+Usage: pipefy portal html-interface repo-fields [OPTIONS]
+
+ List a pipe's or table's custom fields, for an interface data source.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --repo-uuid               TEXT  The repo's uuid, as 'repos' returns it.   │
+│                                    [required]                                │
+│    --interface-uuid          TEXT  Interface the source is for.              │
+│    --json            -j            Print machine-readable JSON to stdout.    │
+│    --help                          Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/repos
+Usage: pipefy portal html-interface repos [OPTIONS]
+
+ List the pipes and tables an interface element can take as a data source.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization-id          TEXT  Numeric organization id; a uuid is       │
+│                                     rejected.                                │
+│                                     [required]                               │
+│    --interface-uuid           TEXT  Interface the source is for; narrows to  │
+│                                     repos it can bind.                       │
+│    --repo-name                TEXT  Case-insensitive part of the repo name.  │
+│    --json             -j            Print machine-readable JSON to stdout.   │
+│    --help                           Show this message and exit.              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/set-actions
+Usage: pipefy portal html-interface set-actions [OPTIONS]
+
+ Replace the actions of an HTML interface's customCode element.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --interface-uuid                       TEXT  HTML interface holding the   │
+│                                                 page.                        │
+│                                                 [required]                   │
+│ *  --page-id                              TEXT  Page holding the element.    │
+│                                                 [required]                   │
+│ *  --element-id                           TEXT  The page's customCode        │
+│                                                 element.                     │
+│                                                 [required]                   │
+│ *  --actions                              TEXT  JSON array, the element's    │
+│                                                 complete action list         │
+│                                                 (actionId, kind and the      │
+│                                                 kind's keys); '[]' removes   │
+│                                                 them all.                    │
+│                                                 [required]                   │
+│    --editable            --no-editable          Whether viewers can save     │
+│                                                 edits to the element's       │
+│                                                 data-pfy-editable fields;    │
+│                                                 omit to keep the current     │
+│                                                 value.                       │
+│    --json            -j                         Print machine-readable JSON  │
+│                                                 to stdout.                   │
+│    --help                                       Show this message and exit.  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/set-sources
+Usage: pipefy portal html-interface set-sources [OPTIONS]
+
+ Replace the data sources of an HTML interface's customCode element.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --interface-uuid          TEXT  HTML interface holding the page.          │
+│                                    [required]                                │
+│ *  --page-id                 TEXT  Page holding the element. [required]      │
+│ *  --element-id              TEXT  The page's customCode element. [required] │
+│ *  --data-sources            TEXT  JSON array, the element's complete source │
+│                                    list (id, name, repoId, fieldKeys,        │
+│                                    optional filters); '[]' removes them all. │
+│                                    [required]                                │
+│    --json            -j            Print machine-readable JSON to stdout.    │
+│    --help                          Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/write
+Usage: pipefy portal html-interface write [OPTIONS]
+
+ Write and publish the HTML of an HTML interface's customCode element.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --page-id               TEXT  Page holding the element. [required]        │
+│ *  --element-id            TEXT  The page's customCode element. [required]   │
+│    --content               TEXT  The whole HTML document; it replaces the    │
+│                                  live one. Mutually exclusive with           │
+│                                  --content-file.                             │
+│    --content-file          PATH  Read the HTML document from this file       │
+│                                  instead of --content.                       │
+│    --json          -j            Print machine-readable JSON to stdout.      │
+│    --help                        Show this message and exit.                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP portal/list
@@ -3482,6 +3823,7 @@ Usage: pipefy relation pipe update [OPTIONS] RELATION_ID
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --name   -n      TEXT  New relation name. [required]                      │
 │    --extra          TEXT  JSON object merged into UpdatePipeRelationInput.   │
+│                           Flags left out keep their current values.          │
 │    --json   -j                                                               │
 │    --help                 Show this message and exit.                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4186,7 +4528,9 @@ Usage: pipefy webhook update [OPTIONS] WEBHOOK_ID
 │ --url              TEXT                                                      │
 │ --actions          TEXT  JSON array of event action strings (non-empty when  │
 │                          provided).                                          │
-│ --headers          TEXT  JSON object of custom HTTP headers.                 │
+│ --headers          TEXT  JSON object of custom HTTP headers; replaces the    │
+│                          whole set, so include every header to keep.         │
+│                          Omitting --headers deletes every header.            │
 │ --json     -j                                                                │
 │ --help                   Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯

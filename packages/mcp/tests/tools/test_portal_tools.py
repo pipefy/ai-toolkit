@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import json
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,8 +16,18 @@ from _shared.mock_clients import mock_executor
 from gql.transport.exceptions import TransportError
 from pipefy_sdk import PipefyClient, PipefyGraphQLError, PipefySettings
 from pipefy_sdk.client import Executors
-from pipefy_sdk.exceptions import PortalPermissionError
-from pipefy_sdk.models.portal import parse_portal_page_layout
+from pipefy_sdk.exceptions import (
+    HtmlValidationError,
+    HtmlViolation,
+    MeasureInUseError,
+    PortalPermissionError,
+)
+from pipefy_sdk.models.portal import (
+    InterfaceDataSource,
+    OpenRecordAction,
+    TriggerAutomationAction,
+    parse_portal_page_layout,
+)
 
 from pipefy_mcp.core.tool_error_envelope import tool_error_message
 from pipefy_mcp.tools.portal_tools import PortalTools
@@ -128,6 +140,16 @@ def mock_portal_client():
     client = MagicMock(PipefyClient)
     client.list_portals = AsyncMock()
     client.get_portal = AsyncMock()
+    client.get_interface_html_guidelines = AsyncMock()
+    client.list_interface_repos = AsyncMock()
+    client.get_interface_repo_fields = AsyncMock()
+    client.set_interface_sources = AsyncMock()
+    client.set_interface_actions = AsyncMock()
+    client.set_interface_measures = AsyncMock()
+    client.list_html_interfaces = AsyncMock()
+    client.get_html_interface = AsyncMock()
+    client.write_html_document = AsyncMock()
+    client.create_interface = AsyncMock()
     client.create_portal = AsyncMock()
     client.update_portal = AsyncMock()
     client.delete_portal = AsyncMock()
@@ -303,6 +325,609 @@ async def test_get_portal_not_found_returns_error_envelope(
     payload = extract_payload(result)
     assert payload["success"] is False
     assert "not found" in tool_error_message(payload).lower()
+
+
+_HTML_GUIDELINES = {
+    "allowedTags": ["div", "span", "p"],
+    "forbiddenTags": [
+        {"code": "SCRIPT_FORBIDDEN", "message": "No <script>.", "subject": "script"}
+    ],
+    "forbiddenAttributes": [
+        {
+            "code": "ID_ATTRIBUTE_FORBIDDEN",
+            "message": "Use data-pfy-id.",
+            "subject": "id",
+        }
+    ],
+    "cssRules": [
+        {"code": "CSS_IMPORT_FORBIDDEN", "message": "No @import.", "subject": "@import"}
+    ],
+    "errorCodes": [
+        {"code": "TAG_NOT_ALLOWED", "description": "A tag outside allowedTags."}
+    ],
+    "filters": {
+        "description": "A filter is a tree.",
+        "example": {"id": "f1", "type": "root", "conjunction": "and", "filterSet": []},
+        "fixedColumnNames": ["title"],
+        "knownOperators": [{"filterType": "text", "operators": ["eq"]}],
+    },
+    "customElements": {
+        "instructions": ["Sample instruction."],
+        "elements": [
+            {
+                "tag": "flow-chart",
+                "attributes": {
+                    "type": "Sample chart kind.",
+                    "data": "Sample rows.",
+                    "x-key": "Sample category key.",
+                },
+                "children": [
+                    {
+                        "tag": "flow-chart-series",
+                        "attributes": {"key": "Sample series key."},
+                    }
+                ],
+                "examples": [
+                    {
+                        "title": "Cards by phase",
+                        "html": (
+                            '<flow-chart x-key="phase" '
+                            'data=\'[{"phase":"Doing","cards":4}]\'>'
+                            '<flow-chart-series key="cards"></flow-chart-series>'
+                            "</flow-chart>"
+                        ),
+                    }
+                ],
+            }
+        ],
+    },
+    "designSystem": None,
+    "maxContentBytes": 200000,
+    "maxNestingDepth": 398,
+    "maxAttributesPerElement": 400,
+}
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_returns_the_guidelines_unchanged(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        return_value=copy.deepcopy(_HTML_GUIDELINES)
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool("get_interface_html_guidelines", {})
+
+    assert result.is_error is False
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        include_design_system=False
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == _HTML_GUIDELINES
+    assert json.loads(payload["result"]) == _HTML_GUIDELINES
+
+
+_SAMPLE_DESIGN_SYSTEM = {
+    "name": "Flow",
+    "version": "0.1.0-alpha.17",
+    "instructions": ["Use classes verbatim; never invent one."],
+    "tokens": ["--background", "--foreground"],
+    "icons": ["arrow-down", "check"],
+    "components": [
+        {
+            "name": "button",
+            "category": "Primitives",
+            "classes": ["cn-button-variant-default", "cn-button-variant-destructive"],
+            "use": ["Actions that change something."],
+            "avoid": ["An icon button without aria-label."],
+            "examples": [
+                {
+                    "title": "Destructive",
+                    "html": (
+                        '<button class="cn-button-variant-destructive" '
+                        'aria-label="Delete record">Delete</button>'
+                    ),
+                },
+            ],
+        },
+    ],
+}
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_round_trips_a_sample_design_system(
+    portal_session, mock_portal_client, extract_payload
+):
+    guidelines = {**_HTML_GUIDELINES, "designSystem": _SAMPLE_DESIGN_SYSTEM}
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        return_value=guidelines
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"include_design_system": True}
+        )
+
+    assert result.is_error is False
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        include_design_system=True
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"]["designSystem"] == _SAMPLE_DESIGN_SYSTEM
+    component = payload["data"]["designSystem"]["components"][0]
+    assert component["examples"][0]["html"] == (
+        '<button class="cn-button-variant-destructive" aria-label="Delete record">Delete</button>'
+    )
+    assert json.loads(payload["result"])["designSystem"] == _SAMPLE_DESIGN_SYSTEM
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_default(
+    portal_session, mock_portal_client, extract_payload
+):
+    """The catalog is most of the response; without it the rules fit a client's view."""
+    guidelines = {k: v for k, v in _HTML_GUIDELINES.items() if k != "designSystem"}
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        return_value=guidelines
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool("get_interface_html_guidelines", {})
+
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        include_design_system=False
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert "designSystem" not in payload["data"]
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_transport_error_returns_error_envelope(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=TransportError("connection reset")
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool("get_interface_html_guidelines", {})
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+
+
+_HTML_INTERFACE = {
+    "id": "html-uuid-1",
+    "uuid": "html-uuid-1",
+    "name": "Open purchase requests",
+    "visibility": "internal",
+    "contentModeHtml": True,
+    "pages": [
+        {
+            "id": _PAGE_UUID,
+            "uuid": _PAGE_UUID,
+            "title": "Open purchase requests",
+            "elements": [
+                {
+                    "id": "el-custom-1",
+                    "uuid": "el-custom-1",
+                    "type": "customCode",
+                    "htmlDocument": {
+                        "content": "<div>Hello</div>",
+                        "contentHash": "abc123",
+                        "createdAt": "2026-10-22T00:00:00Z",
+                    },
+                }
+            ],
+        }
+    ],
+}
+
+_CREATED_HTML_INTERFACE = {
+    "id": "html-uuid-new",
+    "uuid": "html-uuid-new",
+    "name": "Open purchase requests",
+    "visibility": "internal",
+    "contentModeHtml": True,
+    "pages": [
+        {
+            "id": "page-new-1",
+            "uuid": "page-new-1",
+            "title": "Open purchase requests",
+            "elements": [{"id": "el-new-1", "uuid": "el-new-1", "type": "customCode"}],
+        }
+    ],
+}
+
+
+@pytest.mark.anyio
+async def test_list_interfaces_success(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.list_html_interfaces = AsyncMock(
+        return_value=[
+            {
+                "id": "html-uuid-1",
+                "uuid": "html-uuid-1",
+                "name": "Open purchase requests",
+                "visibility": "internal",
+                "contentModeHtml": True,
+            }
+        ]
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "list_interfaces", {"organization_uuid": "org-abc-123"}
+        )
+
+    assert result.is_error is False
+    mock_portal_client.list_html_interfaces.assert_awaited_once_with(
+        "org-abc-123", search_term=None
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"]["interfaces"][0]["name"] == "Open purchase requests"
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_success(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_html_interface = AsyncMock(return_value=_HTML_INTERFACE)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html", {"interface_uuid": "html-uuid-1"}
+        )
+
+    assert result.is_error is False
+    mock_portal_client.get_html_interface.assert_awaited_once_with("html-uuid-1")
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"]["uuid"] == "html-uuid-1"
+    assert (
+        payload["data"]["pages"][0]["elements"][0]["htmlDocument"]["content"]
+        == "<div>Hello</div>"
+    )
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_not_found_returns_error_envelope(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_html_interface = AsyncMock(
+        side_effect=ValueError("Interface 'html-missing' was not found.")
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html", {"interface_uuid": "html-missing"}
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "not found" in tool_error_message(payload).lower()
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_not_found_graphql_error_names_the_interface(
+    portal_session, mock_portal_client, extract_payload
+):
+    """A raw not-found GraphQL error must not reach the agent verbatim."""
+    mock_portal_client.get_html_interface = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": "Couldn't find the interface"}])
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html", {"interface_uuid": "html-missing"}
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert tool_error_message(payload) == "No HTML interface has uuid 'html-missing'."
+
+
+@pytest.mark.anyio
+async def test_write_interface_html_success(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.write_html_document = AsyncMock(return_value={"success": True})
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "write_interface_html",
+            {
+                "page_id": _PAGE_UUID,
+                "element_id": "el-custom-1",
+                "content": "<div>Hello</div>",
+            },
+        )
+
+    assert result.is_error is False
+    mock_portal_client.write_html_document.assert_awaited_once_with(
+        page_id=_PAGE_UUID, element_id="el-custom-1", content="<div>Hello</div>"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+
+
+@pytest.mark.anyio
+async def test_write_interface_html_rejects_blank_content(
+    portal_session, mock_portal_client
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "write_interface_html",
+            {"page_id": _PAGE_UUID, "element_id": "el-custom-1", "content": "   "},
+        )
+
+    assert_invalid_arguments_envelope(result)
+    mock_portal_client.write_html_document.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_write_interface_html_validation_failed_lists_every_violation(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.write_html_document = AsyncMock(
+        side_effect=HtmlValidationError(
+            (
+                HtmlViolation(
+                    code="SCRIPT_FORBIDDEN",
+                    message="<script> is not allowed.",
+                    selector="body > script",
+                    attribute=None,
+                ),
+            )
+        )
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "write_interface_html",
+            {
+                "page_id": _PAGE_UUID,
+                "element_id": "el-custom-1",
+                "content": "<script>bad()</script>",
+            },
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "script" in tool_error_message(payload).lower()
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_success(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.create_interface = AsyncMock(
+        return_value=_CREATED_HTML_INTERFACE
+    )
+    mock_portal_client.write_html_document = AsyncMock(return_value={"success": True})
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+            },
+        )
+
+    assert result.is_error is False
+    mock_portal_client.create_interface.assert_awaited_once_with(
+        "org-abc-123", "Open purchase requests", color="blue", data_sources=[]
+    )
+    mock_portal_client.write_html_document.assert_awaited_once_with(
+        page_id="page-new-1", element_id="el-new-1", content="<div>Hello</div>"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"]["uuid"] == "html-uuid-new"
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_invalid_color_returns_validation_envelope(
+    portal_session, mock_portal_client
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+                "color": "chartreuse",
+            },
+        )
+
+    assert_invalid_arguments_envelope(result)
+    mock_portal_client.create_interface.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_rejects_blank_html(
+    portal_session, mock_portal_client
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "   ",
+            },
+        )
+
+    assert_invalid_arguments_envelope(result)
+    mock_portal_client.create_interface.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_write_failure_returns_ids_to_retry(
+    portal_session, mock_portal_client, extract_payload
+):
+    """A failed second call must not be retried as a second create_html_interface."""
+    mock_portal_client.create_interface = AsyncMock(
+        return_value=_CREATED_HTML_INTERFACE
+    )
+    mock_portal_client.write_html_document = AsyncMock(
+        side_effect=ValueError("Page does not have this element.")
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+            },
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    details = payload["error"]["details"]
+    assert details["uuid"] == "html-uuid-new"
+    assert details["page_id"] == "page-new-1"
+    assert details["element_id"] == "el-new-1"
+    message = tool_error_message(payload)
+    assert "already created" in message
+    assert "write_interface_html" in message
+    assert "page_id='page-new-1'" in message
+    assert "element_id='el-new-1'" in message
+    assert "do not call create_html_interface again" in message
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_no_page_returned_warns_before_retry(
+    portal_session, mock_portal_client, extract_payload
+):
+    """createInterface succeeding with no usable page must not be retried blindly."""
+    mock_portal_client.create_interface = AsyncMock(
+        return_value={**_CREATED_HTML_INTERFACE, "pages": []}
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+            },
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["details"]["uuid"] == "html-uuid-new"
+    message = tool_error_message(payload)
+    assert "may already exist" in message
+    assert "get_interface_html" in message
+    assert "instead of calling create_html_interface again" in message
+    mock_portal_client.write_html_document.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_forwards_data_sources(
+    portal_session, mock_portal_client
+):
+    mock_portal_client.create_interface = AsyncMock(
+        return_value=_CREATED_HTML_INTERFACE
+    )
+    mock_portal_client.write_html_document = AsyncMock(return_value={"success": True})
+    data_sources = [
+        {
+            "id": "open-requests",
+            "name": "Open requests",
+            "repoId": EXAMPLE_PIPE_REPO_ID,
+            "fieldKeys": ["status"],
+        }
+    ]
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+                "data_sources": data_sources,
+            },
+        )
+
+    assert result.is_error is False
+    mock_portal_client.create_interface.assert_awaited_once_with(
+        "org-abc-123",
+        "Open purchase requests",
+        color="blue",
+        data_sources=[InterfaceDataSource.model_validate(data_sources[0])],
+    )
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_invalid_data_source_returns_error_envelope(
+    portal_session, mock_portal_client, extract_payload
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+                "data_sources": [{"id": "x", "name": "X"}],
+            },
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "repoId" in tool_error_message(payload)
+    mock_portal_client.create_interface.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_create_html_interface_rejects_an_eleventh_data_source(
+    portal_session, mock_portal_client
+):
+    data_sources = [
+        {
+            "id": f"source-{i}",
+            "name": f"Source {i}",
+            "repoId": EXAMPLE_PIPE_REPO_ID,
+            "fieldKeys": ["status"],
+        }
+        for i in range(11)
+    ]
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+                "data_sources": data_sources,
+            },
+        )
+
+    assert_invalid_arguments_envelope(result)
+    mock_portal_client.create_interface.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -2671,3 +3296,831 @@ async def test_page_layout_rejects_non_row_arrays(
         )
     assert extract_payload(result)["success"] is False
     mock_portal_client.update_portal_page_layout.assert_not_called()
+
+
+_REPO_NODE = {
+    "id": EXAMPLE_PIPE_REPO_ID,
+    "uuid": "repo-uuid-1",
+    "suid": "Ab12Cd34",
+    "name": "Purchase requests",
+    "type": "Pipe",
+    "icon": "cart",
+    "color": "blue",
+    "noun": "Request",
+}
+
+
+@pytest.mark.anyio
+async def test_list_interface_repos_returns_repos_for_the_numeric_org_id(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.list_interface_repos = AsyncMock(return_value=[_REPO_NODE])
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "list_interface_repos",
+            {
+                "organization_id": int(EXAMPLE_NUMERIC_ORG_ID),
+                "interface_uuid": "html-uuid-1",
+                "repo_name": " purchase ",
+            },
+        )
+
+    mock_portal_client.list_interface_repos.assert_awaited_once_with(
+        EXAMPLE_NUMERIC_ORG_ID, interface_uuid="html-uuid-1", repo_name="purchase"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == {"repos": [_REPO_NODE]}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (
+            {"organization_id": "00000000-0000-4000-8000-000000000001"},
+            "numeric organization id",
+        ),
+        (
+            {"organization_id": EXAMPLE_NUMERIC_ORG_ID, "repo_name": " "},
+            "repo_name",
+        ),
+    ],
+    ids=["org uuid", "blank repo_name"],
+)
+async def test_list_interface_repos_rejects_bad_arguments_before_any_call(
+    portal_session, mock_portal_client, arguments, message
+):
+    async with portal_session as session:
+        result = await session.call_tool("list_interface_repos", arguments)
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert message in payload["error"]["message"]
+    mock_portal_client.list_interface_repos.assert_not_awaited()
+
+
+_SET_SOURCES_ARGS_BASE = {
+    "interface_uuid": "html-uuid-1",
+    "page_id": "page-uuid-1",
+    "element_id": "el-uuid-1",
+    "data_sources": [],
+}
+
+_NOT_FOUND_ERROR = PipefyGraphQLError(
+    [{"message": "Record not found", "extensions": {"code": "RECORD_NOT_FOUND"}}]
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("interface_uuid", [None, "html-uuid-1"])
+async def test_list_interface_repos_names_only_the_org_on_not_found(
+    portal_session, mock_portal_client, extract_payload, interface_uuid
+):
+    """An unknown interface is not an error for the listing, so it is never named."""
+    mock_portal_client.list_interface_repos = AsyncMock(side_effect=_NOT_FOUND_ERROR)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "list_interface_repos",
+            {
+                "organization_id": EXAMPLE_NUMERIC_ORG_ID,
+                "interface_uuid": interface_uuid,
+            },
+        )
+
+    assert extract_payload(result)["error"]["message"] == (
+        f"No organization has id '{EXAMPLE_NUMERIC_ORG_ID}'."
+    )
+
+
+_REPO_FIELD = {
+    "id": "900000101",
+    "uuid": "6a850d1c-0000-4000-8000-000000000016",
+    "label": "Amount",
+    "type": "currency",
+    "phaseId": "900000201",
+    "archived": False,
+    "required": True,
+    "options": None,
+    "description": None,
+    "helpText": None,
+    "connectedRepoId": None,
+}
+
+
+@pytest.mark.anyio
+async def test_get_interface_repo_fields_returns_the_fields(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_repo_fields = AsyncMock(return_value=[_REPO_FIELD])
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_repo_fields",
+            {"repo_uuid": "repo-uuid-1", "interface_uuid": "html-uuid-1"},
+        )
+
+    mock_portal_client.get_interface_repo_fields.assert_awaited_once_with(
+        "repo-uuid-1", interface_uuid="html-uuid-1"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == {"fields": [_REPO_FIELD]}
+
+
+def _blank_id_message(name: str) -> str:
+    return f"Invalid '{name}': provide a non-empty string or positive integer."
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "blank"),
+    [
+        (
+            "list_interface_repos",
+            {"organization_id": EXAMPLE_NUMERIC_ORG_ID, "interface_uuid": " "},
+            "interface_uuid",
+        ),
+        ("get_interface_repo_fields", {"repo_uuid": " "}, "repo_uuid"),
+        (
+            "get_interface_repo_fields",
+            {"repo_uuid": "repo-uuid-1", "interface_uuid": " "},
+            "interface_uuid",
+        ),
+        (
+            "set_interface_sources",
+            {**_SET_SOURCES_ARGS_BASE, "interface_uuid": " "},
+            "interface_uuid",
+        ),
+        (
+            "set_interface_sources",
+            {**_SET_SOURCES_ARGS_BASE, "page_id": " "},
+            "page_id",
+        ),
+        (
+            "set_interface_sources",
+            {**_SET_SOURCES_ARGS_BASE, "element_id": " "},
+            "element_id",
+        ),
+    ],
+    ids=[
+        "repos interface_uuid",
+        "fields repo_uuid",
+        "fields interface_uuid",
+        "sources interface_uuid",
+        "sources page_id",
+        "sources element_id",
+    ],
+)
+async def test_interface_source_tools_reject_blank_ids_before_any_call(
+    portal_session, mock_portal_client, extract_payload, tool, arguments, blank
+):
+    async with portal_session as session:
+        result = await session.call_tool(tool, arguments)
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == _blank_id_message(blank)
+    getattr(mock_portal_client, tool).assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "interface_uuid", "message"),
+    [
+        (
+            _NOT_FOUND_ERROR,
+            None,
+            "No repo has uuid 'repo-uuid-1'. list_interface_repos lists the repos "
+            "an interface can read.",
+        ),
+        (
+            PipefyGraphQLError(
+                [{"message": "Missing", "extensions": {"code": "RESOURCE_NOT_FOUND"}}]
+            ),
+            "html-uuid-1",
+            "No repo has uuid 'repo-uuid-1', or no interface has uuid "
+            "'html-uuid-1'. list_interface_repos lists the repos an interface "
+            "can read.",
+        ),
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the interface"}]),
+            "html-uuid-1",
+            "No repo has uuid 'repo-uuid-1', or no interface has uuid "
+            "'html-uuid-1'. list_interface_repos lists the repos an interface "
+            "can read.",
+        ),
+    ],
+    ids=["record not found", "resource not found", "uncoded not found"],
+)
+async def test_get_interface_repo_fields_names_the_ids_on_not_found(
+    portal_session, mock_portal_client, extract_payload, error, interface_uuid, message
+):
+    mock_portal_client.get_interface_repo_fields = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_repo_fields",
+            {"repo_uuid": "repo-uuid-1", "interface_uuid": interface_uuid},
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
+
+
+_SOURCES = [
+    {
+        "id": "open-requests",
+        "name": "Open requests",
+        "repoId": "repo-uuid-1",
+        "fieldKeys": ["title", "6a850d1c-0000-4000-8000-000000000016"],
+        "filters": None,
+    }
+]
+
+_SET_SOURCES_ARGS = {**_SET_SOURCES_ARGS_BASE, "data_sources": _SOURCES}
+
+
+@pytest.mark.anyio
+async def test_set_interface_sources_sends_parsed_sources_and_returns_them(
+    portal_session, mock_portal_client, extract_payload
+):
+    set_result = {"id": "el-uuid-1", "uuid": "el-uuid-1", "dataSources": _SOURCES}
+    mock_portal_client.set_interface_sources = AsyncMock(return_value=set_result)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_sources", _SET_SOURCES_ARGS)
+
+    mock_portal_client.set_interface_sources.assert_awaited_once_with(
+        "page-uuid-1",
+        "el-uuid-1",
+        [
+            InterfaceDataSource(
+                id="open-requests",
+                name="Open requests",
+                repo_id="repo-uuid-1",
+                field_keys=["title", "6a850d1c-0000-4000-8000-000000000016"],
+                filters=None,
+            )
+        ],
+        interface_uuid="html-uuid-1",
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == set_result
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (
+            {"data_sources": [{**_SOURCES[0], "fieldKeys": []}]},
+            "data_sources[0].fieldKeys: List should have at least 1 item after "
+            "validation, not 0",
+        ),
+        (
+            {"data_sources": [{**_SOURCES[0], "id": " "}, {**_SOURCES[0], "name": ""}]},
+            "data_sources[0].id: Value should have at least 1 item after "
+            "validation, not 0; data_sources[1].name: Value should have at least 1 "
+            "item after validation, not 0",
+        ),
+        (
+            {"data_sources": [_SOURCES[0], {**_SOURCES[0], "name": "Other"}]},
+            "data_sources: Each data source needs its own id; repeated: open-requests.",
+        ),
+    ],
+    ids=["empty field keys", "two blank values", "repeated id"],
+)
+async def test_set_interface_sources_rejects_invalid_sources_before_any_call(
+    portal_session, mock_portal_client, arguments, message
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_sources", {**_SET_SOURCES_ARGS, **arguments}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert payload["error"]["message"] == message
+    mock_portal_client.set_interface_sources.assert_not_awaited()
+
+
+_SOURCE_REFUSED = (
+    "Permission denied for a data source: you can bind only the pipes and tables "
+    "list_interface_repos returns for this interface."
+)
+_TABLE_ELEMENT = (
+    "Element 'el-uuid-1' is a 'table' element; named data sources go on an HTML "
+    "interface's customCode element."
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the interface"}]),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (PipefyGraphQLError([{"message": "Permission denied"}]), _SOURCE_REFUSED),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PipefyGraphQLError([{"message": "Permission denied for this portal"}]),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PortalPermissionError(_PORTAL_PERMISSION_DENIED_MSG),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (ValueError(_TABLE_ELEMENT), _TABLE_ELEMENT),
+    ],
+    ids=[
+        "unknown interface",
+        "source repo refused",
+        "coded refusal",
+        "other refusal text",
+        "interface refused",
+        "sdk",
+    ],
+)
+async def test_set_interface_sources_maps_api_errors_for_agents(
+    portal_session, mock_portal_client, extract_payload, error, message
+):
+    mock_portal_client.set_interface_sources = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_sources", _SET_SOURCES_ARGS)
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the organization"}]),
+            "One of the data sources' repoId was not found.",
+        ),
+        (PipefyGraphQLError([{"message": "Permission denied"}]), _SOURCE_REFUSED),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PortalPermissionError(_PORTAL_PERMISSION_DENIED_MSG),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+    ],
+    ids=["unknown repo", "source repo refused", "coded refusal", "portal refused"],
+)
+async def test_create_html_interface_maps_api_errors_for_agents(
+    portal_session, mock_portal_client, extract_payload, error, message
+):
+    mock_portal_client.create_interface = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "create_html_interface",
+            {
+                "organization_uuid": "org-abc-123",
+                "name": "Open purchase requests",
+                "html": "<div>Hello</div>",
+            },
+        )
+
+    assert result.is_error is False
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
+    mock_portal_client.write_html_document.assert_not_awaited()
+
+
+_ACTIONS = [
+    {
+        "actionId": "details",
+        "kind": "openRecord",
+        "sourceId": "open-requests",
+        "fieldKeys": ["title"],
+    },
+    {
+        "actionId": "approve",
+        "kind": "triggerAutomation",
+        "sourceId": "open-requests",
+        "automationIds": ["301"],
+    },
+]
+_SET_ACTIONS_ARGS = {
+    "interface_uuid": "html-uuid-1",
+    "page_id": "page-uuid-1",
+    "element_id": "el-uuid-1",
+    "actions": _ACTIONS,
+}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("editable", [None, True])
+async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
+    portal_session, mock_portal_client, extract_payload, editable
+):
+    set_result = {
+        "id": "el-uuid-1",
+        "uuid": "el-uuid-1",
+        "actions": _ACTIONS,
+        "editable": bool(editable),
+    }
+    mock_portal_client.set_interface_actions = AsyncMock(return_value=set_result)
+    arguments = dict(_SET_ACTIONS_ARGS)
+    if editable is not None:
+        arguments["editable"] = editable
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_actions", arguments)
+
+    mock_portal_client.set_interface_actions.assert_awaited_once_with(
+        "page-uuid-1",
+        "el-uuid-1",
+        [
+            OpenRecordAction(
+                action_id="details",
+                kind="openRecord",
+                source_id="open-requests",
+                field_keys=["title"],
+            ),
+            TriggerAutomationAction(
+                action_id="approve",
+                kind="triggerAutomation",
+                source_id="open-requests",
+                automation_ids=["301"],
+            ),
+        ],
+        interface_uuid="html-uuid-1",
+        editable=editable,
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == set_result
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        (
+            [{**_ACTIONS[0], "sourceId": " "}],
+            "actions[0].sourceId: Value should have at least 1 item after "
+            "validation, not 0",
+        ),
+        (
+            [_ACTIONS[0], {**_ACTIONS[1], "automationIds": []}],
+            "actions[1].automationIds: List should have at least 1 item after "
+            "validation, not 0",
+        ),
+        (
+            [{**_ACTIONS[0], "kind": "openUrl"}],
+            "actions[0].kind: Input tag 'openUrl' found using 'kind' does not "
+            "match any of the expected tags: 'openStartForm', 'openRecord', "
+            "'triggerAutomation', 'openCard'",
+        ),
+        (
+            [{**_ACTIONS[0], "display": "page"}],
+            "actions[0]: Action details opens the record on a page, so it needs "
+            "a pageId: a record layout page of this interface for the source's "
+            "repo.",
+        ),
+        (
+            [_ACTIONS[0], {**_ACTIONS[1], "actionId": "details"}],
+            "actions: Each action needs its own actionId; repeated: details.",
+        ),
+    ],
+    ids=[
+        "blank source id",
+        "no automation ids",
+        "unknown kind",
+        "page display without page id",
+        "repeated action id",
+    ],
+)
+async def test_set_interface_actions_rejects_invalid_actions_before_any_call(
+    portal_session, mock_portal_client, actions, message
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": actions}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert payload["error"]["message"] == message
+    mock_portal_client.set_interface_actions.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("blank", ["interface_uuid", "page_id", "element_id"])
+async def test_set_interface_actions_rejects_blank_ids_before_any_call(
+    portal_session, mock_portal_client, extract_payload, blank
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, blank: " "}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == _blank_id_message(blank)
+    mock_portal_client.set_interface_actions.assert_not_awaited()
+
+
+_ACTION_SOURCE_REFUSED = (
+    "Permission denied for a data source of this element: you can set its "
+    "actions only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+_UNKNOWN_SOURCE = (
+    "actions[0].sourceId: 'closed-requests' is not a data source of this "
+    "element; its sources are: open-requests"
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the interface"}]),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError(
+                [{"message": "x", "extensions": {"code": "RESOURCE_NOT_FOUND"}}]
+            ),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError([{"message": "Permission denied"}]),
+            _ACTION_SOURCE_REFUSED,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PortalPermissionError(_PORTAL_PERMISSION_DENIED_MSG),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Action approve lists automationIds that are "
+                        "not manually triggered automations of its source's repo: 9"
+                    }
+                ]
+            ),
+            "Action approve lists automationIds that are not manually triggered "
+            "automations of its source's repo: 9",
+        ),
+        (ValueError(_UNKNOWN_SOURCE), _UNKNOWN_SOURCE),
+    ],
+    ids=[
+        "unknown interface",
+        "coded not found",
+        "source repo refused",
+        "coded refusal",
+        "interface refused",
+        "action refused by the api",
+        "sdk",
+    ],
+)
+async def test_set_interface_actions_maps_api_errors_for_agents(
+    portal_session, mock_portal_client, extract_payload, error, message
+):
+    mock_portal_client.set_interface_actions = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_actions", _SET_ACTIONS_ARGS)
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
+
+
+_MEASURES = [
+    {
+        "id": "open-count",
+        "label": "Open requests",
+        "op": "count",
+        "sourceId": "open-requests",
+    },
+    {
+        "id": "total",
+        "label": "Total amount",
+        "op": "sum",
+        "sourceId": "open-requests",
+        "field": "field-uuid-1",
+    },
+]
+_SET_MEASURES_ARGS = {
+    "interface_uuid": "html-uuid-1",
+    "page_id": "page-uuid-1",
+    "element_id": "el-uuid-1",
+    "measures": _MEASURES,
+}
+
+
+@pytest.mark.anyio
+async def test_set_interface_measures_sends_the_measures_and_returns_them(
+    portal_session, mock_portal_client, extract_payload
+):
+    set_result = {"id": "el-uuid-1", "uuid": "el-uuid-1", "measures": _MEASURES}
+    mock_portal_client.set_interface_measures = AsyncMock(return_value=set_result)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_measures", _SET_MEASURES_ARGS)
+
+    mock_portal_client.set_interface_measures.assert_awaited_once_with(
+        "page-uuid-1", "el-uuid-1", _MEASURES, interface_uuid="html-uuid-1"
+    )
+    payload = extract_payload(result)
+    assert payload["success"] is True
+    assert payload["data"] == set_result
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("measures", "message"),
+    [
+        (
+            [_MEASURES[0], _MEASURES[0]],
+            "measures: Each measure needs its own id; repeated: open-count.",
+        ),
+        (
+            [{"id": f"m{index}"} for index in range(21)],
+            "measures: List should have at most 20 items after validation, not 21",
+        ),
+        (
+            [_MEASURES[0], "total"],
+            "Input should be a valid dictionary",
+        ),
+    ],
+    ids=["repeated id", "more than 20", "not an object"],
+)
+async def test_set_interface_measures_rejects_invalid_list_before_any_call(
+    portal_session, mock_portal_client, measures, message
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_measures", {**_SET_MEASURES_ARGS, "measures": measures}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert message in payload["error"]["message"]
+    mock_portal_client.set_interface_measures.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("blank", ["interface_uuid", "page_id", "element_id"])
+async def test_set_interface_measures_rejects_blank_ids_before_any_call(
+    portal_session, mock_portal_client, extract_payload, blank
+):
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_measures", {**_SET_MEASURES_ARGS, blank: " "}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == _blank_id_message(blank)
+    mock_portal_client.set_interface_measures.assert_not_awaited()
+
+
+_MEASURE_SOURCE_REFUSED = (
+    "Permission denied for a data source of this element: you can set its "
+    "measures only when you can bind every pipe and table its sources read, as "
+    "list_interface_repos returns them for this interface."
+)
+_MEASURE_REFUSAL = (
+    "Measure total: op must be one of count, sum, avg, min, max, ratio, difference, add"
+)
+_MEASURE_IN_USE_MESSAGE = (
+    "Measures removed or renamed while the page's HTML still uses them: "
+    "open-count, total. Remove their data-pfy-measure or data-pfy-chart bindings "
+    "with write_interface_html, then set the measures again."
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Couldn't find the interface"}]),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError(
+                [{"message": "x", "extensions": {"code": "RESOURCE_NOT_FOUND"}}]
+            ),
+            "No HTML interface has uuid 'html-uuid-1'.",
+        ),
+        (
+            PipefyGraphQLError([{"message": "Permission denied"}]),
+            _MEASURE_SOURCE_REFUSED,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            PortalPermissionError(_PORTAL_PERMISSION_DENIED_MSG),
+            _PORTAL_PERMISSION_DENIED_MSG,
+        ),
+        (
+            MeasureInUseError(("open-count", "total")),
+            _MEASURE_IN_USE_MESSAGE,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": _MEASURE_REFUSAL,
+                        "extensions": {"code": "PIPEFY_RUNTIME"},
+                    }
+                ]
+            ),
+            _MEASURE_REFUSAL,
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": _MEASURE_REFUSAL,
+                        "extensions": {"code": "INVALID_MEASURES"},
+                    }
+                ]
+            ),
+            _MEASURE_REFUSAL,
+        ),
+        (
+            ValueError("Element 'x' is a 'table' element"),
+            "Element 'x' is a 'table' element",
+        ),
+    ],
+    ids=[
+        "unknown interface",
+        "coded not found",
+        "source repo refused",
+        "coded refusal",
+        "interface refused",
+        "measure in use",
+        "measure refused by the api",
+        "invalid measures code",
+        "sdk",
+    ],
+)
+async def test_set_interface_measures_maps_api_errors_for_agents(
+    portal_session, mock_portal_client, extract_payload, error, message
+):
+    mock_portal_client.set_interface_measures = AsyncMock(side_effect=error)
+
+    async with portal_session as session:
+        result = await session.call_tool("set_interface_measures", _SET_MEASURES_ARGS)
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["message"] == message
