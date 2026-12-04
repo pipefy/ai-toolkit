@@ -1,0 +1,45 @@
+# Organization tags
+
+Tags label pipes and database tables in an organization. Each tag belongs to one tag category. These tools read the tags of an organization or of one resource. They also create and change a tag, and add tags to a resource or remove them.
+
+---
+
+## Tools
+
+| Tool | Read-only | Hosted profile | Role |
+|------|-----------|----------------|------|
+| `get_tags` | Yes | Yes | The tags of an organization, grouped by category (`organization_id`, optional `search`). Each tag has `taggedResources.total`. |
+| `get_resource_tags` | Yes | Yes | Every tag of the organization by category, with `onResource` for one pipe or database table (`resource_type`, `resource_uuid`, optional `search`, `first`, `after`). |
+| `create_tag` | No | No | Create a tag (`organization_id`, `name`, optional `description`, `tag_category_uuid`, `visible_to_members`). |
+| `update_tag` | No | No | Change a tag (`tag_uuid` and at least one of `name`, `description`, `tag_category_uuid`, `visible_to_members`). The tool sends only the fields that you give. |
+| `update_resource_tags` | No | No | Add tags to a resource or remove them (`resource_type`, `resource_uuid`, `operation` `ADD` or `REMOVE`, `tag_uuids`). |
+
+The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `update`, `add`, and `remove`. See [parity.md](../../parity.md).
+
+## Identifiers
+
+- `organization_id` takes the organization UUID or the numeric organization id. A numeric id costs one more query to find the UUID.
+- `resource_type` is `pipe`, or `database` for a database table. Case and surrounding spaces do not matter.
+- `resource_uuid` is the UUID of the pipe or the table. The tools reject a numeric pipe id or a table id before the call. For a pipe, read the `uuid` field of `get_pipe`. The table tools do not return the table UUID, so run `execute_graphql` with `{ table(id: "<table_id>") { uuid } }`.
+- `tag_uuid` and `tag_uuids` are tag UUIDs from `get_tags`. A category UUID is the `uuid` of a category in `get_tags`.
+
+## Read the tags of a resource
+
+`get_resource_tags` returns every tag of the organization, not only the tags on the resource. The tags on the resource have `onResource: true`. Pages go over tag categories, and each category lists its tags.
+
+## Add and remove tags
+
+- `ADD` and `REMOVE` change only the tags in `tag_uuids`. Other tags on the resource stay.
+- `REMOVE` takes a tag off the resource. It does not delete the tag.
+- In the result, `tags` lists the tags that the call added or removed. It is not the set of tags that stay on the resource. Read that set with `get_resource_tags`.
+- The change shows in the next `get_resource_tags` (`onResource`) and `get_tags` (`taggedResources.total`) read.
+- When the API returns `success: false` or a non-empty `errors` list, the tool returns an error. `error.details` holds the API `errors` and the `tags` that changed. The API can apply part of the list, so read the tags again before you retry. The CLI prints the same message and exits 1.
+
+## Permissions
+
+The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin. A caller with the admin role on the pipe can read the tags of that pipe and add or remove them. This page does not cover the rules for database tables or for tag create and update.
+
+## Limits
+
+- No tool or CLI command deletes a tag or creates a tag category.
+- `create_tag`, `update_tag`, and `update_resource_tags` are not on the hosted profile (`mcp.pipefy.com`). Use a local server or the CLI for them.
