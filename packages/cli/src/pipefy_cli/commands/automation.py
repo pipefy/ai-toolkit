@@ -635,6 +635,10 @@ def automation_usage(
     """Automation usage for an org in a date range (``get_automations_usage``).
 
     Each row lists its tags, which are the tags of the automation's pipe.
+    Prints the first page of rows and takes no cursor. When
+    ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+    is incomplete. To read each page, run the ``automationsUsageDetails`` query
+    with ``pipefy graphql exec``.
     """
     filter_date = {"from": date_from, "to": date_to}
     filters_obj = parse_json_object(filters, "--filters")

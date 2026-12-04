@@ -51,7 +51,13 @@ def usage_agents(
     sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """AI agent usage for an org (``get_agents_usage``)."""
+    """AI agent usage for an org (``get_agents_usage``).
+
+    Prints the first page of rows and takes no cursor. When
+    ``agents.pageInfo.hasNextPage`` is true, a total by tag from these rows is
+    incomplete. To read each page, run the ``agentsUsageDetails`` query with
+    ``pipefy graphql exec``.
+    """
     filt = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")
 
@@ -83,6 +89,10 @@ def usage_automations(
     """Automation usage for an org (``get_automations_usage``).
 
     Each row lists its tags, which are the tags of the automation's pipe.
+    Prints the first page of rows and takes no cursor. When
+    ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+    is incomplete. To read each page, run the ``automationsUsageDetails`` query
+    with ``pipefy graphql exec``.
     """
     filt = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")

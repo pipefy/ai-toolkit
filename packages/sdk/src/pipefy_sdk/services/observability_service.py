@@ -339,6 +339,10 @@ class ObservabilityService:
     ) -> dict[str, Any]:
         """Get AI agent usage stats for an org within a date range.
 
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``agents.pageInfo.hasNextPage`` is true, a total by tag from these
+        rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.
@@ -374,6 +378,10 @@ class ObservabilityService:
         The schema also accepts a ``tagsUuids`` filter key, but in tests the API
         failed with a server error or ignored it. To filter or group by tag, read
         the ``tags`` on each row.
+
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``automations.pageInfo.hasNextPage`` is true, a total by tag from
+        these rows is incomplete.
 
         Args:
             organization_uuid: Organization UUID, or numeric organization id (string).

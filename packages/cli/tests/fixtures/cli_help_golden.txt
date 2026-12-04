@@ -1296,7 +1296,11 @@ Usage: pipefy automation usage [OPTIONS]
 
  Automation usage for an org in a date range (``get_automations_usage``).
 
- Each row lists its tags, which are the tags of the automation's pipe.
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID or numeric id       │
@@ -4380,6 +4384,11 @@ Usage: pipefy usage agents [OPTIONS]
 
  AI agent usage for an org (``get_agents_usage``).
 
+ Prints the first page of rows and takes no cursor. When
+ ``agents.pageInfo.hasNextPage`` is true, a total by tag from these rows is
+ incomplete. To read each page, run the ``agentsUsageDetails`` query with
+ ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID (or numeric id      │
 │                                        resolvable by SDK).                   │
@@ -4404,7 +4413,11 @@ Usage: pipefy usage automations [OPTIONS]
 
  Automation usage for an org (``get_automations_usage``).
 
- Each row lists its tags, which are the tags of the automation's pipe.
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  [required]                            │
