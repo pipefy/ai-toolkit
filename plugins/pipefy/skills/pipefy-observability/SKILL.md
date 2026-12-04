@@ -35,8 +35,8 @@ Full identifier map: [observability identifiers](https://github.com/pipefy/ai-to
 | `get_ai_agent_log_details` | Yes | Single execution detail for an AI agent log entry. |
 | `get_automation_logs` | Yes | Execution history for an automation (by automation ID). |
 | `get_automation_logs_by_repo` | Yes | Automation logs filtered by pipe. |
-| `get_agents_usage` | Yes | Org-level AI agent execution count and trends. Optional `filters` take the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. Optional `sort` takes `by` and `order`. |
-| `get_automations_usage` | Yes | Org-level automation execution stats, with the same `filters` and `sort` as `get_agents_usage`. |
+| `get_agents_usage` | Yes | Org-level AI agent execution count and trends. Optional `filters` take the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. Optional `sort` takes `by` and `order`. Each row lists its `tags`. |
+| `get_automations_usage` | Yes | Org-level automation execution stats, with the same `filters` and `sort` as `get_agents_usage`. Each row lists its `tags`, which are the tags of the automation's pipe. To filter or group by tag, read the `tags` on each row. The schema also accepts a `tagsUuids` filter key, but in tests the API failed with a server error or ignored it. |
 | `get_automation_execution_metrics` | Yes | Per-automation execution metrics over `FIFTEEN_MINUTES`, `SIXTY_MINUTES`, `TWELVE_HOURS`, or `TWENTY_FOUR_HOURS`; partial success returns `partial_errors` for denied ids. |
 | `get_ai_credit_usage` | Yes | AI credit consumption and remaining balance. |
 | `export_automation_jobs` | No | Trigger async export of automation job history. |

@@ -388,6 +388,11 @@ class ObservabilityService:
     ) -> dict[str, Any]:
         """Get automation usage stats for an org within a date range.
 
+        Each row lists its ``tags``, which are the tags of the automation's pipe.
+        The schema also accepts a ``tagsUuids`` filter key, but in tests the API
+        failed with a server error or ignored it. To filter or group by tag, read
+        the ``tags`` on each row.
+
         Args:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.

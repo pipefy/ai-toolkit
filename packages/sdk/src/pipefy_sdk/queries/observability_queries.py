@@ -184,6 +184,14 @@ GET_AGENTS_USAGE_QUERY = gql(
                         uuid
                         name
                     }
+                    tags {
+                        uuid
+                        name
+                        category {
+                            uuid
+                            name
+                        }
+                    }
                     createdAt
                     updatedAt
                 }
@@ -230,6 +238,14 @@ GET_AUTOMATIONS_USAGE_QUERY = gql(
                     eventRepo {
                         uuid
                         name
+                    }
+                    tags {
+                        uuid
+                        name
+                        category {
+                            uuid
+                            name
+                        }
                     }
                     createdAt
                     updatedAt

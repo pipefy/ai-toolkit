@@ -14,7 +14,7 @@ from pipefy_sdk import (
 from pydantic import ValidationError
 
 from pipefy_cli.commands._automation_filter_help import (
-    USAGE_FILTERS_HELP,
+    AUTOMATIONS_USAGE_FILTERS_HELP,
     USAGE_SORT_HELP,
 )
 from pipefy_cli.commands._common import (
@@ -578,7 +578,9 @@ def automation_usage(
         "--to",
         help="Range end (ISO8601), maps to filter_date.to.",
     ),
-    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
+    filters: str | None = typer.Option(
+        None, "--filters", help=AUTOMATIONS_USAGE_FILTERS_HELP
+    ),
     search: str | None = typer.Option(
         None, "--search", help="Optional free-text search."
     ),
@@ -590,7 +592,10 @@ def automation_usage(
         help="Print machine-readable JSON to stdout.",
     ),
 ) -> None:
-    """Automation usage for an org in a date range (``get_automations_usage``)."""
+    """Automation usage for an org in a date range (``get_automations_usage``).
+
+    Each row lists its tags, which are the tags of the automation's pipe.
+    """
     filter_date = {"from": date_from, "to": date_to}
     filters_obj = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")

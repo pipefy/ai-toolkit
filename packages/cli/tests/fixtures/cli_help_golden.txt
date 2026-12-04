@@ -1274,6 +1274,8 @@ Usage: pipefy automation usage [OPTIONS]
 
  Automation usage for an org in a date range (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID or numeric id       │
 │                                        (resolved like MCP).                  │
@@ -1287,7 +1289,11 @@ Usage: pipefy automation usage [OPTIONS]
 │    --filters                     TEXT  Optional JSON object (FilterParams)   │
 │                                        with the keys action, event, pipes    │
 │                                        (pipe UUIDs), and status. Each key    │
-│                                        takes a list.                         │
+│                                        takes a list. The schema also accepts │
+│                                        tagsUuids, but in tests the API       │
+│                                        failed with a server error or ignored │
+│                                        it. To filter or group by tag, read   │
+│                                        the tags on each row.                 │
 │    --search                      TEXT  Optional free-text search.            │
 │    --sort                        TEXT  Optional JSON object (SortCriteria)   │
 │                                        with the keys by and order.           │
@@ -4376,6 +4382,8 @@ Usage: pipefy usage automations [OPTIONS]
 
  Automation usage for an org (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  [required]                            │
 │ *  --from                        TEXT  [required]                            │
@@ -4383,7 +4391,11 @@ Usage: pipefy usage automations [OPTIONS]
 │    --filters                     TEXT  Optional JSON object (FilterParams)   │
 │                                        with the keys action, event, pipes    │
 │                                        (pipe UUIDs), and status. Each key    │
-│                                        takes a list.                         │
+│                                        takes a list. The schema also accepts │
+│                                        tagsUuids, but in tests the API       │
+│                                        failed with a server error or ignored │
+│                                        it. To filter or group by tag, read   │
+│                                        the tags on each row.                 │
 │    --search                      TEXT                                        │
 │    --sort                        TEXT  Optional JSON object (SortCriteria)   │
 │                                        with the keys by and order.           │

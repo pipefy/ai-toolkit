@@ -269,7 +269,7 @@ class ObservabilityTools:
             sort: dict[str, Any] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipes/status filtering.
+            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. Each row lists its `tags` (`uuid`, `name`, `category`). `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipes/status filtering.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id.
@@ -324,7 +324,9 @@ class ObservabilityTools:
             sort: dict[str, Any] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Get automation usage stats for an org within a date range. Returns total execution count and per-automation breakdown. Same input shape as `get_agents_usage`.
+            """Get automation usage stats for an org within a date range. Returns total execution count and per-automation breakdown. Each row lists its `tags` (`uuid`, `name`, `category`), which are the tags of the automation's pipe. Same input shape as `get_agents_usage`.
+
+            The schema also accepts a `tagsUuids` filter key, but in tests the API failed with a server error or ignored it. To filter or group by tag, read the `tags` on each row.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id.

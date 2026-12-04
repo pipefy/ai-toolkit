@@ -13,6 +13,7 @@ from pipefy_sdk import (
 )
 
 from pipefy_cli.commands._automation_filter_help import (
+    AUTOMATIONS_USAGE_FILTERS_HELP,
     USAGE_FILTERS_HELP,
     USAGE_SORT_HELP,
 )
@@ -72,12 +73,17 @@ def usage_automations(
     organization: str = typer.Option(..., "--organization", "--org"),
     date_from: str = typer.Option(..., "--from"),
     date_to: str = typer.Option(..., "--to"),
-    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
+    filters: str | None = typer.Option(
+        None, "--filters", help=AUTOMATIONS_USAGE_FILTERS_HELP
+    ),
     search: str | None = typer.Option(None, "--search"),
     sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """Automation usage for an org (``get_automations_usage``)."""
+    """Automation usage for an org (``get_automations_usage``).
+
+    Each row lists its tags, which are the tags of the automation's pipe.
+    """
     filt = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")
 
