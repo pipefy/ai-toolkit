@@ -351,6 +351,29 @@ async def test_get_automations_both_none_returns_empty():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filters", "named"),
+    [
+        ({"active": True}, "active"),
+        ({"active": False}, "active"),
+        ({"action_ids": ["move_single_card"]}, "action_ids"),
+        ({"event_id": "scheduler"}, "event_id"),
+        ({"search": "nightly"}, "search"),
+        ({"sort_by": "name"}, "sort_by"),
+        ({"sort_order": "desc"}, "sort_order"),
+    ],
+)
+async def test_get_automations_filter_without_scope_raises(filters, named):
+    executor = mock_executor()
+    service = AutomationService(executor=executor)
+    with pytest.raises(ValueError, match="organization_id or pipe_id") as raised:
+        await service.get_automations(**filters)
+    assert named in str(raised.value)
+    executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_get_automations_transport_error():
     executor = mock_executor(side_effect=PipefyGraphQLError([{"message": "denied"}]))
     service = AutomationService(executor=executor)

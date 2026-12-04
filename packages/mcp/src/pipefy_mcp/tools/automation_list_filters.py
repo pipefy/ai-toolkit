@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from pipefy_sdk import AUTOMATION_EVENT_IDS, AUTOMATION_SORT_BY, AUTOMATION_SORT_ORDER
+from pipefy_sdk import (
+    AUTOMATION_EVENT_IDS,
+    AUTOMATION_SORT_BY,
+    AUTOMATION_SORT_ORDER,
+    unscoped_automation_list_filters,
+)
 from typing_extensions import TypedDict
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
@@ -72,8 +77,24 @@ def parse_automation_list_filters(
     return filters, None
 
 
+def missing_list_scope_error(
+    organization_id: str | None,
+    pipe_id: str | None,
+    filters: AutomationListFilters,
+) -> dict[str, Any] | None:
+    """Return the error payload when a filter is set and no organization or pipe is given."""
+    unscoped = unscoped_automation_list_filters(organization_id, pipe_id, filters)
+    if not unscoped:
+        return None
+    return tool_error(
+        f"Missing 'organization_id' or 'pipe_id': received {unscoped} with no "
+        "scope, expected one of the two when a filter or sort argument is set."
+    )
+
+
 __all__ = [
     "AutomationListFilters",
     "invalid_choice_error",
+    "missing_list_scope_error",
     "parse_automation_list_filters",
 ]

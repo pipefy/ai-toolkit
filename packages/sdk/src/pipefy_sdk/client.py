@@ -1094,6 +1094,10 @@ class PipefyClient:
             search: Free-text match on automation name.
             sort_by: One of ``AUTOMATION_SORT_BY``.
             sort_order: One of ``AUTOMATION_SORT_ORDER``.
+
+        Raises:
+            ValueError: A filter or sort argument is set with no ``organization_id``
+                and no ``pipe_id``.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,

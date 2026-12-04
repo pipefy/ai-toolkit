@@ -7,7 +7,10 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, cast
 
-from pipefy_sdk.automation_list_filters import automation_list_filter_variables
+from pipefy_sdk.automation_list_filters import (
+    automation_list_filter_variables,
+    unscoped_automation_list_filters,
+)
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
     next_simulation_poll_delay,
@@ -275,7 +278,8 @@ class AutomationService:
         the organization is resolved from the pipe. The API caps a page at
         ``AUTOMATIONS_LIST_MAX_PAGE_SIZE`` rules whatever ``first`` says, so read
         ``pageInfo.hasNextPage`` and ``totalCount`` before treating the page as complete.
-        With filters set, ``totalCount`` counts only the matching rules.
+        With filters set, ``totalCount`` counts only the matching rules. With no
+        ``organization_id`` and no ``pipe_id`` the page is empty and no request is sent.
 
         Args:
             organization_id: Organization ID to filter by, if any.
@@ -288,7 +292,26 @@ class AutomationService:
             search: Optional free-text match on automation name.
             sort_by: Optional sort field, one of ``AUTOMATION_SORT_BY``.
             sort_order: Optional sort direction, one of ``AUTOMATION_SORT_ORDER``.
+
+        Raises:
+            ValueError: A filter or sort argument is set with no ``organization_id``
+                and no ``pipe_id``.
         """
+        filters = {
+            "action_ids": action_ids,
+            "event_id": event_id,
+            "active": active,
+            "search": search,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+        }
+        unscoped = unscoped_automation_list_filters(organization_id, pipe_id, filters)
+        if unscoped:
+            raise ValueError(
+                "get_automations cannot filter or sort without a scope: received "
+                f"{unscoped} with no organization_id and no pipe_id, expected "
+                "organization_id or pipe_id."
+            )
         if organization_id is None and pipe_id is None:
             return _empty_automation_page()
 
@@ -303,14 +326,7 @@ class AutomationService:
 
         variables: dict[str, Any] = {
             "organizationId": str(org_id),
-            **automation_list_filter_variables(
-                action_ids=action_ids,
-                event_id=event_id,
-                active=active,
-                search=search,
-                sort_by=sort_by,
-                sort_order=sort_order,
-            ),
+            **automation_list_filter_variables(**filters),
         }
         if first is not None:
             variables["first"] = int(first)

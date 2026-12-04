@@ -18,7 +18,10 @@ from pipefy_sdk.automation_preflight import AutomationPreflightError
 from pydantic import Field, ValidationError
 
 from pipefy_mcp.core.tool_error_envelope import tool_error_message
-from pipefy_mcp.tools.automation_list_filters import parse_automation_list_filters
+from pipefy_mcp.tools.automation_list_filters import (
+    missing_list_scope_error,
+    parse_automation_list_filters,
+)
 from pipefy_mcp.tools.automation_tool_helpers import (
     build_automation_error_payload,
     build_automation_mutation_success_payload,
@@ -180,8 +183,12 @@ class AutomationTools:
             the org from the pipe first, then lists automations. That is two sequential
             API calls; passing ``organization_id`` directly needs one.
 
+            A filter or sort argument needs ``organization_id`` or ``pipe_id``. Without
+            one of them the tool returns an error, because the API cannot list rules
+            with no organization. With no scope and no filter the list is empty.
+
             Args:
-                organization_id: When set, restrict to this organization; omit for no org filter.
+                organization_id: Organization to list. Give it or ``pipe_id``.
                 pipe_id: When set, restrict to this pipe; omit for no pipe filter.
                 first: Page size, 1 to 50 (the API cap). Defaults to 50.
                 after: ``pagination.end_cursor`` from the previous page.
@@ -222,6 +229,9 @@ class AutomationTools:
             )
             if filters_err is not None:
                 return filters_err
+            scope_err = missing_list_scope_error(org, pipe, filters)
+            if scope_err is not None:
+                return scope_err
             cursor = after.strip() if after is not None and after.strip() else None
             try:
                 page = await client.get_automations(

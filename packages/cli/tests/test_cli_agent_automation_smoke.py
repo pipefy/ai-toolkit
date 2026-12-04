@@ -1246,6 +1246,83 @@ def test_automation_list_forwards_listing_filters(
     )
 
 
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--active"],
+        ["--inactive"],
+        ["--action", "move_single_card"],
+        ["--event", "scheduler"],
+        ["--search", "nightly"],
+        ["--sort-by", "name"],
+        ["--sort-order", "desc"],
+    ],
+)
+def test_automation_list_filter_without_scope_is_usage_error(
+    runner: CliRunner, clean_pipefy_env, saved_cwd, oauth_env, flags
+):
+    oauth_env("automation-list-no-scope")
+    mock_client = MagicMock()
+    mock_client.get_automations = AsyncMock()
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        r = runner.invoke(
+            app, ["automation", "list", *flags, "--json"], env={"COLUMNS": "220"}
+        )
+    assert r.exit_code == 2
+    assert "cannot list automations with no organization" in (
+        (r.stderr or "") + r.stdout
+    )
+    mock_client.get_automations.assert_not_called()
+
+
+def test_automation_list_filter_with_pipe_only_reaches_client(
+    runner: CliRunner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("automation-list-pipe-filter")
+    page = {
+        "nodes": [],
+        "totalCount": 0,
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+    }
+    mock_client = MagicMock()
+    mock_client.get_automations = AsyncMock(return_value=page)
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        r = runner.invoke(
+            app, ["automation", "list", "--pipe", "5", "--active", "--json"]
+        )
+    assert r.exit_code == 0, r.stdout + (r.stderr or "")
+    forwarded = mock_client.get_automations.await_args.kwargs
+    assert forwarded["pipe_id"] == "5"
+    assert forwarded["organization_id"] is None
+    assert forwarded["active"] is True
+
+
+def test_automation_list_without_scope_or_filters_prints_empty_page(
+    runner: CliRunner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("automation-list-bare")
+    page = {
+        "nodes": [],
+        "totalCount": 0,
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+    }
+    mock_client = MagicMock()
+    mock_client.get_automations = AsyncMock(return_value=page)
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        r = runner.invoke(app, ["automation", "list", "--json"])
+    assert r.exit_code == 0, r.stdout + (r.stderr or "")
+    assert json.loads(r.stdout)["totalCount"] == 0
+
+
 def test_automation_list_human_prints_table_and_page_counts(
     runner: CliRunner, clean_pipefy_env, saved_cwd, oauth_env
 ):
