@@ -143,8 +143,9 @@ class TableTools:
 
             Returns:
                 On success, a structured payload with ``success``, ``message``, and ``data``
-                (GraphQL ``table`` object: ``id``, ``name``, ``description``, ``table_fields``,
-                ``authorization``). On validation or GraphQL errors, ``success: False`` with an
+                (GraphQL ``table`` object: ``id``, ``uuid``, ``name``, ``description``,
+                ``table_fields``, ``authorization``). The tag tools take ``uuid`` as
+                ``resource_uuid``. On validation or GraphQL errors, ``success: False`` with an
                 ``error`` message.
             """
             client = get_pipefy_client(ctx)

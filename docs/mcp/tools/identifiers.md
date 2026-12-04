@@ -105,5 +105,5 @@ A field is addressed by **slug** for one-off card edits, and by **internal_id** 
 
 ### Tags
 - `get_tags(organization_id)` and `create_tag(organization_id)`: organization UUID or numeric id.
-- `get_resource_tags` and `update_resource_tags`: `resource_uuid` is the pipe or table **UUID**, not a numeric id. A pipe UUID is the `uuid` field of `get_pipe`. For a table UUID, run `execute_graphql` with `{ table(id: "<table_id>") { uuid } }`.
+- `get_resource_tags` and `update_resource_tags`: `resource_uuid` is the pipe or table **UUID**, not a numeric id. A pipe UUID is the `uuid` field of `get_pipe`. A table UUID is the `uuid` field of `get_table`.
 - `tag_uuid`, `tag_uuids`, and `tag_category_uuid` are UUIDs from `get_tags`.

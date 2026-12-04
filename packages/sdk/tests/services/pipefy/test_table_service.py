@@ -50,6 +50,13 @@ async def test_get_table_sends_id_and_returns_payload():
 
 
 @pytest.mark.unit
+def test_get_table_query_selects_the_table_uuid():
+    table = GET_TABLE_QUERY.document.definitions[0].selection_set.selections[0]
+
+    assert "uuid" in {field.name.value for field in table.selection_set.selections}
+
+
+@pytest.mark.unit
 @pytest.mark.asyncio
 async def test_get_table_accepts_alphanumeric_id():
     service, executor = _make_service(

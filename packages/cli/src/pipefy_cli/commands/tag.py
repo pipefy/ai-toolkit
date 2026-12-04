@@ -20,7 +20,8 @@ _ORG_HELP = "Organization UUID or numeric organization id."
 _TYPE_HELP = "Resource type: 'pipe', or 'database' for a database table."
 _RESOURCE_HELP = (
     "UUID of the pipe or table, not its numeric id. A pipe UUID is the `uuid` "
-    "field of `pipefy pipe get`."
+    "field of `pipefy pipe get`. A table UUID is the `uuid` field of "
+    "`pipefy table get`."
 )
 
 

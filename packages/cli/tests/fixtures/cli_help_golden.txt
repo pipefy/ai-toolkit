@@ -4362,7 +4362,8 @@ Usage: pipefy tag add [OPTIONS]
 │                              [required]                                      │
 │ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
 │                              A pipe UUID is the `uuid` field of `pipefy pipe │
-│                              get`.                                           │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
 │                              [required]                                      │
 │ *  --tag               TEXT  Tag UUID to add. Repeat for more tags.          │
 │                              [required]                                      │
@@ -4422,7 +4423,8 @@ Usage: pipefy tag remove [OPTIONS]
 │                              [required]                                      │
 │ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
 │                              A pipe UUID is the `uuid` field of `pipefy pipe │
-│                              get`.                                           │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
 │                              [required]                                      │
 │ *  --tag               TEXT  Tag UUID to remove. Repeat for more tags.       │
 │                              [required]                                      │
@@ -4444,7 +4446,8 @@ Usage: pipefy tag resource [OPTIONS]
 │                                 [required]                                   │
 │ *  --resource          TEXT     UUID of the pipe or table, not its numeric   │
 │                                 id. A pipe UUID is the `uuid` field of       │
-│                                 `pipefy pipe get`.                           │
+│                                 `pipefy pipe get`. A table UUID is the       │
+│                                 `uuid` field of `pipefy table get`.          │
 │                                 [required]                                   │
 │    --search            TEXT     Text to filter by.                           │
 │    --first             INTEGER  Categories per page.                         │

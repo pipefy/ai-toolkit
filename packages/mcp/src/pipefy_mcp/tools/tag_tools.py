@@ -107,9 +107,8 @@ class TagTools:
                 resource_type: `pipe`, or `database` for a database table.
                     Case and surrounding spaces do not matter.
                 resource_uuid: UUID of the pipe or table, not its numeric ID.
-                    Discover via: `get_pipe` (field `uuid`) for a pipe. For a
-                    table, run `execute_graphql` with
-                    `{ table(id: "<table_id>") { uuid } }` (`search_tables`
+                    Discover via: `get_pipe` (field `uuid`) for a pipe, or
+                    `get_table` (field `uuid`) for a table (`search_tables`
                     gives the table ID).
                 search: Optional text that the API uses to filter the tags.
                 first: Number of categories per page (default 50).
@@ -256,9 +255,8 @@ class TagTools:
                 resource_type: `pipe`, or `database` for a database table.
                     Case and surrounding spaces do not matter.
                 resource_uuid: UUID of the pipe or table, not its numeric ID.
-                    Discover via: `get_pipe` (field `uuid`) for a pipe. For a
-                    table, run `execute_graphql` with
-                    `{ table(id: "<table_id>") { uuid } }`.
+                    Discover via: `get_pipe` (field `uuid`) for a pipe, or
+                    `get_table` (field `uuid`) for a table.
                 operation: `ADD` or `REMOVE`. Case and surrounding spaces do
                     not matter.
                 tag_uuids: UUIDs of the tags, at least one. Discover via:

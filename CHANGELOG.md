@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **SDK / MCP / CLI `move_card_to_phase`, refused moves**: when Pipefy refuses a move (`PHASE_TRANSITION_ERROR`), `PipefyClient.move_card_to_phase` raises `PhaseTransitionError`, a `PipefyGraphQLError` subclass that keeps the API's `errors` and adds `current_phase`, `valid_destinations` and `required_fields` (the required fields of that phase that are empty on the card, each with `hidden_by_condition`). The message is the API's text, followed by the valid destinations when the destination is not one of them. Code that matched the old message text needs to match the new one. The MCP tool and `pipefy card move` return `success: false` with the same keys, and `pipefy card move` now exits 1 in text and `--json` alike.
+- **SDK / MCP / CLI `get_table`, table UUID**: `get_table` and `pipefy table get` return the `uuid` of the table. `get_resource_tags` and `update_resource_tags` take it as `resource_uuid`.
 
 ### Changed
 
