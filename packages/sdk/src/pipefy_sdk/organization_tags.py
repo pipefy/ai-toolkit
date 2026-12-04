@@ -1,0 +1,266 @@
+"""Parse tag inputs, and read the result of a tag write on a pipe or a database table."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
+
+from pipefy_sdk.exceptions import PipefyError
+from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
+
+
+class TagResourceType(str, Enum):
+    """The resources that take tags, spelled as ``TagResourceTypeEnum``."""
+
+    PIPE = "pipe"
+    DATABASE = "database"
+
+
+class TagOperation(str, Enum):
+    """``ADD`` puts tags on a resource. ``REMOVE`` takes them off."""
+
+    ADD = "add"
+    REMOVE = "remove"
+
+    @property
+    def mutation_name(self) -> str:
+        """The mutation for this operation, which is also the key of its payload."""
+        if self is TagOperation.ADD:
+            return "addTagsToResource"
+        return "removeTagsFromResource"
+
+
+def parse_tag_name(name: str) -> str:
+    """Return ``name`` without surrounding spaces.
+
+    Raises:
+        ValueError: ``name`` is blank.
+    """
+    stripped = name.strip()
+    if not stripped:
+        raise ValueError(f"name is blank: received {name!r}, expected a tag name")
+    return stripped
+
+
+@dataclass(frozen=True)
+class TaggedResource:
+    """A pipe or a database table, addressed by its UUID."""
+
+    resource_type: TagResourceType
+    resource_uuid: str
+
+    def __post_init__(self) -> None:
+        if not looks_like_uuid(self.resource_uuid):
+            raise ValueError(
+                f"resource_uuid must be a pipe or table UUID: received "
+                f"{self.resource_uuid!r}, expected a value such as "
+                "'550e8400-e29b-41d4-a716-446655440000'. The API does not "
+                "accept a numeric pipe id or a table id here."
+            )
+
+    @classmethod
+    def parse(cls, resource_type: str, resource_uuid: str) -> TaggedResource:
+        """Build from raw text. The type ignores case and surrounding spaces.
+
+        Raises:
+            ValueError: The type is not ``pipe`` or ``database``, or the UUID is
+                not a UUID.
+        """
+        key = resource_type.strip().casefold()
+        try:
+            parsed_type = TagResourceType(key)
+        except ValueError:
+            raise ValueError(
+                f"resource_type must be 'pipe' or 'database': received "
+                f"{resource_type!r}. Use 'database' for a database table."
+            ) from None
+        return cls(parsed_type, resource_uuid.strip())
+
+
+@dataclass(frozen=True)
+class ResourceTagsChange:
+    """Tags to add to one resource or to remove from it."""
+
+    resource: TaggedResource
+    operation: TagOperation
+    tag_uuids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.tag_uuids:
+            raise ValueError(
+                "tag_uuids is empty: received [], expected at least one tag UUID"
+            )
+
+    @classmethod
+    def parse(
+        cls,
+        *,
+        resource_type: str,
+        resource_uuid: str,
+        operation: str,
+        tag_uuids: Sequence[str],
+    ) -> ResourceTagsChange:
+        """Build from raw values. ``operation`` ignores case and surrounding spaces.
+
+        Raises:
+            ValueError: A value has the wrong form: see :meth:`TaggedResource.parse`,
+                an operation other than ``ADD`` or ``REMOVE``, or an empty or
+                blank tag UUID.
+        """
+        resource = TaggedResource.parse(resource_type, resource_uuid)
+        try:
+            parsed_operation = TagOperation(operation.strip().casefold())
+        except ValueError:
+            raise ValueError(
+                f"operation must be 'ADD' or 'REMOVE': received {operation!r}"
+            ) from None
+        return cls(resource, parsed_operation, _parse_tag_uuids(tag_uuids))
+
+    def to_graphql_input(self) -> dict[str, Any]:
+        """The input of ``addTagsToResource`` and ``removeTagsFromResource``."""
+        return {
+            "resourceType": self.resource.resource_type.value,
+            "resourceUuid": self.resource.resource_uuid,
+            "tagsUuids": list(self.tag_uuids),
+        }
+
+
+def _parse_tag_uuids(tag_uuids: Sequence[str]) -> tuple[str, ...]:
+    parsed = []
+    for index, raw in enumerate(tag_uuids):
+        tag_uuid = raw.strip()
+        if not tag_uuid:
+            raise ValueError(
+                f"tag_uuids[{index}] is blank: received {raw!r}, expected a tag UUID"
+            )
+        parsed.append(tag_uuid)
+    return tuple(parsed)
+
+
+@dataclass(frozen=True)
+class TagUpdate:
+    """New values for a tag. ``None`` keeps the current value."""
+
+    tag_uuid: str
+    name: str | None = None
+    description: str | None = None
+    tag_category_uuid: str | None = None
+    visible_to_members: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not self.tag_uuid.strip():
+            raise ValueError(
+                f"tag_uuid is blank: received {self.tag_uuid!r}, expected a tag UUID"
+            )
+        changes = (
+            self.name,
+            self.description,
+            self.tag_category_uuid,
+            self.visible_to_members,
+        )
+        if all(value is None for value in changes):
+            raise ValueError(
+                f"The tag update has nothing to change for tag {self.tag_uuid!r}: "
+                "expected at least one of name, description, tag_category_uuid "
+                "or visible_to_members"
+            )
+        if self.name is not None:
+            parse_tag_name(self.name)
+
+    @classmethod
+    def parse(
+        cls,
+        tag_uuid: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        tag_category_uuid: str | None = None,
+        visible_to_members: bool | None = None,
+    ) -> TagUpdate:
+        """Build from raw values, without the spaces around the UUIDs and the name.
+
+        Raises:
+            ValueError: ``tag_uuid`` or ``name`` is blank, or nothing changes.
+        """
+        return cls(
+            tag_uuid.strip(),
+            name=None if name is None else name.strip(),
+            description=description,
+            tag_category_uuid=(
+                None if tag_category_uuid is None else tag_category_uuid.strip()
+            ),
+            visible_to_members=visible_to_members,
+        )
+
+    def to_graphql_input(self) -> dict[str, Any]:
+        """The ``UpdateTagInput``, with only the fields that change."""
+        optional = {
+            "name": self.name,
+            "description": self.description,
+            "tagCategoryUuid": self.tag_category_uuid,
+            "visibleToMembers": self.visible_to_members,
+        }
+        return {
+            "uuid": self.tag_uuid,
+            **{key: value for key, value in optional.items() if value is not None},
+        }
+
+
+class ResourceTagsNotUpdatedError(PipefyError):
+    """Raised when the API did not apply every tag of a :class:`ResourceTagsChange`.
+
+    ``errors`` holds the API's messages, and ``tags`` the tags that the call
+    added or removed. The API can apply part of the list, so read the tags of
+    the resource again before a retry.
+    """
+
+    def __init__(
+        self,
+        change: ResourceTagsChange,
+        *,
+        errors: tuple[str, ...],
+        tags: tuple[dict[str, Any], ...],
+    ) -> None:
+        self.errors = errors
+        self.tags = tags
+        resource = change.resource
+        message = (
+            f"The API did not {change.operation.value} every tag on "
+            f"{resource.resource_type.value} {resource.resource_uuid}."
+        )
+        if errors:
+            message += " API errors: " + "; ".join(errors) + "."
+        message += " Read the tags of the resource again before you retry."
+        super().__init__(message)
+
+
+def ensure_resource_tags_updated(
+    change: ResourceTagsChange, payload: Mapping[str, Any] | None
+) -> None:
+    """Raise unless the add or remove payload reports that every tag applied.
+
+    Raises:
+        ResourceTagsNotUpdatedError: ``success`` is not true, or ``errors`` is
+            not empty.
+    """
+    result = payload or {}
+    errors = tuple(str(error) for error in result.get("errors") or ())
+    if result.get("success") is True and not errors:
+        return
+    raise ResourceTagsNotUpdatedError(
+        change, errors=errors, tags=tuple(result.get("tags") or ())
+    )
+
+
+__all__ = [
+    "ResourceTagsChange",
+    "ResourceTagsNotUpdatedError",
+    "TagOperation",
+    "TagResourceType",
+    "TagUpdate",
+    "TaggedResource",
+    "ensure_resource_tags_updated",
+    "parse_tag_name",
+]
