@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -281,7 +282,8 @@ def ensure_tag_category_applied(
     """Raise when the created ``tag`` is not in the category that the caller requested.
 
     ``None`` leaves the category to the API, so each category passes. The
-    comparison ignores case and surrounding spaces.
+    comparison is by UUID value, so case, surrounding spaces and braces do
+    not count. A value that is not a UUID is compared as text.
 
     Raises:
         TagCategoryMismatchError: ``tag["tagCategory"]["uuid"]`` is not
@@ -289,13 +291,16 @@ def ensure_tag_category_applied(
     """
     if requested_category_uuid is None:
         return
-    applied_category_uuid = tag["tagCategory"]["uuid"]
-    if (
-        applied_category_uuid.strip().casefold()
-        == requested_category_uuid.strip().casefold()
-    ):
+    if _is_same_uuid(requested_category_uuid, tag["tagCategory"]["uuid"]):
         return
     raise TagCategoryMismatchError(tag, requested_category_uuid=requested_category_uuid)
+
+
+def _is_same_uuid(left: str, right: str) -> bool:
+    try:
+        return uuid.UUID(left.strip()) == uuid.UUID(right.strip())
+    except ValueError:
+        return left.strip().casefold() == right.strip().casefold()
 
 
 __all__ = [

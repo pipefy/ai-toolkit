@@ -156,20 +156,30 @@ def test_ensure_resource_tags_updated_raises_when_errors_come_with_success():
 
 
 @pytest.mark.unit
-def test_ensure_tag_category_applied_raises_when_the_api_used_another_category():
+@pytest.mark.parametrize(
+    "requested",
+    [
+        pytest.param(CATEGORY_UUID, id="another-uuid"),
+        pytest.param(f"{{{CATEGORY_UUID}}}", id="another-uuid-in-braces"),
+        pytest.param("not-a-uuid", id="not-a-uuid"),
+    ],
+)
+def test_ensure_tag_category_applied_raises_when_the_api_used_another_category(
+    requested,
+):
     tag = _created_tag(DEFAULT_CATEGORY_UUID, "Uncategorized")
 
     with pytest.raises(TagCategoryMismatchError) as caught:
-        ensure_tag_category_applied(CATEGORY_UUID, tag)
+        ensure_tag_category_applied(requested, tag)
 
     message = str(caught.value)
     assert TAG_UUID in message
     assert DEFAULT_CATEGORY_UUID in message
     assert "Uncategorized" in message
-    assert CATEGORY_UUID in message
+    assert requested in message
     assert "Do not create the tag again" in message
     assert caught.value.tag == tag
-    assert caught.value.requested_category_uuid == CATEGORY_UUID
+    assert caught.value.requested_category_uuid == requested
 
 
 @pytest.mark.unit
@@ -177,7 +187,9 @@ def test_ensure_tag_category_applied_raises_when_the_api_used_another_category()
     "requested",
     [
         pytest.param(CATEGORY_UUID, id="same-uuid"),
-        pytest.param(f" {CATEGORY_UUID.upper()} ", id="other-case-and-spaces"),
+        pytest.param(CATEGORY_UUID.upper(), id="upper-case"),
+        pytest.param(f" {CATEGORY_UUID} ", id="surrounding-spaces"),
+        pytest.param(f"{{{CATEGORY_UUID}}}", id="braces"),
         pytest.param(None, id="no-category-requested"),
     ],
 )
