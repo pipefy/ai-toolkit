@@ -74,6 +74,13 @@ from pipefy_sdk.models import (
     infer_content_type,
 )
 from pipefy_sdk.models.form import create_form_model
+from pipefy_sdk.organization_tags import (
+    ResourceTagsChange,
+    ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
+    TaggedResource,
+    TagUpdate,
+)
 from pipefy_sdk.phase_transition import (
     PhaseRef,
     PhaseTransitionError,
@@ -225,11 +232,16 @@ __all__ = [
     "PipePhaseSetupError",
     "RecordAttribute",
     "RequiredField",
+    "ResourceTagsChange",
+    "ResourceTagsNotUpdatedError",
+    "TagCategoryMismatchError",
     "RecordFilter",
     "RECORDS_MAX_PAGE_SIZE",
     "RecordOrder",
     "RecordRange",
     "TableRecordTarget",
+    "TaggedResource",
+    "TagUpdate",
     "UpdateAiAgentInput",
     "UpdateAiAutomationInput",
     "UpdateCommentInput",

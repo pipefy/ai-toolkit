@@ -2,7 +2,7 @@
 
 This matrix is the source of truth for **MCP tool ↔ `pipefy` CLI** coverage. Update it whenever MCP tools or CLI commands are added, renamed, or removed.
 
-**Registry source:** `PIPEFY_TOOL_NAMES` in `packages/mcp/src/pipefy_mcp/tools/registry.py` (must stay in sync with this table: **200** tools).
+**Registry source:** `PIPEFY_TOOL_NAMES` in `packages/mcp/src/pipefy_mcp/tools/registry.py` (must stay in sync with this table: **205** tools).
 
 **Later CLI coverage:** areas such as attachments, field conditions, email, audit export, traditional automations, exports/usage, introspection, and raw GraphQL appear as **shipped** below when the matching Typer commands exist in `packages/cli`.
 
@@ -60,6 +60,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `create_table` | `pipefy table create` | shipped | — |
 | `create_table_field` | `pipefy table field create` | shipped | — |
 | `create_table_record` | `pipefy record create` | shipped | — |
+| `create_tag` | `pipefy tag create` | shipped | Organization tag (`--org` UUID or numeric id, `--name`, optional `--description` / `--category` / `--visible-to-members`). When the API saves the tag in a category other than the requested one, the call fails with the tag UUID and that category. No MCP tool or CLI command deletes a tag. Not on the hosted profile. |
 | `create_webhook` | `pipefy webhook create` | shipped | — |
 | `delete_ai_agent` | `pipefy agent delete` | shipped | AI Agents domain. MCP two-step with `confirmation_token`; CLI `--yes` or interactive prompt. |
 | `delete_ai_automation` | `pipefy ai-automation delete` | shipped | AI Automations domain. MCP two-step with `confirmation_token`; CLI `--yes` or interactive prompt. |
@@ -157,12 +158,14 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `get_pipe_reports` | `pipefy report-pipe list` | shipped | Reports domain. |
 | `get_portal` | `pipefy portal get` | shipped | Interfaces schema; read-only; includes `published`. |
 | `get_records` | `pipefy card records` | shipped | Lists, counts and filters the cards of a pipe (``--pipe``, ``--where`` JSON filter, ``--search-term``, ``--phase``, ``--order-by`` JSON, ``--include-fields``, ``--first`` 1 to 50 / ``--after``). For a count, pass ``--first 1`` and read ``totalCount``. |
+| `get_resource_tags` | `pipefy tag resource` | shipped | Every organization tag by category, with `onResource` for one pipe or database table (`--type pipe` or `database`, `--resource` UUID; `--first` / `--after` page over categories). Remote-safe. |
 | `get_start_form_fields` | `pipefy pipe start-form` | shipped | optional ``--required-only``. |
 | `get_table` | `pipefy table get` | shipped | — |
 | `get_table_record` | `pipefy record get` | shipped | — |
 | `get_table_records` | `pipefy record find` | shipped | (omit `field_id`/`field_value` in `--filter`; uses ``--first`` / ``--after``). |
 | `get_table_relations` | `pipefy relation table list` | shipped | ``--ids`` CSV of table-relation IDs (not database ``table_id``). |
 | `get_tables` | `pipefy table list --ids` | shipped | name search uses the same command without ``--ids``. |
+| `get_tags` | `pipefy tag list` | shipped | Organization tags by category (`--org` UUID or numeric id, optional `--search`). Remote-safe. |
 | `get_webhooks` | `pipefy webhook list` | shipped | — |
 | `introspect_mutation` | `pipefy introspect mutation` | shipped | (JSON default; optional `--rich`). |
 | `introspect_query` | `pipefy introspect query` | shipped | — |
@@ -215,10 +218,12 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `update_portal_page` | `pipefy portal page update` | shipped | positional portal + page UUIDs; at least one of `--title`, `--description`, `--index`. |
 | `update_portal_page_layout` | `pipefy portal page layout update` | shipped | `--page-id` + `--layout` JSON only (no portal UUID on the wire). Each row needs a non-empty id, type "row", and children as non-empty strings; `[]` is an empty page. Incomplete rows are rejected before the call. |
 | `update_portal_element` | `pipefy portal element update` | shipped | positional element + page UUIDs; `--type` + full `--metadata` JSON (API replace-all); one of `--data-sources` (replace-all, `'[]'` unlinks) or `--portal-uuid` (keep current bindings). |
+| `update_resource_tags` | `pipefy tag add` / `pipefy tag remove` | shipped | MCP `operation` `ADD` or `REMOVE`; the CLI has one command for each (`--type`, `--resource` UUID, repeatable `--tag`). Only the given tags change. The result `tags` lists the tags that the call changed. `success: false` or API errors fail the call with those errors. Not on the hosted profile. |
 | `update_sub_portal_element` | `pipefy portal sub-portal attach` | shipped | positional portal, element, and sub-portal UUIDs; internal_api `updateSubPortalElement`. |
 | `update_table` | `pipefy table update` | shipped | — |
 | `update_table_field` | `pipefy table field update` | shipped | `--table` recommended; `--label`/`--description`/`--required`/`--options` or `--extra`. |
 | `update_table_record` | `pipefy record update` | shipped | (``--fields`` JSON). |
+| `update_tag` | `pipefy tag update` | shipped | (`--tag` UUID; at least one of `--name`, `--description`, `--category`, `--visible-to-members/--no-visible-to-members`). Sends only the given fields. Not on the hosted profile. |
 | `update_webhook` | `pipefy webhook update` | shipped | — |
 | `upload_attachment_to_card` | `pipefy attachment upload --card` | shipped | (also needs `--organization`, `--field`, `--file`). MCP accepts `file_path` (local) or `file_url` (downloaded, SSRF-guarded); remote-safe via `file_url`, `file_path` rejected on the hosted profile. CLI is local `--file` only. |
 | `upload_attachment_to_table_record` | `pipefy attachment upload --record` | shipped | (same supporting flags as card). |
@@ -239,6 +244,6 @@ for n in m.body:
             print(len(v.args[0].elts))"
 ```
 
-Expect **200** tool names in `PIPEFY_TOOL_NAMES` and **200** data rows in the parity table (excluding the header rows).
+Expect **205** tool names in `PIPEFY_TOOL_NAMES` and **205** data rows in the parity table (excluding the header rows).
 
 When adding or removing an MCP tool, update **this file** and `PIPEFY_TOOL_NAMES` in the same change set.

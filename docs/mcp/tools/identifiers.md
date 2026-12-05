@@ -102,3 +102,8 @@ A field is addressed by **slug** for one-off card edits, and by **internal_id** 
 - HTML interface data sources: `list_interface_repos(organization_id)` takes the **numeric** org id only (a uuid is rejected before the call); `interface_uuid` is the interface UUID; `repo_uuid` and `data_sources[].repoId` are the repo `uuid` from `list_interface_repos`.
 - Relations: `get_pipe_relations(pipe_id)` (numeric pipe id); `get_table_relations(relation_ids)` (table-**relation** ids, not table ids); `create_card_relation(source_id)` = a pipe-relation id from `get_pipe_relations`.
 - Reports: filter `field` values come from `get_pipe_report_filterable_fields`.
+
+### Tags
+- `get_tags(organization_id)` and `create_tag(organization_id)`: organization UUID or numeric id.
+- `get_resource_tags` and `update_resource_tags`: `resource_uuid` is the pipe or table **UUID**, not a numeric id. A pipe UUID is the `uuid` field of `get_pipe`. A table UUID is the `uuid` field of `get_table` or `get_tables`.
+- `tag_uuid`, `tag_uuids`, and `tag_category_uuid` are UUIDs from `get_tags`.
