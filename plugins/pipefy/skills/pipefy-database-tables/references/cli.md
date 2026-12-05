@@ -6,7 +6,7 @@ Destructive operations use `--yes` (no token), only after showing affected data 
 
 | Operation | CLI |
 | ------------ | ----- |
-| `get_tables` | `pipefy table list` |
+| `get_tables` | `pipefy table list --ids ID1,ID2 --json` |
 | `search_tables` | `pipefy table list --name <table_name>` |
 | `get_table` | `pipefy table get <id>` |
 | `create_table` | `pipefy table create` |
