@@ -174,6 +174,7 @@ class TableTools:
             """Load several database tables by ID (same shape as get_table per table).
 
             IDs are **database table** ids, not table-**relation** ids (see ``get_table_relations``).
+            Each table has its ``uuid``, which the tag tools take as ``resource_uuid``.
 
             Args:
                 table_ids: Non-empty list of table IDs.

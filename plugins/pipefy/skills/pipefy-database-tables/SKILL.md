@@ -73,7 +73,7 @@ Organization tags mark a whole table or pipe. Each tag belongs to a tag category
 | `update_tag` | No | Change the name, description, category, or member visibility of a tag. |
 | `update_resource_tags` | No | Add tags to a table or remove tags from it, with `operation` ADD or REMOVE. |
 
-Address a table with `resource_type="database"` and the table UUID, not the `table_id`. The table UUID is the `uuid` field of `get_table`. Tag UUIDs come from `get_tags`.
+Address a table with `resource_type="database"` and the table UUID, not the `table_id`. The table UUID is the `uuid` field of `get_table` or `get_tables`. Tag UUIDs come from `get_tags`.
 
 Operation: `update_resource_tags(resource_type="database", resource_uuid="<table_uuid>", operation="ADD", tag_uuids=["<tag_uuid>"])`
 

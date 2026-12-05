@@ -30,6 +30,7 @@ GET_TABLES_QUERY = gql(
     query GetTables($ids: [ID!]!) {
         tables(ids: $ids) {
             id
+            uuid
             name
             description
             table_fields {

@@ -20,7 +20,7 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 - `organization_id` takes the organization UUID or the numeric organization id. A numeric id costs one more query to find the UUID.
 - `resource_type` is `pipe`, or `database` for a database table. Case and surrounding spaces do not matter.
-- `resource_uuid` is the UUID of the pipe or the table. The tools reject a numeric pipe id or a table id before the call. For a pipe, read the `uuid` field of `get_pipe`. For a table, read the `uuid` field of `get_table`.
+- `resource_uuid` is the UUID of the pipe or the table. The tools reject a numeric pipe id or a table id before the call. For a pipe, read the `uuid` field of `get_pipe`. For a table, read the `uuid` field of `get_table` or `get_tables`.
 - `tag_uuid` and `tag_uuids` are tag UUIDs from `get_tags`. A category UUID is the `uuid` of a category in `get_tags`.
 
 ## Read the tags of a resource
