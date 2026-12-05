@@ -16,10 +16,10 @@
 
 ## Total usage by tag
 
-`pipefy usage agents` and `pipefy usage automations` print the first page of rows and take no cursor. When `pageInfo.hasNextPage` is true in the `--json` output, a total by tag from these rows is incomplete. Read each page with the AutomationsUsagePage document in the skill:
+`pipefy usage agents` and `pipefy usage automations` print the first page of rows and take no cursor. When `pageInfo.hasNextPage` is true in the `--json` output, a total by tag from these rows is incomplete. Read each page with the AutomationsUsagePage document in the skill. For `pipefy usage agents`, replace `automationsUsageDetails` with `agentsUsageDetails` and `automations` with `agents` in that document.
 
 ```bash
 pipefy graphql exec -q '<AutomationsUsagePage document in the skill>' --vars '{"organizationUuid": "<ORG_UUID>", "filterDate": {"from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z"}, "first": 50, "after": null}' --json
 ```
 
-Send the same variables on each page and change only `after`, which takes the `pageInfo.endCursor` of the page before it. Stop when `pageInfo.hasNextPage` is false.
+The variables must select the same rows as the `pipefy usage` command. The example is for a command with no `--filters`, `--search` or `--sort`. If the command has one of them, send its value as `filters`, `search` or `sort` on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query. The page with `after: null` holds the rows that the command printed, so count only the rows of the query. On each page, change only `after`, which takes the `pageInfo.endCursor` of the page before it. Stop when `pageInfo.hasNextPage` is false.

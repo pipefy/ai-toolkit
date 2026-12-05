@@ -71,21 +71,22 @@ query AutomationsUsagePage(
 }
 ```
 
+Variables for the first page of a tool call that has no filter:
+
 ```json
 {
   "organizationUuid": "<organization-uuid>",
   "filterDate": { "from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z" },
-  "filters": { "status": ["active"] },
   "first": 50,
   "after": null
 }
 ```
 
-1. Send the same `organizationUuid`, `filterDate`, `filters`, `search`, and `sort` on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query.
-2. Send `after: null` for the first page. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
+1. The query must count the same rows as the tool call that it continues. Send the organization, the date range, and each `filters`, `search`, and `sort` value of that call. Do not add a filter that the call did not have. If the user asked for a filter, send it on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query.
+2. Send `after: null` for the first page. That page holds the same rows as the tool result, so count only the rows of the query. Count each page one time. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
 3. Stop when `pageInfo.hasNextPage` is false. Then add the `usage` of the rows by tag.
 
-For AI agents, put `agentsUsageDetails` and its `agents` connection in the same query. A toolset without `execute_graphql` reads only the first page.
+For AI agents, the tool is `get_agents_usage`. In the query, replace `automationsUsageDetails` with `agentsUsageDetails` and `automations` with `agents`. A toolset without `execute_graphql` reads only the first page.
 
 **Per-automation execution metrics (rolling window)**  
 1. Call `get_automation_execution_metrics(organization_id=…)` with the numeric org id. Omit `automation_ids` to fetch every automation in the org (optionally narrowed by `repo_id`, `action_ids`, `event_id`, `active`, `search`).  

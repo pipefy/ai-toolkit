@@ -127,23 +127,24 @@ Full identifier map: [observability identifiers](https://github.com/pipefy/ai-to
    }
    ```
 
-   Variables for the first page:
+   Variables for the first page of the call in step 1, which has no filter:
 
    ```json
    {
      "organizationUuid": "<ORG_UUID>",
      "filterDate": { "from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z" },
-     "filters": { "status": ["active"] },
      "first": 50,
      "after": null
    }
    ```
 
-   Send the same `organizationUuid`, `filterDate`, `filters`, `search`, and `sort` on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
+   The query must count the same rows as the call in step 1. Send the organization, the date range, and each `filters`, `search`, and `sort` value of that call. Do not add a filter that the call did not have. If the user asked for a filter, send it on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query.
+
+   Start with `after: null`. That page holds the same rows as step 1, so count only the rows of the query. Count each page one time. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
 
 3. **Add the usage by tag** when `pageInfo.hasNextPage` is false. `totalCount` gives the number of rows to expect.
 
-For AI agents, put `agentsUsageDetails` and its `agents` connection in the same query. If `execute_graphql` is not available, tell the user that the totals cover only the first page.
+For AI agents, start with `get_agents_usage` and read `agents.pageInfo.hasNextPage`. In the query, replace `automationsUsageDetails` with `agentsUsageDetails` and `automations` with `agents`. If `execute_graphql` is not available, tell the user that the totals cover only the first page.
 
 ---
 
