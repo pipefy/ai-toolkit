@@ -18,6 +18,10 @@ from pipefy_sdk.automation_preflight import AutomationPreflightError
 from pydantic import Field, ValidationError
 
 from pipefy_mcp.core.tool_error_envelope import tool_error_message
+from pipefy_mcp.tools.automation_list_filters import (
+    missing_list_scope_error,
+    parse_automation_list_filters,
+)
 from pipefy_mcp.tools.automation_tool_helpers import (
     build_automation_error_payload,
     build_automation_mutation_success_payload,
@@ -104,6 +108,17 @@ class AutomationTools:
             ``event_id`` / ``action_id`` via ``get_automation_events`` and ``get_automation_actions``
             on the target pipe, then call ``create_automation``.
 
+            To copy a recurring (``scheduler``) rule, read ``schedulerCron``,
+            ``scheduler_frequency``, and ``searchFor``. ``responseSchema`` is the
+            schema set for the rule's response. The ``create_automation`` and
+            ``update_automation`` input takes all four under the same names in
+            ``extra_input``. A rule with a different trigger can return
+            ``schedulerCron`` with all fields null. Do not copy that object, because
+            the input requires a string in all five fields. ``action_repo_v2`` is the
+            pipe or table where the action runs (``__typename`` tells which). Send its
+            ``id`` as ``action_repo_id``. ``uuid``, ``url``, ``updatedAt``,
+            ``createdBy``, ``updatedBy``, and ``runsOnlyInProduction`` are read-only.
+
             Args:
                 automation_id: Automation rule ID (non-empty string or positive integer).
 
@@ -143,6 +158,12 @@ class AutomationTools:
             pipe_id: PipefyId | None = None,
             first: int | None = None,
             after: str | None = None,
+            action_ids: list[PipefyId] | None = None,
+            event_id: str | None = None,
+            active: bool | None = None,
+            search: str | None = None,
+            sort_by: str | None = None,
+            sort_order: str | None = None,
         ) -> dict[str, Any]:
             """List one page of traditional automation rules, filtered by organization and/or pipe.
 
@@ -155,17 +176,28 @@ class AutomationTools:
             The API returns at most 50 rules per call. ``pagination.total_count`` is
             the full count; while ``pagination.has_more`` is true, call again with
             ``after=pagination.end_cursor``. An audit is complete only when
-            ``has_more`` is false.
+            ``has_more`` is false. When you set a filter, ``pagination.total_count``
+            counts only the rules that match it.
 
             When only ``pipe_id`` is set (no ``organization_id``), the server resolves
             the org from the pipe first, then lists automations. That is two sequential
             API calls; passing ``organization_id`` directly needs one.
 
+            A filter or sort argument needs ``organization_id`` or ``pipe_id``. Without
+            one of them the tool returns an error, because the API cannot list rules
+            with no organization. With no scope and no filter the list is empty.
+
             Args:
-                organization_id: When set, restrict to this organization; omit for no org filter.
+                organization_id: Organization to list. Give it or ``pipe_id``.
                 pipe_id: When set, restrict to this pipe; omit for no pipe filter.
                 first: Page size, 1 to 50 (the API cap). Defaults to 50.
                 after: ``pagination.end_cursor`` from the previous page.
+                action_ids: Optional action IDs to filter by, such as ``update_card_field`` (the ``action_id`` value of a row); when provided, must be non-empty.
+                event_id: Optional trigger event: card_moved, field_updated, card_created, scheduler, sla_based, card_left_phase, card_inbox_received_email, all_children_in_phase, http_response_received, manually_triggered.
+                active: Optional filter for enabled (true) or disabled (false) automations.
+                search: Optional free-text match on automation name.
+                sort_by: Optional sort field: created_at, name, or updated_at.
+                sort_order: Optional sort direction: asc or desc.
 
             Returns:
                 On success, ``success``, ``message``, ``data`` with this page's automation
@@ -187,6 +219,19 @@ class AutomationTools:
             )
             if size_err is not None:
                 return size_err
+            filters, filters_err = parse_automation_list_filters(
+                action_ids=action_ids,
+                event_id=event_id,
+                active=active,
+                search=search,
+                sort_by=sort_by,
+                sort_order=sort_order,
+            )
+            if filters_err is not None:
+                return filters_err
+            scope_err = missing_list_scope_error(org, pipe, filters)
+            if scope_err is not None:
+                return scope_err
             cursor = after.strip() if after is not None and after.strip() else None
             try:
                 page = await client.get_automations(
@@ -194,6 +239,7 @@ class AutomationTools:
                     pipe_id=pipe,
                     first=page_size,
                     after=cursor,
+                    **filters,
                 )
             except Exception as exc:  # noqa: BLE001
                 return await handle_automation_tool_graphql_error(

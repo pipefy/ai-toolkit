@@ -31,3 +31,9 @@ get_automation_jobs_export export_id=<EXPORT_ID>
 ```text
 get_automation_jobs_export_csv export_id=<EXPORT_ID>
 ```
+
+For a total by tag across pages, run the AutomationsUsagePage document in the skill:
+
+```text
+execute_graphql query="<AutomationsUsagePage document in the skill>" variables={"organizationUuid": "<ORG_UUID>", "filterDate": {"from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z"}, "first": 50, "after": null}
+```

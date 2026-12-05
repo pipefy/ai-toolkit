@@ -145,18 +145,64 @@ class AutomationConditionRecord(TypedDict, total=False):
     expressions_structure: list[Any] | None
 
 
+class AutomationUserRef(TypedDict, total=False):
+    """``createdBy`` / ``updatedBy`` on a full automation rule (no email selected)."""
+
+    id: str
+    name: str
+
+
+# ``action_repo_v2``, the pipe or table where the action runs. Functional form,
+# because a ``__typename`` key in a class body would be name-mangled.
+AutomationActionRepoRef = TypedDict(
+    "AutomationActionRepoRef",
+    {"__typename": str, "id": str, "name": str},
+    total=False,
+)
+
+
+class AutomationSchedulerCronRecord(TypedDict, total=False):
+    """``schedulerCron`` on a scheduler rule."""
+
+    minute: str | None
+    hour: str | None
+    dayOfMonth: str | None
+    month: str | None
+    dayOfWeek: str | None
+
+
+class AutomationSearchConditionRecord(TypedDict, total=False):
+    """One ``searchFor`` condition on a scheduler rule."""
+
+    id: str
+    field: str
+    operation: str
+    value: str | None
+
+
 class AutomationRuleRecord(TypedDict, total=False):
     """Single automation from ``GET_AUTOMATION_QUERY``."""
 
     id: str
+    uuid: str | None
     name: str
+    url: str | None
     active: bool
     event_id: str
     action_id: str
     actionEnabled: bool
     disabledReason: str | None
+    runsOnlyInProduction: bool
     created_at: str | None
+    updatedAt: str | None
+    createdBy: AutomationUserRef | None
+    updatedBy: AutomationUserRef | None
     event_repo: AutomationEventRepoRef | None
+    action_repo_v2: AutomationActionRepoRef | None
+    scheduler_frequency: str | None
+    schedulerCron: AutomationSchedulerCronRecord | None
+    searchFor: list[AutomationSearchConditionRecord] | None
+    responseSchema: Any
     event_params: AutomationEventParamsRecord | None
     action_params: AutomationActionParamsRecord | None
     condition: AutomationConditionRecord | None
