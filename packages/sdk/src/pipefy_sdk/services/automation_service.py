@@ -280,8 +280,8 @@ class AutomationService:
         With filters set, ``totalCount`` counts only the matching rules.
 
         Args:
-            organization_id: Organization ID to filter by, if any.
-            pipe_id: Pipe (repo) ID to filter by, if any.
+            organization_id: Organization to list. Give it or ``pipe_id``.
+            pipe_id: Pipe (repo) to list. Give it or ``organization_id``.
             first: Page size requested from the API (capped server-side at 50).
             after: ``pageInfo.endCursor`` from the previous page.
             action_ids: ``action_id`` values of rows, such as ``update_card_field``.

@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **MCP / CLI usage `filters` and `sort` help**: `get_agents_usage` and `get_automations_usage` named a `pipe` filter key and a `field` and `direction` sort. The API keys are `pipes` (pipe UUIDs), with `action`, `event`, and `status`, each a list, and `by` and `order` for the sort. `pipefy usage agents`, `pipefy usage automations`, and `pipefy automation usage` show the same keys in `--filters` and `--sort` help.
+- **SDK / CLI automation list filters, empty values**: `get_automations`, `get_automation_execution_metrics`, `pipefy automation list`, and `pipefy usage execution-metrics` sent an empty `action_ids` list and a blank `search` to the API as filters. They now leave them out, and they send a search without the spaces around it.
 - **SDK / MCP / CLI automation sort field `updated_at`**: `get_automation_execution_metrics` and `pipefy usage execution-metrics` accepted only `created_at` and `name` for `sort_by`. They now also accept `updated_at`, which the API supports.
 - **Skill `pipefy-observability`, unit of `get_agents_usage`**: the skill and its CLI reference said that `get_agents_usage` and `pipefy usage agents` return an execution count. They return the AI credits that the agents consumed. The execution count is on `get_automations_usage`.
 
