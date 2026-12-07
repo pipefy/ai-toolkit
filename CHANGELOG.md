@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI `get_start_form_fields` and `get_pipe`, field uuid**: each start form field also returns its `uuid`, next to the `id` (slug) and the `internal_id`. It is the same uuid that `get_phase_fields` returns on the start form phase, so a start form field's uuid no longer needs `get_pipe` → `startFormPhaseId` and then `get_phase_fields`. `pipefy pipe start-form` and `pipefy pipe get` print it too.
+
 ## [0.5.9-beta.1] - 2026-12-07
 
 ### Added

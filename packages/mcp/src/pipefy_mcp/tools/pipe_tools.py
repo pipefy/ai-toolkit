@@ -942,7 +942,8 @@ class PipeTools:
                 dict: GraphQL response containing a ``pipe`` object with ``id``, ``name``,
                 ``phases`` (workflow phases in ascending ``index`` order; each
                 includes ``index`` and ``cards_count``),
-                ``labels``, ``start_form_fields``, and related metadata from the API.
+                ``labels``, ``start_form_fields`` (each with ``id`` slug, ``internal_id`` and
+                ``uuid``), and related metadata from the API.
             """
             client = get_pipefy_client(ctx)
             await ctx.debug(f"get_pipe: pipe_id={pipe_id}")
@@ -1252,6 +1253,8 @@ class PipeTools:
             Returns:
                 dict: Contains 'start_form_fields' array with field properties:
                       - id: Field identifier (slug) used when creating cards
+                      - internal_id: Stable numeric-style ID (use for mutations such as field conditions)
+                      - uuid: Field UUID
                       - label: Display name of the field
                       - type: Field type (short_text, select, date, etc.)
                       - required: Whether the field is mandatory

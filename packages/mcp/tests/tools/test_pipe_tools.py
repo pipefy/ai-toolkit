@@ -903,7 +903,17 @@ class TestDirectToolCalls:
                     {"id": "200", "name": "Doing", "cards_count": 4},
                 ],
                 "labels": [],
-                "start_form_fields": [],
+                "start_form_fields": [
+                    {
+                        "id": "priority",
+                        "internal_id": "421234567",
+                        "uuid": "550e8400-e29b-41d4-a716-446655440000",
+                        "label": "Priority",
+                        "required": False,
+                        "type": "select",
+                        "options": ["Low", "High"],
+                    }
+                ],
             }
         }
         mock_pipefy_client.get_pipe = AsyncMock(return_value=sdk_payload)
@@ -980,9 +990,17 @@ class TestDirectToolCalls:
         self, client_session, mock_pipefy_client, pipe_id, extract_payload
     ):
         """get_start_form_fields tool forwards pipe_id and required_only to client."""
-        mock_pipefy_client.get_start_form_fields = AsyncMock(
-            return_value={"start_form_fields": [{"id": "title", "label": "Title"}]}
-        )
+        sdk_payload = {
+            "start_form_fields": [
+                {
+                    "id": "title",
+                    "internal_id": "421234567",
+                    "uuid": "550e8400-e29b-41d4-a716-446655440000",
+                    "label": "Title",
+                }
+            ]
+        }
+        mock_pipefy_client.get_start_form_fields = AsyncMock(return_value=sdk_payload)
         async with client_session as session:
             result = await session.call_tool(
                 "get_start_form_fields",
@@ -993,7 +1011,7 @@ class TestDirectToolCalls:
             str(pipe_id), True
         )
         payload = extract_payload(result)
-        assert "start_form_fields" in payload
+        assert payload["start_form_fields"] == sdk_payload["start_form_fields"]
 
     async def test_update_comment_success(
         self,

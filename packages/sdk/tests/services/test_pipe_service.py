@@ -18,6 +18,7 @@ from pipefy_sdk.queries.pipe_queries import (
     GET_PHASE_FIELDS_QUERY,
     GET_PHASE_QUERY,
     GET_PIPE_QUERY,
+    GET_START_FORM_FIELDS_QUERY,
     SEARCH_PIPES_QUERY,
 )
 from pipefy_sdk.services.pipe_service import PipeService
@@ -121,6 +122,41 @@ async def test_get_pipe_members_returns_members():
     assert result == {"pipe": {"members": mock_members}}, (
         "Expected pipe members response"
     )
+
+
+def _start_form_field_names(query) -> set[str]:
+    pipe = query.document.definitions[0].selection_set.selections[0]
+    fields = next(
+        s for s in pipe.selection_set.selections if s.name.value == "start_form_fields"
+    )
+    return {s.name.value for s in fields.selection_set.selections}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("query", [GET_PIPE_QUERY, GET_START_FORM_FIELDS_QUERY])
+def test_start_form_field_queries_select_the_three_field_ids(query):
+    """The slug, the internal id and the uuid, so a caller needs no get_phase_fields for the uuid."""
+    assert {"id", "internal_id", "uuid"} <= _start_form_field_names(query)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_start_form_fields_returns_the_field_uuid():
+    field = {
+        "id": "priority",
+        "internal_id": "421234567",
+        "uuid": "550e8400-e29b-41d4-a716-446655440000",
+        "label": "Priority",
+        "type": "select",
+        "required": False,
+        "options": ["Low", "High"],
+    }
+    service, executor = _make_service({"pipe": {"start_form_fields": [field]}})
+
+    result = await service.get_start_form_fields(301234568)
+
+    assert executor.execute_query.call_args[0][0] is GET_START_FORM_FIELDS_QUERY
+    assert result == {"start_form_fields": [field]}
 
 
 @pytest.mark.unit
