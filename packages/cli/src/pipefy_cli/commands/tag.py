@@ -157,7 +157,14 @@ def tag_update(
     ),
     name: str | None = typer.Option(None, "--name", "-n"),
     description: str | None = typer.Option(None, "--description"),
-    category: str | None = typer.Option(None, "--category", help="Tag category UUID."),
+    category: str | None = typer.Option(
+        None,
+        "--category",
+        help=(
+            "Tag category UUID (from `pipefy tag list`). Omit it to keep the "
+            "current category."
+        ),
+    ),
     visible_to_members: bool | None = typer.Option(
         None, "--visible-to-members/--no-visible-to-members"
     ),

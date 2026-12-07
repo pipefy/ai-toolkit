@@ -4504,7 +4504,11 @@ Usage: pipefy tag update [OPTIONS]
 │                                                         [required]           │
 │    --name               -n                        TEXT                       │
 │    --description                                  TEXT                       │
-│    --category                                     TEXT  Tag category UUID.   │
+│    --category                                     TEXT  Tag category UUID    │
+│                                                         (from `pipefy tag    │
+│                                                         list`). Omit it to   │
+│                                                         keep the current     │
+│                                                         category.            │
 │    --visible-to-membe…      --no-visible-to-m…                               │
 │    --json               -j                                                   │
 │    --help                                               Show this message    │

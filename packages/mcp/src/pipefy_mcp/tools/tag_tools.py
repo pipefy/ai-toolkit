@@ -236,8 +236,9 @@ class TagTools:
                 tag_uuid: UUID of the tag. Discover via: `get_tags`.
                 name: New tag name.
                 description: New description.
-                tag_category_uuid: New category. Discover via: `get_tags`
-                    (category `uuid`).
+                tag_category_uuid: New category. Omit it to keep the current
+                    category. A blank value is an error. Discover via:
+                    `get_tags` (category `uuid`).
                 visible_to_members: New value of `visibleToMembers`.
             """
             client = get_pipefy_client(ctx)

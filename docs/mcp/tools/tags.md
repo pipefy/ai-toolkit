@@ -11,7 +11,7 @@ Tags label pipes and database tables in an organization. Each tag belongs to one
 | `get_tags` | Yes | Yes | The tags of an organization, grouped by category (`organization_id`, optional `search`). Each tag has `taggedResources.total`. |
 | `get_resource_tags` | Yes | Yes | Every tag of the organization by category, with `onResource` for one pipe or database table (`resource_type`, `resource_uuid`, optional `search`, `first`, `after`). |
 | `create_tag` | No | No | Create a tag (`organization_id`, `name`, optional `description`, `tag_category_uuid`, `visible_to_members`). |
-| `update_tag` | No | No | Change a tag (`tag_uuid` and at least one of `name`, `description`, `tag_category_uuid`, `visible_to_members`). The tool sends only the fields that you give. |
+| `update_tag` | No | No | Change a tag (`tag_uuid` and at least one of `name`, `description`, `tag_category_uuid`, `visible_to_members`). The tool sends only the fields that you give. The tool rejects a blank `tag_category_uuid` before it calls the API. |
 | `update_resource_tags` | No | No | Add tags to a resource or remove them (`resource_type`, `resource_uuid`, `operation` `ADD` or `REMOVE`, `tag_uuids`). |
 
 The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `update`, `add`, and `remove`. See [parity.md](../../parity.md).
