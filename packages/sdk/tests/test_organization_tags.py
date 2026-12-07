@@ -170,6 +170,29 @@ def test_parse_tag_name_rejects_blank_name():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "parse_blank",
+    [
+        lambda: TaggedResource.parse("pipe", "  "),
+        lambda: ResourceTagsChange.parse(
+            resource_type="pipe",
+            resource_uuid=PIPE_UUID,
+            operation="ADD",
+            tag_uuids=["  "],
+        ),
+        lambda: NewTag.parse("  "),
+        lambda: NewTag.parse("Finance", tag_category_uuid="  "),
+        lambda: TagUpdate.parse("  ", name="Finance"),
+        lambda: TagUpdate.parse(TAG_UUID, name="  "),
+        lambda: TagUpdate.parse(TAG_UUID, tag_category_uuid="  "),
+    ],
+)
+def test_parse_error_shows_the_blank_value_as_received(parse_blank):
+    with pytest.raises(ValueError, match=r"received '  '"):
+        parse_blank()
+
+
+@pytest.mark.unit
 def test_ensure_resource_tags_updated_accepts_a_full_success():
     payload = {"success": True, "errors": [], "tags": [{"uuid": TAG_UUID}]}
     assert ensure_resource_tags_updated(_change(), payload) is None

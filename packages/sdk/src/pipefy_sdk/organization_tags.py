@@ -33,6 +33,11 @@ class TagOperation(str, Enum):
         return "removeTagsFromResource"
 
 
+def _strip_unless_blank(raw: str) -> str:
+    # A blank value stays as the caller sent it, so the error can show it.
+    return raw.strip() or raw
+
+
 def parse_tag_name(name: str) -> str:
     """Return ``name`` without surrounding spaces.
 
@@ -98,7 +103,9 @@ class TaggedResource:
             ValueError: The type is not ``pipe`` or ``database``, or the UUID is
                 not a UUID.
         """
-        return cls(parse_tag_resource_type(resource_type), resource_uuid.strip())
+        return cls(
+            parse_tag_resource_type(resource_type), _strip_unless_blank(resource_uuid)
+        )
 
 
 @dataclass(frozen=True)
@@ -140,7 +147,7 @@ class ResourceTagsChange:
         return cls(
             TaggedResource.parse(resource_type, resource_uuid),
             parse_tag_operation(operation),
-            tuple(raw.strip() for raw in tag_uuids),
+            tuple(_strip_unless_blank(raw) for raw in tag_uuids),
         )
 
     def to_graphql_input(self) -> dict[str, Any]:
@@ -194,10 +201,12 @@ class NewTag:
             ValueError: ``name`` or ``tag_category_uuid`` is blank.
         """
         return cls(
-            name.strip(),
+            _strip_unless_blank(name),
             description=description,
             tag_category_uuid=(
-                None if tag_category_uuid is None else tag_category_uuid.strip()
+                None
+                if tag_category_uuid is None
+                else _strip_unless_blank(tag_category_uuid)
             ),
             visible_to_members=visible_to_members,
         )
@@ -253,11 +262,13 @@ class TagUpdate:
                 or nothing changes.
         """
         return cls(
-            tag_uuid.strip(),
-            name=None if name is None else name.strip(),
+            _strip_unless_blank(tag_uuid),
+            name=None if name is None else _strip_unless_blank(name),
             description=description,
             tag_category_uuid=(
-                None if tag_category_uuid is None else tag_category_uuid.strip()
+                None
+                if tag_category_uuid is None
+                else _strip_unless_blank(tag_category_uuid)
             ),
             visible_to_members=visible_to_members,
         )
