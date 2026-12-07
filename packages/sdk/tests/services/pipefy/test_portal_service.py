@@ -3294,6 +3294,40 @@ async def test_set_interface_actions_merges_actions_keeping_sources_and_editable
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_set_interface_actions_sends_back_a_stored_open_start_form_with_default_values() -> (
+    None
+):
+    """A page whose openStartForm pre-fills its form can still take new actions."""
+    prefilled = {
+        **_NEW_REQUEST_ACTION,
+        "defaultValues": [
+            {
+                "fieldId": _REQUEST_AMOUNT_FIELD_UUID,
+                "fieldType": "short_text",
+                "value": "{{current_user.email}}",
+            },
+            {
+                "fieldId": _REQUEST_AMOUNT_FIELD_UUID,
+                "fieldType": "connector",
+                "value": ["1234567"],
+            },
+        ],
+    }
+    service, interfaces_executor = _set_sources_service(
+        _interface_with_sources(
+            metadata={**_HTML_ELEMENT_METADATA, "actions": [prefilled]}
+        )
+    )
+
+    result = await _set_request_actions(service, [prefilled, _APPROVE_ACTION])
+
+    update = interfaces_executor.execute_query.await_args_list[1].args[1]["input"]
+    assert json.loads(update["metadata"])["actions"] == [prefilled, _APPROVE_ACTION]
+    assert result["actions"] == [prefilled, _APPROVE_ACTION]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 @pytest.mark.parametrize("editable", [False, True])
 async def test_set_interface_actions_sets_editable_when_passed(editable: bool) -> None:
     service, interfaces_executor = _set_sources_service(

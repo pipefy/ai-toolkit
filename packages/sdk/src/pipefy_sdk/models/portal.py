@@ -10,8 +10,10 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    JsonValue,
     RootModel,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -423,11 +425,42 @@ class _InterfaceAction(BaseModel):
     action_id: str = Field(alias="actionId", pattern=_ACTION_ID_PATTERN)
 
 
+class StartFormDefaultValue(BaseModel):
+    """A start form field that an ``openStartForm`` action fills when the form opens.
+
+    ``field_id`` is the field's uuid and ``field_type`` its type. ``value`` is a
+    ``{{...}}`` marker for text, email and number fields, an option for select
+    and radio fields, a list of options for a checklist and card ids for a
+    connector. Only the shape is checked here: the API owns the rules on types,
+    values and markers, so it is the one to refuse them.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    field_id: NonBlankStr = Field(alias="fieldId")
+    field_type: NonBlankStr = Field(alias="fieldType")
+    value: JsonValue
+
+    @field_validator("value")
+    @classmethod
+    def value_is_set(cls, value: JsonValue) -> JsonValue:
+        if value is None:
+            msg = "value cannot be null."
+            raise ValueError(msg)
+        return value
+
+
 class OpenStartFormAction(_InterfaceAction):
-    """Opens the start form of ``repo_id``, the repo of one of the element's sources."""
+    """Opens the start form of ``repo_id``, the repo of one of the element's sources.
+
+    ``default_values``, optional, fills start form fields when the form opens.
+    """
 
     kind: Literal["openStartForm"]
     repo_id: NonBlankStr = Field(alias="repoId")
+    default_values: list[StartFormDefaultValue] | None = Field(
+        default=None, alias="defaultValues"
+    )
 
 
 class OpenRecordAction(_InterfaceAction):
@@ -571,6 +604,7 @@ __all__ = [
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",
+    "StartFormDefaultValue",
     "TriggerAutomationAction",
     "UpdatePortalElementInput",
     "UpdatePortalInput",

@@ -784,6 +784,101 @@ async def test_live_set_interface_actions_round_trip_keeps_metadata_and_sources(
     assert stored["editable"] is True
 
 
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_open_start_form_default_values_read_back_as_written(
+    live_portal_service: PortalService,
+) -> None:
+    """An openStartForm with defaultValues is stored and read back whole.
+
+    Skips while the API refuses ``defaultValues``. Writes only the disposable
+    interface, and puts its element's actions, sources and ``editable`` back.
+    """
+    interface_uuid = _require_disposable_html_interface_uuid()
+    page_id, element = await _first_custom_code_element(
+        live_portal_service, interface_uuid
+    )
+    repo = await _first_bindable_repo(live_portal_service, interface_uuid)
+    fields = await live_portal_service.get_interface_repo_fields(
+        repo["uuid"], interface_uuid=interface_uuid
+    )
+    text_field = next(
+        (
+            field
+            for field in fields
+            if not field["archived"] and field["type"] == "short_text"
+        ),
+        None,
+    )
+    if text_field is None:
+        pytest.skip("The first bindable repo has no short_text field to pre-fill.")
+    original_metadata = (
+        element["metadata"] if isinstance(element["metadata"], dict) else {}
+    )
+    original_actions = original_metadata.get("actions") or []
+    sources = [
+        {
+            "id": "live-prefill-records",
+            "name": "Live prefill records",
+            "repoId": repo["uuid"],
+            "fieldKeys": ["title"],
+            "filters": None,
+        }
+    ]
+    actions = [
+        {
+            "actionId": "live-prefilled-new",
+            "kind": "openStartForm",
+            "repoId": repo["uuid"],
+            "defaultValues": [
+                {
+                    "fieldId": text_field["uuid"],
+                    "fieldType": "short_text",
+                    "value": "{{current_user.email}}",
+                }
+            ],
+        }
+    ]
+
+    async def set_actions(wanted: list) -> dict:
+        return await live_portal_service.set_interface_actions(
+            page_id,
+            element["id"],
+            wanted,
+            interface_uuid=interface_uuid,
+            editable=element["editable"],
+        )
+
+    refusal = None
+    try:
+        if original_actions:
+            await set_actions([])
+        await live_portal_service.set_interface_sources(
+            page_id, element["id"], sources, interface_uuid=interface_uuid
+        )
+        try:
+            await set_actions(actions)
+        except (PipefyGraphQLError, ValueError) as exc:
+            refusal = exc
+        else:
+            after = await live_portal_service.get_html_interface(interface_uuid)
+    finally:
+        await set_actions([])
+        await live_portal_service.set_interface_sources(
+            page_id,
+            element["id"],
+            element["dataSources"],
+            interface_uuid=interface_uuid,
+        )
+        if original_actions:
+            await set_actions(original_actions)
+
+    if refusal is not None:
+        pytest.skip(f"The API does not accept defaultValues yet: {refusal}")
+    stored = _stored_element(after, element["id"])
+    assert stored["metadata"]["actions"] == actions
+
+
 async def _put_back_measures_element(
     service: PortalService,
     interface_uuid: str,
