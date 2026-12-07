@@ -13,6 +13,7 @@ from pipefy_sdk import PipefyGraphQLError
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
     PortalPermissionError,
 )
 from pipefy_sdk.models.portal import (
@@ -4120,3 +4121,258 @@ def test_html_interface_set_actions_rejects_blank_id_exit_2(
 
     assert result.exit_code == 2
     mock_client.set_interface_actions.assert_not_called()
+
+
+_CLI_MEASURES = [
+    {"id": "open-count", "label": "Open", "op": "count", "sourceId": "open-requests"},
+    {
+        "id": "all-count",
+        "label": "All",
+        "op": "count",
+        "sourceId": "open-requests",
+    },
+    {
+        "id": "open-share",
+        "label": "Open share",
+        "op": "ratio",
+        "numerator": "open-count",
+        "denominator": "all-count",
+    },
+]
+
+
+def _invoke_set_measures(
+    runner,
+    mock_client,
+    *extra: str,
+    interface_uuid: str = "html-uuid-1",
+    page_id: str = "page-1",
+    element_id: str = "el-1",
+):
+    argv = [
+        "portal",
+        "html-interface",
+        "set-measures",
+        "--interface-uuid",
+        interface_uuid,
+        "--page-id",
+        page_id,
+        "--element-id",
+        element_id,
+    ]
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        return runner.invoke(app, [*argv, *extra])
+
+
+def test_html_interface_set_measures_forwards_parsed_measures(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    """The SDK gets the measure dicts as sent, and the call's result is printed."""
+    oauth_env("html-interface-set-measures")
+    set_result = {"id": "el-1", "uuid": "el-1", "measures": _CLI_MEASURES}
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(return_value=set_result)
+
+    result = _invoke_set_measures(
+        runner, mock_client, "--measures", json.dumps(_CLI_MEASURES), "--json"
+    )
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    assert json.loads(result.stdout) == set_result
+    mock_client.set_interface_measures.assert_awaited_once_with(
+        "page-1", "el-1", _CLI_MEASURES, interface_uuid="html-uuid-1"
+    )
+
+
+def test_html_interface_set_measures_empty_list_removes_them_all(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-measures-empty")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        return_value={"id": "el-1", "uuid": "el-1", "measures": []}
+    )
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    mock_client.set_interface_measures.assert_awaited_once_with(
+        "page-1", "el-1", [], interface_uuid="html-uuid-1"
+    )
+
+
+@pytest.mark.parametrize(
+    ("measures", "fragment"),
+    [
+        ("{}", "JSON array"),
+        (json.dumps([_CLI_MEASURES[0], _CLI_MEASURES[0]]), "own id"),
+    ],
+    ids=["not an array", "repeated id"],
+)
+def test_html_interface_set_measures_rejects_a_bad_list_shape_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env, measures, fragment
+):
+    oauth_env("html-interface-set-measures-invalid")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock()
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", measures)
+
+    assert result.exit_code == 2
+    assert fragment in result.stderr
+    mock_client.set_interface_measures.assert_not_called()
+
+
+def test_html_interface_set_measures_measure_in_use_names_the_ids_exit_1(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    """MEASURE_IN_USE exits non-zero and lists every bound measure id."""
+    oauth_env("html-interface-set-measures-in-use")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        side_effect=MeasureInUseError(["open-count", "open-share"])
+    )
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 1
+    assert result.stderr.strip() == (
+        "Measures removed or renamed while the page's HTML still uses them: "
+        "open-count, open-share. Remove their data-pfy-measure or "
+        "data-pfy-chart bindings with 'portal html-interface write', then set "
+        "the measures again."
+    )
+
+
+def test_html_interface_set_measures_api_refusal_passes_its_message_exit_1(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    """A measure the API refuses keeps the API's own text and exit code."""
+    oauth_env("html-interface-set-measures-api-refusal")
+    message = "Measure open-count: field 'abc' is not in the source's fieldKeys"
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": message}])
+    )
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 1
+    assert message in result.stderr
+
+
+def test_html_interface_set_measures_unknown_interface_shows_clean_message_exit_1(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-measures-not-found")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": "Couldn't find the interface"}])
+    )
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "No HTML interface has uuid 'html-uuid-1'."
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (
+            PipefyGraphQLError([{"message": "Permission denied"}]),
+            "Permission denied for a data source of this element: you can set "
+            "its measures only when you can bind every pipe and table its "
+            "sources read, as 'portal html-interface repos' returns them for "
+            "this interface.",
+        ),
+        (
+            PipefyGraphQLError(
+                [
+                    {
+                        "message": "Permission denied",
+                        "extensions": {"code": "PERMISSION_DENIED"},
+                    }
+                ]
+            ),
+            "Permission denied. Request organization permissions such as "
+            "`create_portal` or `manage_portals` from your admin.",
+        ),
+    ],
+    ids=["source repo refused", "interface refused"],
+)
+def test_html_interface_set_measures_permission_denied_shows_guidance_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env, error, message
+):
+    oauth_env("html-interface-set-measures-denied")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(side_effect=error)
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 2
+    assert result.stderr.strip() == message
+
+
+def test_html_interface_set_measures_grid_interface_names_cli_command_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-measures-grid-interface")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        side_effect=ValueError(
+            "Interface 'html-uuid-1' is not an HTML interface; "
+            "use get_portal to read its elements."
+        )
+    )
+
+    result = _invoke_set_measures(runner, mock_client, "--measures", "[]")
+
+    assert result.exit_code == 2
+    assert result.stderr.strip() == (
+        "Interface 'html-uuid-1' is not an HTML interface; "
+        "use `pipefy portal get` to read its elements."
+    )
+
+
+@pytest.mark.parametrize("blank_id", ["interface_uuid", "page_id", "element_id"])
+def test_html_interface_set_measures_rejects_blank_id_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env, blank_id
+):
+    oauth_env("html-interface-set-measures-blank-id")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock()
+
+    result = _invoke_set_measures(
+        runner, mock_client, "--measures", "[]", **{blank_id: "   "}
+    )
+
+    assert result.exit_code == 2
+    mock_client.set_interface_measures.assert_not_called()
+
+
+def test_html_interface_set_measures_sends_ids_without_surrounding_whitespace(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-measures-padded-ids")
+    mock_client = MagicMock()
+    mock_client.set_interface_measures = AsyncMock(
+        return_value={"id": "el-1", "uuid": "el-1", "measures": []}
+    )
+    result = _invoke_set_measures(
+        runner,
+        mock_client,
+        "--measures",
+        "[]",
+        interface_uuid="  html-uuid-1  ",
+        page_id="  page-1  ",
+        element_id="  el-1  ",
+    )
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    mock_client.set_interface_measures.assert_awaited_once_with(
+        "page-1", "el-1", [], interface_uuid="html-uuid-1"
+    )
