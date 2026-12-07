@@ -93,6 +93,12 @@ class ResourceTagsChange:
             raise ValueError(
                 "tag_uuids is empty: received [], expected at least one tag UUID"
             )
+        for index, tag_uuid in enumerate(self.tag_uuids):
+            if not tag_uuid.strip():
+                raise ValueError(
+                    f"tag_uuids[{index}] is blank: received {tag_uuid!r}, "
+                    "expected a tag UUID"
+                )
 
     @classmethod
     def parse(
@@ -117,7 +123,7 @@ class ResourceTagsChange:
             raise ValueError(
                 f"operation must be 'ADD' or 'REMOVE': received {operation!r}"
             ) from None
-        return cls(resource, parsed_operation, _parse_tag_uuids(tag_uuids))
+        return cls(resource, parsed_operation, tuple(raw.strip() for raw in tag_uuids))
 
     def to_graphql_input(self) -> dict[str, Any]:
         """The input of ``addTagsToResource`` and ``removeTagsFromResource``."""
@@ -126,18 +132,6 @@ class ResourceTagsChange:
             "resourceUuid": self.resource.resource_uuid,
             "tagsUuids": list(self.tag_uuids),
         }
-
-
-def _parse_tag_uuids(tag_uuids: Sequence[str]) -> tuple[str, ...]:
-    parsed = []
-    for index, raw in enumerate(tag_uuids):
-        tag_uuid = raw.strip()
-        if not tag_uuid:
-            raise ValueError(
-                f"tag_uuids[{index}] is blank: received {raw!r}, expected a tag UUID"
-            )
-        parsed.append(tag_uuid)
-    return tuple(parsed)
 
 
 @dataclass(frozen=True)
@@ -169,6 +163,12 @@ class TagUpdate:
             )
         if self.name is not None:
             parse_tag_name(self.name)
+        if self.tag_category_uuid is not None and not self.tag_category_uuid.strip():
+            raise ValueError(
+                f"tag_category_uuid is blank: received {self.tag_category_uuid!r}, "
+                "expected a tag category UUID. Omit tag_category_uuid to keep the "
+                "current category."
+            )
 
     @classmethod
     def parse(
@@ -183,7 +183,8 @@ class TagUpdate:
         """Build from raw values, without the spaces around the UUIDs and the name.
 
         Raises:
-            ValueError: ``tag_uuid`` or ``name`` is blank, or nothing changes.
+            ValueError: ``tag_uuid``, ``name`` or ``tag_category_uuid`` is blank,
+                or nothing changes.
         """
         return cls(
             tag_uuid.strip(),

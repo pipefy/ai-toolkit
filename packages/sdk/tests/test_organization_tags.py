@@ -104,6 +104,22 @@ def test_change_parse_rejects_blank_tag_uuid():
 
 
 @pytest.mark.unit
+def test_change_built_directly_rejects_a_blank_tag_uuid():
+    resource = TaggedResource(TagResourceType.PIPE, PIPE_UUID)
+
+    with pytest.raises(ValueError, match=r"tag_uuids\[0\] is blank: received ''"):
+        ResourceTagsChange(resource, TagOperation.ADD, ("", "  "))
+
+
+@pytest.mark.unit
+def test_tag_update_rejects_a_blank_category():
+    with pytest.raises(
+        ValueError, match=r"tag_category_uuid is blank.*keep the current category"
+    ):
+        TagUpdate.parse("t", tag_category_uuid="  ")
+
+
+@pytest.mark.unit
 def test_tag_update_sends_only_the_given_fields():
     update = TagUpdate.parse(
         f" {TAG_UUID} ", name=" Finance ", visible_to_members=False
