@@ -189,7 +189,7 @@ class AutomationTools:
 
             Args:
                 organization_id: Organization to list. Give it or ``pipe_id``.
-                pipe_id: When set, restrict to this pipe; omit for no pipe filter.
+                pipe_id: Pipe to list. Give it or ``organization_id``. With both, the list holds only the rules of this pipe.
                 first: Page size, 1 to 50 (the API cap). Defaults to 50.
                 after: ``pagination.end_cursor`` from the previous page.
                 action_ids: Optional action IDs to filter by, such as ``update_card_field`` (the ``action_id`` value of a row); when provided, must be non-empty.
