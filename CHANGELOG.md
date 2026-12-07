@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.9-beta.1] - 2026-12-07
+
 ### Added
 
 - **CLI `pipefy portal html-interface set-measures`**: the command behind `PipefyClient.set_interface_measures`, taking `--measures` as the MCP tool takes `measures`. A malformed list exits 2 before any call; a measure the API refuses exits 1 with the API's text, and a measure the published HTML still binds is named in the message. `docs/parity.md`, the MCP to CLI mapping and `references/cli.md` list it.
