@@ -1,9 +1,21 @@
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from _shared.mock_clients import mock_executor
 
 from pipefy_sdk.client import PipefyClient
+from pipefy_sdk.graphql_executor import PipefyGraphQLError
+from pipefy_sdk.phase_transition import PhaseTransitionError
+from pipefy_sdk.queries.card_queries import (
+    GET_CARD_PHASE_AND_FIELD_VALUES_QUERY,
+    MOVE_CARD_TO_PHASE_MUTATION,
+)
+from pipefy_sdk.queries.pipe_config_queries import GET_FIELD_CONDITIONS_QUERY
+from pipefy_sdk.queries.pipe_queries import (
+    GET_PHASE_ALLOWED_MOVES_QUERY,
+    GET_PHASE_FIELDS_QUERY,
+)
 from pipefy_sdk.services.card_service import CardService
 from pipefy_sdk.services.pipe_config_service import PipeConfigService
 from pipefy_sdk.services.pipe_service import PipeService
@@ -926,3 +938,423 @@ async def test_get_records_delegates_every_argument_to_service():
         "1", where, "term", "2", order_by, True, first=10, after="c"
     )
     assert result == expected
+
+
+_NOT_CONNECTED = (
+    "This card can't be moved to this phase, because it's not a valid target "
+    "phase defined in the phase settings."
+)
+_REQUIRED_NOTE = (
+    'Field "Required note" is required! Please fill it and you\'ll be ready to go!'
+)
+_SECOND_REQ = (
+    'Field "Second req" is required! Please fill it and you\'ll be ready to go!'
+)
+
+
+def _api_error(message: str, code: str = "PHASE_TRANSITION_ERROR") -> dict:
+    return {
+        "message": message,
+        "path": ["moveCardToPhase"],
+        "extensions": {"code": code, "correlation_id": "abc-IAD"},
+    }
+
+
+def _move_client(move_error: dict, reads: dict | None = None):
+    """A client over real services whose executor refuses the move with ``move_error``.
+
+    ``reads`` maps each read query to its payload, to an exception to raise, or
+    to a function of the query's variables that returns one of those.
+    The phase's fields and field conditions default to none. Returns
+    (client, executor) so a test can count the calls.
+    """
+    responses = {
+        GET_PHASE_FIELDS_QUERY: {"phase": {"id": "0", "name": "", "fields": []}},
+        GET_FIELD_CONDITIONS_QUERY: {"phase": {"fieldConditions": []}},
+        **(reads or {}),
+    }
+
+    async def execute_query(query, variables):
+        if query is MOVE_CARD_TO_PHASE_MUTATION:
+            raise PipefyGraphQLError([move_error])
+        response = responses[query]
+        if callable(response):
+            response = response(variables)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    executor = mock_executor(side_effect=execute_query)
+    client = PipefyClient.__new__(PipefyClient)
+    client._pipe_service = PipeService(executor=executor)
+    client._card_service = CardService(executor=executor)
+    client._pipe_config_service = PipeConfigService(
+        executor=executor, pipe_service=client._pipe_service
+    )
+    return client, executor
+
+
+def _card_in(phase_id: str, name: str, **values: str) -> dict:
+    return {
+        "card": {
+            "id": "1",
+            "pipe": {"id": "7", "startFormPhaseId": "9"},
+            "current_phase": {"id": phase_id, "name": name},
+            "fields": [
+                {"field": {"id": field_id}, "value": value}
+                for field_id, value in values.items()
+            ],
+        }
+    }
+
+
+def _targets(phase_id: str, *targets: tuple[str, str]) -> dict:
+    return {
+        "phase": {
+            "id": phase_id,
+            "cards_can_be_moved_to_phases": [
+                {"id": tid, "name": tname} for tid, tname in targets
+            ],
+        }
+    }
+
+
+def _phase_b_fields() -> dict:
+    return {
+        "phase": {
+            "id": "11",
+            "name": "B",
+            "fields": [
+                {
+                    "id": "required_note",
+                    "internal_id": "501",
+                    "label": "Required note",
+                    "type": "short_text",
+                    "required": True,
+                },
+                {
+                    "id": "second_req",
+                    "internal_id": "502",
+                    "label": "Second req",
+                    "type": "short_text",
+                    "required": True,
+                },
+                {
+                    "id": "optional_note",
+                    "internal_id": "503",
+                    "label": "Optional note",
+                    "type": "short_text",
+                    "required": False,
+                },
+            ],
+        }
+    }
+
+
+def _hide_second_req() -> dict:
+    return {
+        "phase": {
+            "fieldConditions": [
+                {"id": "fc-1", "actions": [{"phaseFieldId": "502", "actionId": "hide"}]}
+            ]
+        }
+    }
+
+
+def _rules_on(phase_id: str, rules: dict):
+    """Field conditions: ``rules`` on ``phase_id``, none on any other phase."""
+
+    def respond(variables: dict) -> dict:
+        if variables["phaseId"] == phase_id:
+            return rules
+        return {"phase": {"fieldConditions": []}}
+
+    return respond
+
+
+_CARD = GET_CARD_PHASE_AND_FIELD_VALUES_QUERY
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_names_valid_destinations_when_not_connected():
+    error = _api_error(_NOT_CONNECTED)
+    client, _ = _move_client(
+        error,
+        {
+            _CARD: _card_in("10", "A"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("10", ("11", "B")),
+        },
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase(1, 13)
+
+    exc = caught.value
+    assert isinstance(exc, PipefyGraphQLError)
+    assert exc.errors == [error]
+    assert exc.destination_allowed is False
+    assert exc.details() == {
+        "current_phase": {"id": "10", "name": "A"},
+        "valid_destinations": [{"id": "11", "name": "B"}],
+        "required_fields": [],
+    }
+    message = str(exc)
+    assert message.startswith(_NOT_CONNECTED)
+    assert (
+        "Card 1 is in phase 'A' (id 10), which cannot move cards to phase 13. "
+        "Valid destinations from that phase: B (11)." in message
+    )
+    assert "get_phase_allowed_move_targets" in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rule_phase",
+    [
+        # The live API stores a rule created for phase B on the start form (9).
+        "9",
+        "11",
+    ],
+)
+async def test_move_card_to_phase_lists_the_empty_required_fields_and_flags_a_hidden_one(
+    rule_phase,
+):
+    api_text = f"{_REQUIRED_NOTE}, {_SECOND_REQ}"
+    client, _ = _move_client(
+        _api_error(api_text),
+        {
+            # The live API keeps a cleared field with value "" (or "[]" for a list).
+            _CARD: _card_in("11", "B", required_note="", optional_note="x"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("10", "A"), ("12", "C")),
+            GET_PHASE_FIELDS_QUERY: _phase_b_fields(),
+            GET_FIELD_CONDITIONS_QUERY: _rules_on(rule_phase, _hide_second_req()),
+        },
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "12")
+
+    exc = caught.value
+    assert exc.destination_allowed is True
+    assert exc.details()["required_fields"] == [
+        {"id": "required_note", "label": "Required note", "hidden_by_condition": False},
+        {"id": "second_req", "label": "Second req", "hidden_by_condition": True},
+    ]
+    message = str(exc)
+    assert message.startswith(api_text)
+    assert "Valid destinations" not in message
+    assert 'Field "Second req" is required and empty, and a field condition' in message
+    assert (
+        'Field "Required note" is required and empty, and a field condition'
+        not in message
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_leaves_out_a_filled_required_field():
+    client, _ = _move_client(
+        _api_error(_SECOND_REQ),
+        {
+            _CARD: _card_in("11", "B", required_note="done"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("12", "C")),
+            GET_PHASE_FIELDS_QUERY: _phase_b_fields(),
+        },
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "12")
+
+    assert caught.value.details()["required_fields"] == [
+        {"id": "second_req", "label": "Second req", "hidden_by_condition": False}
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_reports_both_reasons_from_one_error():
+    client, _ = _move_client(
+        _api_error(f"{_REQUIRED_NOTE}, {_NOT_CONNECTED}"),
+        {
+            _CARD: _card_in("11", "B", second_req="done"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("10", "A"), ("12", "C")),
+            GET_PHASE_FIELDS_QUERY: _phase_b_fields(),
+        },
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "13")
+
+    assert caught.value.details() == {
+        "current_phase": {"id": "11", "name": "B"},
+        "valid_destinations": [{"id": "10", "name": "A"}, {"id": "12", "name": "C"}],
+        "required_fields": [
+            {
+                "id": "required_note",
+                "label": "Required note",
+                "hidden_by_condition": False,
+            }
+        ],
+    }
+    message = str(caught.value)
+    assert message.startswith(f"{_REQUIRED_NOTE}, {_NOT_CONNECTED}")
+    assert "Valid destinations from that phase: A (10), C (12)." in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_keeps_the_api_error_when_the_reads_fail():
+    error = _api_error(f"{_REQUIRED_NOTE}, {_NOT_CONNECTED}")
+    client, _ = _move_client(error, {_CARD: PipefyGraphQLError([{"message": "boom"}])})
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "13")
+
+    exc = caught.value
+    assert exc.destination_allowed is None
+    assert exc.details() == {
+        "current_phase": None,
+        "valid_destinations": None,
+        "required_fields": None,
+    }
+    assert str(exc) == f"{_REQUIRED_NOTE}, {_NOT_CONNECTED}"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_logs_and_leaves_destinations_unknown_when_targets_fail(
+    caplog,
+):
+    client, _ = _move_client(
+        _api_error(_NOT_CONNECTED),
+        {
+            _CARD: _card_in("10", "A"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: PipefyGraphQLError([{"message": "boom"}]),
+        },
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger="pipefy_sdk.client"),
+        pytest.raises(PhaseTransitionError) as caught,
+    ):
+        await client.move_card_to_phase("1", "13")
+
+    exc = caught.value
+    assert exc.details() == {
+        "current_phase": {"id": "10", "name": "A"},
+        "valid_destinations": None,
+        "required_fields": [],
+    }
+    assert str(exc) == _NOT_CONNECTED
+    assert [r.levelno for r in caplog.records] == [logging.INFO]
+    assert "move targets of phase 10" in caplog.records[0].getMessage()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_leaves_required_fields_unknown_when_the_fields_fail(
+    caplog,
+):
+    client, _ = _move_client(
+        _api_error(_REQUIRED_NOTE),
+        {
+            _CARD: _card_in("11", "B"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("12", "C")),
+            GET_PHASE_FIELDS_QUERY: PipefyGraphQLError([{"message": "boom"}]),
+        },
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger="pipefy_sdk.client"),
+        pytest.raises(PhaseTransitionError) as caught,
+    ):
+        await client.move_card_to_phase("1", "12")
+
+    assert caught.value.details()["required_fields"] is None
+    assert [r.levelno for r in caplog.records] == [logging.INFO]
+    assert "fields of phase 11" in caplog.records[0].getMessage()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_leaves_hidden_unknown_when_the_conditions_fail(
+    caplog,
+):
+    client, _ = _move_client(
+        _api_error(_REQUIRED_NOTE),
+        {
+            _CARD: _card_in("11", "B", second_req="done"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("12", "C")),
+            GET_PHASE_FIELDS_QUERY: _phase_b_fields(),
+            GET_FIELD_CONDITIONS_QUERY: PipefyGraphQLError([{"message": "boom"}]),
+        },
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger="pipefy_sdk.client"),
+        pytest.raises(PhaseTransitionError) as caught,
+    ):
+        await client.move_card_to_phase("1", "12")
+
+    assert caught.value.details()["required_fields"] == [
+        {"id": "required_note", "label": "Required note", "hidden_by_condition": None}
+    ]
+    assert str(caught.value) == _REQUIRED_NOTE
+    assert "field conditions of phase 11" in caplog.records[0].getMessage()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_leaves_phase_unknown_when_the_card_has_none():
+    client, executor = _move_client(
+        _api_error(_REQUIRED_NOTE),
+        {_CARD: {"card": {"id": "1", "current_phase": None, "fields": []}}},
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "12")
+
+    assert caught.value.details() == {
+        "current_phase": None,
+        "valid_destinations": None,
+        "required_fields": None,
+    }
+    assert executor.execute_query.await_count == 2
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_keeps_the_api_text_when_already_in_the_phase():
+    # The live API answers a move to the card's own phase with this text and code.
+    already = "The card is already in the destination phase."
+    client, _ = _move_client(
+        _api_error(already),
+        {
+            _CARD: _card_in("11", "B"),
+            GET_PHASE_ALLOWED_MOVES_QUERY: _targets("11", ("12", "C")),
+        },
+    )
+
+    with pytest.raises(PhaseTransitionError) as caught:
+        await client.move_card_to_phase("1", "11")
+
+    exc = caught.value
+    assert exc.already_in_destination is True
+    assert str(exc) == already
+    assert exc.details()["required_fields"] == []
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_move_card_to_phase_reraises_other_errors_without_reading():
+    error = _api_error("Permission denied", code="PERMISSION_DENIED")
+    client, executor = _move_client(error)
+
+    with pytest.raises(PipefyGraphQLError) as caught:
+        await client.move_card_to_phase("1", "13")
+
+    assert type(caught.value) is PipefyGraphQLError
+    assert caught.value.errors == [error]
+    assert executor.execute_query.await_count == 1

@@ -281,6 +281,47 @@ GET_FIELD_CONDITION_QUERY = gql(
     """
 )
 
+PHASE_REPO_ID_QUERY = gql(
+    """
+    query ($phaseId: ID!) {
+        phase(id: $phaseId) {
+            repo_id
+        }
+    }
+    """
+)
+
+FIELD_CONDITION_REPO_ID_QUERY = gql(
+    """
+    query ($id: ID!) {
+        fieldCondition(id: $id) {
+            phase {
+                repo_id
+            }
+        }
+    }
+    """
+)
+
+PIPE_FIELD_SLUGS_QUERY = gql(
+    """
+    query ($pipeId: ID!) {
+        pipe(id: $pipeId) {
+            start_form_fields {
+                id
+                internal_id
+            }
+            phases {
+                fields {
+                    id
+                    internal_id
+                }
+            }
+        }
+    }
+    """
+)
+
 __all__ = [
     "CLONE_PIPE_MUTATION",
     "CREATE_FIELD_CONDITION_MUTATION",
@@ -293,8 +334,11 @@ __all__ = [
     "DELETE_PHASE_FIELD_MUTATION",
     "DELETE_PHASE_MUTATION",
     "DELETE_PIPE_MUTATION",
+    "FIELD_CONDITION_REPO_ID_QUERY",
     "GET_FIELD_CONDITION_QUERY",
     "GET_FIELD_CONDITIONS_QUERY",
+    "PHASE_REPO_ID_QUERY",
+    "PIPE_FIELD_SLUGS_QUERY",
     "UPDATE_FIELD_CONDITION_MUTATION",
     "UPDATE_LABEL_MUTATION",
     "UPDATE_PHASE_FIELD_MUTATION",

@@ -12,6 +12,7 @@ from pipefy_sdk.models.portal import (
     DeletePortalElementInput,
     InterfaceActions,
     InterfaceDataSources,
+    InterfaceMeasures,
     PortalColor,
     PortalElementType,
     PortalVisibility,
@@ -30,8 +31,10 @@ from pipefy_mcp.tools.introspection_tool_helpers import (
 from pipefy_mcp.tools.portal_tool_helpers import (
     finalize_internal_api_mutation,
     interface_actions_validation_error,
+    interface_measures_validation_error,
     interface_sources_validation_error,
     map_interface_action_error_to_message,
+    map_interface_measure_error_to_message,
     map_interface_source_error_to_message,
     map_portal_error_to_message,
     plan_portal_element_delete_confirmation,
@@ -162,8 +165,10 @@ class PortalTools:
             tag/attribute/CSS construct with its violation code, the full
             error-code list, ``dataPfyVocabulary`` (what each ``data-pfy-*``
             attribute does, for most which element it goes on, and the value it
-            takes), the filter-tree format (a worked example plus the operators
-            each field type supports), and content-size and nesting limits. The
+            takes), ``customElements`` (custom elements a page may use beyond
+            ``allowedTags``; returned even without ``include_design_system``),
+            the filter-tree format (a worked example plus the operators each
+            field type supports), and content-size and nesting limits. The
             rules are the same for every organization. The response includes
             both ``result`` (pretty-printed JSON string) and ``data`` (parsed
             dict) for convenience.
@@ -321,6 +326,9 @@ class PortalTools:
             element's ``metadata.actions`` fails the API's checks: it names a
             source the list drops, or a page or automation that was deleted.
             Change or drop that action with ``set_interface_actions`` first.
+            It is refused too while a measure in ``metadata.measures`` names a
+            source the list drops: change or drop it with
+            ``set_interface_measures`` first.
             Returns the element ``uuid`` and the ``dataSources`` as sent,
             once the update reports success; they are not read back. Call
             ``get_interface_html`` for the stored sources.
@@ -466,6 +474,108 @@ class PortalTools:
                 )
             return build_success_payload(element, include_parsed=True)
 
+        @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False), meta=REMOTE)
+        async def set_interface_measures(
+            ctx: Context,
+            interface_uuid: str,
+            page_id: str,
+            element_id: str,
+            measures: list[dict[str, Any]],
+        ) -> dict[str, Any]:
+            """Replace the measures an HTML interface's customCode element can show.
+
+            Declare measures after ``set_interface_sources`` and before writing
+            HTML that binds them, as ``get_interface_html_guidelines`` describes;
+            the API refuses a write that binds an undeclared id
+            (``UNKNOWN_MEASURE``). The list replaces the element's measures
+            (``[]`` removes them all) and is stored as ``metadata.measures``; the
+            element's sources, actions and other settings are kept. Each measure
+            has ``id`` (1 to 64 letters, digits, underscores or hyphens, unique
+            within the element), ``label`` and ``op``:
+
+            - ``count``: ``sourceId``, the ``id`` of one of the element's
+              sources. Example: ``{"id": "open-count", "label": "Open requests",
+              "op": "count", "sourceId": "open-requests"}``.
+            - ``sum``, ``avg``, ``min`` or ``max``: ``sourceId`` as above and
+              ``field``, a key in that source's ``fieldKeys``: a numeric field
+              uuid. ``min`` and ``max`` also take date, datetime and due date
+              fields and the keys ``created_at``, ``updated_at``, ``finished_at``
+              and ``due_date``.
+              Example: ``{"id": "total", "label": "Total amount", "op": "sum",
+              "sourceId": "open-requests", "field": "<field uuid>"}``.
+            - ``ratio``: ``numerator`` and ``denominator``, each the ``id`` of
+              another measure.
+            - ``difference``: ``of``, exactly two measure ids; the value is the
+              first minus the second. Example: ``{"id": "gap", "label": "Gap",
+              "op": "difference", "of": ["total", "open-count"]}``.
+            - ``add``: ``of``, two or more measure ids.
+
+            A base measure (``count``, ``sum``, ``avg``, ``min``, ``max``) may also
+            carry ``filter``, singular: a filter tree in the format of a data
+            source's filters, plus the measure rules that
+            ``get_interface_html_guidelines`` describes (for example, every
+            column must be in the source's ``fieldKeys``).
+            The API refuses an unknown key (``filters`` is one) and says which
+            measure broke which rule; read its message and send the whole list
+            again. At most 20 measures.
+
+            The API checks measures against the element's current sources and
+            refuses to drop or rename a measure the published HTML still binds,
+            so set the sources first, even if the user asks for the measures
+            first: a measure that reads a source passes only with a ``sourceId``
+            of an already saved source (one that combines other measures, such
+            as ``ratio``, has no ``sourceId``).
+            To remove or rename a measure the HTML uses, write the HTML without
+            its binding first.
+            A stored action that no longer passes the API's checks blocks every
+            save of the element: fix it with ``set_interface_actions`` first.
+
+            Returns the element ``uuid`` and the ``measures`` as sent, once the
+            update reports success; they are not read back. Call
+            ``get_interface_html`` for the stored ``metadata.measures``.
+
+            Args:
+                interface_uuid: The HTML interface's uuid.
+                page_id: Page holding the element.
+                element_id: The page's customCode element.
+                measures: The element's complete measure list.
+            """
+            client = get_pipefy_client(ctx)
+            cleaned, err = validate_tool_ids(
+                {
+                    "interface_uuid": interface_uuid,
+                    "page_id": page_id,
+                    "element_id": element_id,
+                }
+            )
+            if err is not None:
+                return err
+            interface_uuid = cleaned["interface_uuid"]
+            page_id = cleaned["page_id"]
+            element_id = cleaned["element_id"]
+            try:
+                parsed = InterfaceMeasures.model_validate(measures)
+            except ValidationError as exc:
+                return interface_measures_validation_error(exc)
+            await ctx.debug(
+                f"set_interface_measures: element_id={element_id}, "
+                f"measures={len(parsed.root)}"
+            )
+            try:
+                element = await client.set_interface_measures(
+                    page_id, element_id, parsed.root, interface_uuid=interface_uuid
+                )
+            except Exception as exc:  # noqa: BLE001
+                return build_error_payload(
+                    map_interface_measure_error_to_message(
+                        exc,
+                        not_found_message=(
+                            f"No HTML interface has uuid '{interface_uuid}'."
+                        ),
+                    )
+                )
+            return build_success_payload(element, include_parsed=True)
+
         @mcp.tool(
             annotations=ToolAnnotations(readOnlyHint=True),
             meta=REMOTE,
@@ -521,7 +631,8 @@ class PortalTools:
 
             Returns uuid, name, visibility, ``contentModeHtml``, and pages (each
             with elements carrying ``dataSources``, ``metadata`` (a customCode
-            element's declared actions are ``metadata.actions``), ``editable`` and
+            element's declared actions are ``metadata.actions`` and its measures
+            ``metadata.measures``), ``editable`` and
             ``htmlDocument``: ``content``, ``contentHash``, ``createdAt``). Raises
             on a grid-layout interface; use
             ``get_portal`` for those. The response includes both ``result``
@@ -562,11 +673,13 @@ class PortalTools:
             """Write and publish the HTML of an HTML interface's ``customCode`` element.
 
             Call ``get_interface_html_guidelines`` first: it returns the allowed
-            tags and attributes, every forbidden construct with its violation code,
-            the ``data-pfy-*`` vocabulary, and the filter-tree format. Read the
-            element with ``get_interface_html`` before writing to it, since this
-            replaces its whole document. On ``HTML_VALIDATION_FAILED``, nothing is
-            stored; fix every listed violation and retry with the corrected HTML.
+            tags and attributes, ``customElements`` (custom elements a page may
+            use beyond ``allowedTags``), every forbidden construct with its
+            violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
+            format. Read the element with ``get_interface_html`` before writing
+            to it, since this replaces its whole document. On
+            ``HTML_VALIDATION_FAILED``, nothing is stored; fix every listed
+            violation and retry with the corrected HTML.
 
             A ``data-pfy-action`` runs only an action declared in the element's
             ``metadata.actions``, so declare actions with ``set_interface_actions``
@@ -621,14 +734,16 @@ class PortalTools:
             """Create an HTML interface and write its first page in one call.
 
             Call ``get_interface_html_guidelines`` first: it returns the allowed
-            tags and attributes, every forbidden construct with its violation code,
-            the ``data-pfy-*`` vocabulary, and the filter-tree format. Fix every
-            listed violation before retrying; this is two API calls under the
-            hood (create, then write), so a validation failure on the second
-            leaves the interface created with a blank page. The error then
-            includes ``uuid``, ``page_id`` and ``element_id``: retry the write
-            with ``write_interface_html`` using those ids, instead of calling
-            this tool again, which would create a second, orphaned interface.
+            tags and attributes, ``customElements`` (custom elements a page may
+            use beyond ``allowedTags``), every forbidden construct with its
+            violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
+            format. Fix every listed violation before retrying; this is two API
+            calls under the hood (create, then write), so a validation failure
+            on the second leaves the interface created with a blank page. The
+            error then includes ``uuid``, ``page_id`` and ``element_id``: retry
+            the write with ``write_interface_html`` using those ids, instead of
+            calling this tool again, which would create a second, orphaned
+            interface.
 
             ``data_sources`` binds the page's one element, which is always
             ``customCode`` (optional; omit for none): ``{"id", "name", "repoId",
@@ -643,6 +758,13 @@ class PortalTools:
               ``get_interface_html_guidelines`` describes, or null.
 
             At most 10 sources.
+
+            Measures are declared on the created element, and the API refuses a
+            write that binds an undeclared measure (``UNKNOWN_MEASURE``). To
+            create a page with charts, leave the measure bindings out of
+            ``html`` here, declare the measures with ``set_interface_measures``
+            using the page and element uuids this returns, then write the whole
+            HTML with ``write_interface_html``.
 
             Actions are declared on the created element, so a ``data-pfy-action``
             in ``html`` runs no action until ``set_interface_actions`` declares it,

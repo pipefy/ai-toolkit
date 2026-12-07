@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -162,6 +163,25 @@ class HtmlValidationError(PipefyError):
         super().__init__(
             "HTML validation failed: "
             + " ".join(violation.message for violation in violations)
+        )
+
+
+class MeasureInUseError(PipefyError):
+    """Raised when the API refuses a list that drops or renames bound measures.
+
+    The error code is ``MEASURE_IN_USE``: the published HTML still binds them.
+    Nothing was stored. ``measure_ids`` lists the measures to unbind first, at
+    least one.
+    """
+
+    def __init__(self, measure_ids: Sequence[str]) -> None:
+        if not measure_ids:
+            raise ValueError("MeasureInUseError needs at least one measure id.")
+        self.measure_ids = tuple(measure_ids)
+        super().__init__(
+            "Measures still bound by the published HTML: "
+            + ", ".join(measure_ids)
+            + "."
         )
 
 

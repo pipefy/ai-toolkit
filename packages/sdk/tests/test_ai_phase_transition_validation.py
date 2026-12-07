@@ -1,10 +1,4 @@
-"""Unit tests for phase_transition_helpers (error-path enrichment for move-card flows).
-
-These helpers run on the **error** side of automation and agent mutations — they either
-return ``None`` (to surface the raw API error) or an enriched payload that lists valid
-destination phases. A regression here is invisible to the happy path but directly
-degrades the actionable error messages that agents and humans rely on.
-"""
+"""Tests for ``pipefy_sdk.ai_phase_transition_validation``."""
 
 from __future__ import annotations
 
@@ -12,14 +6,10 @@ import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
 from pipefy_sdk import PipefyClient
 from pipefy_sdk.ai_phase_transition_validation import (
     collect_ai_behavior_move_transition_problems,
-)
-
-from pipefy_mcp.core.tool_error_envelope import tool_error_message
-from pipefy_mcp.tools.phase_transition_helpers import (
-    try_enrich_move_card_to_phase_failure,
 )
 
 
@@ -29,127 +19,6 @@ def mock_client():
     client.get_card = AsyncMock()
     client.get_phase_allowed_move_targets = AsyncMock()
     return client
-
-
-# ---------------------------------------------------------------------------
-# try_enrich_move_card_to_phase_failure
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.anyio
-async def test_enrich_returns_none_when_get_card_raises(mock_client):
-    mock_client.get_card.side_effect = Exception("network")
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert result is None
-    mock_client.get_phase_allowed_move_targets.assert_not_called()
-
-
-@pytest.mark.anyio
-async def test_enrich_logs_debug_when_get_card_raises(mock_client, caplog):
-    caplog.set_level(logging.DEBUG, logger="pipefy_mcp.tools.phase_transition_helpers")
-    mock_client.get_card.side_effect = Exception("network")
-    await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert "get_card failed" in caplog.text
-
-
-@pytest.mark.anyio
-async def test_enrich_returns_none_when_current_phase_missing(mock_client):
-    mock_client.get_card.return_value = {"card": {"id": "c1"}}  # no current_phase
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert result is None
-    mock_client.get_phase_allowed_move_targets.assert_not_called()
-
-
-@pytest.mark.anyio
-async def test_enrich_returns_none_when_phase_query_raises(mock_client):
-    mock_client.get_card.return_value = {
-        "card": {"id": "c1", "current_phase": {"id": "src-phase", "name": "Src"}}
-    }
-    mock_client.get_phase_allowed_move_targets.side_effect = Exception("gql fail")
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert result is None
-
-
-@pytest.mark.anyio
-async def test_enrich_logs_debug_when_phase_query_raises(mock_client, caplog):
-    caplog.set_level(logging.DEBUG, logger="pipefy_mcp.tools.phase_transition_helpers")
-    mock_client.get_card.return_value = {
-        "card": {"id": "c1", "current_phase": {"id": "src-phase", "name": "Src"}}
-    }
-    mock_client.get_phase_allowed_move_targets.side_effect = Exception("gql fail")
-    await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert "get_phase_allowed_move_targets failed" in caplog.text
-    assert "src-phase" in caplog.text
-
-
-@pytest.mark.anyio
-async def test_enrich_returns_none_when_destination_is_allowed(mock_client):
-    """If the destination is actually allowed, the original API error wasn't a transition issue."""
-    mock_client.get_card.return_value = {
-        "card": {"id": "c1", "current_phase": {"id": "src-phase", "name": "Src"}}
-    }
-    mock_client.get_phase_allowed_move_targets.return_value = {
-        "phase": {
-            "cards_can_be_moved_to_phases": [{"id": "p-dest", "name": "OK"}],
-        }
-    }
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-dest"
-    )
-    assert result is None
-
-
-@pytest.mark.anyio
-async def test_enrich_builds_structured_error_with_valid_destinations(mock_client):
-    mock_client.get_card.return_value = {
-        "card": {
-            "id": "c1",
-            "current_phase": {"id": "src-phase", "name": "Inbox"},
-        }
-    }
-    allowed = [{"id": "p-ok", "name": "Doing"}]
-    mock_client.get_phase_allowed_move_targets.return_value = {
-        "phase": {"cards_can_be_moved_to_phases": allowed},
-    }
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-bad"
-    )
-    assert result is not None
-    assert result["success"] is False
-    em = tool_error_message(result)
-    assert "Inbox" in em
-    assert "p-bad" in em
-    assert "Doing (p-ok)" in em
-    assert result["valid_destinations"] == allowed
-    assert result["current_phase"] == {"id": "src-phase", "name": "Inbox"}
-
-
-@pytest.mark.anyio
-async def test_enrich_falls_back_to_id_label_when_phase_has_no_name(mock_client):
-    mock_client.get_card.return_value = {
-        "card": {"id": "c1", "current_phase": {"id": "src-phase"}}
-    }
-    mock_client.get_phase_allowed_move_targets.return_value = {
-        "phase": {"cards_can_be_moved_to_phases": []},
-    }
-    result = await try_enrich_move_card_to_phase_failure(
-        mock_client, card_id="c1", destination_phase_id="p-bad"
-    )
-    assert result is not None
-    em = tool_error_message(result)
-    assert "id src-phase" in em
-    assert "(none configured)" in em
-    assert result["current_phase"] == {"id": "src-phase", "name": None}
 
 
 # ---------------------------------------------------------------------------

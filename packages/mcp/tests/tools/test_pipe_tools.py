@@ -18,10 +18,13 @@ from mcp.types import (
     ElicitResult,
 )
 from pipefy_sdk import (
+    PhaseRef,
+    PhaseTransitionError,
     PipefyClient,
     PipefyGraphQLError,
     PipefyRequestTimeoutError,
     RecordFilter,
+    RequiredField,
 )
 from pydantic import TypeAdapter, ValidationError
 
@@ -925,66 +928,45 @@ class TestDirectToolCalls:
         assert result.is_error is False
         mock_pipefy_client.move_card_to_phase.assert_called_once_with("100", "200")
 
-    async def test_move_card_to_phase_returns_enriched_payload_when_transition_invalid(
+    async def test_move_card_to_phase_returns_the_refused_move_details(
         self, client_session, mock_pipefy_client, extract_payload
     ):
-        """On API failure, enrich if destination is not in cards_can_be_moved_to_phases."""
-
-        async def _fail_move(*_args):
-            raise RuntimeError("not a valid target phase")
-
-        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=_fail_move)
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"id": "1", "current_phase": {"id": "10", "name": "Doing"}},
-            }
+        """A refused move comes back as success:false with what the SDK read about it."""
+        refused = PhaseTransitionError(
+            [{"message": "Not a valid target phase."}],
+            card_id="1",
+            destination_phase_id="99",
+            current_phase=PhaseRef(id="10", name="Doing"),
+            valid_destinations=(PhaseRef(id="11", name="Done"),),
+            required_fields=(
+                RequiredField(id="foo", label="Foo", hidden_by_condition=True),
+            ),
         )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "11", "name": "Done"},
-                    ],
-                }
-            }
-        )
+        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=refused)
         async with client_session as session:
             result = await session.call_tool(
                 "move_card_to_phase",
                 {"card_id": 1, "destination_phase_id": 99},
             )
         assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        assert "99" in tool_error_message(payload)
-        assert payload["valid_destinations"] == [{"id": "11", "name": "Done"}]
+        assert extract_payload(result) == {
+            "success": False,
+            "error": {"message": str(refused)},
+            "current_phase": {"id": "10", "name": "Doing"},
+            "valid_destinations": [{"id": "11", "name": "Done"}],
+            "required_fields": [
+                {"id": "foo", "label": "Foo", "hidden_by_condition": True}
+            ],
+        }
 
-    async def test_move_card_to_phase_surfaces_original_error_when_destination_allowed(
+    async def test_move_card_to_phase_surfaces_other_api_errors(
         self, client_session, mock_pipefy_client
     ):
-        """If transition is allowed, surface the original API error (e.g. permissions)."""
-
-        async def _fail_move(*_args):
-            raise RuntimeError("forbidden")
-
-        mock_pipefy_client.move_card_to_phase = AsyncMock(side_effect=_fail_move)
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
+        """An error other than a refused move stays a tool error with the API's text."""
+        mock_pipefy_client.move_card_to_phase = AsyncMock(
+            side_effect=PipefyGraphQLError(
+                [{"message": "forbidden", "extensions": {"code": "PERMISSION_DENIED"}}]
+            )
         )
         async with client_session as session:
             result = await session.call_tool(
@@ -993,106 +975,6 @@ class TestDirectToolCalls:
             )
         assert result.is_error is True
         assert "forbidden" in (result.content[0].text if result.content else "")
-
-    async def test_move_card_to_phase_returns_tool_error_for_required_field_when_dest_allowed(
-        self, client_session, mock_pipefy_client, extract_payload
-    ):
-        """Required-field move failures become success:false (not a tool crash)."""
-        api_msg = 'Field "Foo" is required! Please fill it and you\'ll be ready to go!'
-        mock_pipefy_client.move_card_to_phase = AsyncMock(
-            side_effect=PipefyGraphQLError([{"message": api_msg}])
-        )
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "name": "Doing",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
-        )
-        mock_pipefy_client.get_phase_fields = AsyncMock(
-            return_value={
-                "fields": [
-                    {
-                        "id": "slug-foo",
-                        "internal_id": "123",
-                        "label": "Foo",
-                        "required": True,
-                    },
-                ]
-            }
-        )
-        mock_pipefy_client.get_field_conditions = AsyncMock(
-            return_value={
-                "phase": {
-                    "fieldConditions": [
-                        {
-                            "id": "fc-1",
-                            "actions": [
-                                {"phaseFieldId": "123", "actionId": "hide"},
-                            ],
-                        }
-                    ]
-                }
-            }
-        )
-        async with client_session as session:
-            result = await session.call_tool(
-                "move_card_to_phase",
-                {"card_id": 1, "destination_phase_id": 99},
-            )
-        assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        message = tool_error_message(payload)
-        assert "Foo" in message
-        assert "may be hidden by a field condition while still required" in message
-
-    async def test_move_card_to_phase_required_field_without_hide_still_tool_error(
-        self, client_session, mock_pipefy_client, extract_payload
-    ):
-        """Pattern match alone wraps the API message even when hide cross-check misses."""
-        api_msg = 'Field "Foo" is required! Please fill it and you\'ll be ready to go!'
-        mock_pipefy_client.move_card_to_phase = AsyncMock(
-            side_effect=PipefyGraphQLError([{"message": api_msg}])
-        )
-        mock_pipefy_client.get_card = AsyncMock(
-            return_value={
-                "card": {"current_phase": {"id": "10", "name": "Doing"}},
-            }
-        )
-        mock_pipefy_client.get_phase_allowed_move_targets = AsyncMock(
-            return_value={
-                "phase": {
-                    "id": "10",
-                    "cards_can_be_moved_to_phases": [
-                        {"id": "99", "name": "Target"},
-                    ],
-                }
-            }
-        )
-        mock_pipefy_client.get_phase_fields = AsyncMock(
-            side_effect=RuntimeError("fields unavailable")
-        )
-        async with client_session as session:
-            result = await session.call_tool(
-                "move_card_to_phase",
-                {"card_id": 1, "destination_phase_id": 99},
-            )
-        assert result.is_error is False
-        payload = extract_payload(result)
-        assert payload.get("success") is False
-        message = tool_error_message(payload)
-        assert "Foo" in message
-        assert "hidden by a field condition" not in message
 
     async def test_get_start_form_fields_forwards_params_to_client(
         self, client_session, mock_pipefy_client, pipe_id, extract_payload

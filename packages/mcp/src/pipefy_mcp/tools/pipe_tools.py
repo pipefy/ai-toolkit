@@ -12,6 +12,7 @@ from pipefy_sdk import (
     CardSearch,
     CommentInput,
     DeleteCommentInput,
+    PhaseTransitionError,
     PipefyId,
     RecordAttribute,
     RecordFilter,
@@ -51,10 +52,6 @@ from pipefy_mcp.tools.mcp_capabilities import supports_elicitation
 from pipefy_mcp.tools.pagination_helpers import (
     build_pagination_info,
     validate_page_size,
-)
-from pipefy_mcp.tools.phase_transition_helpers import (
-    try_enrich_move_card_to_phase_failure,
-    try_enrich_required_field_move_failure,
 )
 from pipefy_mcp.tools.pipe_tool_helpers import (
     FIND_CARDS_EMPTY_MESSAGE,
@@ -1069,11 +1066,22 @@ class PipeTools:
         ) -> dict:
             """Move a card to a target phase (Kanban column) within the same pipe.
 
-            Use this when the workflow should advance or regress a card. On failure, if the
-            destination is not among allowed targets for the card's current phase, the tool may
-            return ``success: false`` with ``valid_destinations`` instead of only the raw API error.
-            On required-field failures, it may return ``success: false`` naming the field (and a
-            hint when a field condition may hide that still-required field).
+            Use this when the workflow should advance or regress a card. When Pipefy
+            refuses the move, the tool returns ``success: false`` with the API's message
+            in ``error``, the card's ``current_phase``, the ``valid_destinations`` it can
+            move to from there, and the ``required_fields`` of that phase that are empty
+            on the card (each with ``hidden_by_condition``). If ``valid_destinations``
+            includes the requested phase, fix the other reason (usually
+            ``required_fields``) and retry the same move. Suggest another route only when
+            ``valid_destinations`` rules it out; if it is null, read the connections
+            first. ``hidden_by_condition: true`` means a field condition (on the current
+            phase or the start form) can hide the field, not that it is hidden now.
+            ``required_fields`` can list a field that the move does not need, when a
+            rule hides it on this card; the API's message names only the fields that
+            block the move.
+            Reaching a phase several connections away takes one move per connection, and
+            each move can run automations or stop on required fields, so confirm such a
+            route with the user before running it.
 
             Args:
                 card_id: The card to move.
@@ -1083,30 +1091,17 @@ class PipeTools:
                     ``current_phase_id`` comes from ``get_card(card_id).current_phase.id``.
 
             Returns:
-                dict: Pipefy move mutation response on success. On some validation failures,
-                a structured payload with ``success: false`` and ``valid_destinations`` when the
-                destination phase is not allowed from the current phase, or ``success: false``
-                naming a blocking required field when that pattern is detected.
+                dict: Pipefy move mutation response on success. When the move is refused,
+                ``success: false`` with ``error``, ``current_phase``, ``valid_destinations``
+                and ``required_fields``. ``current_phase``, ``valid_destinations``,
+                ``required_fields`` and a field's ``hidden_by_condition`` are ``null``
+                when they could not be read.
             """
             client = get_pipefy_client(ctx)
             try:
                 return await client.move_card_to_phase(card_id, destination_phase_id)
-            except Exception as exc:  # noqa: BLE001
-                enriched = await try_enrich_move_card_to_phase_failure(
-                    client,
-                    card_id,
-                    destination_phase_id,
-                )
-                if enriched is not None:
-                    return enriched
-                required_enriched = await try_enrich_required_field_move_failure(
-                    client,
-                    card_id,
-                    str(exc),
-                )
-                if required_enriched is not None:
-                    return required_enriched
-                raise exc
+            except PhaseTransitionError as exc:
+                return {**tool_error(str(exc)), **exc.details()}
 
         @mcp.tool(
             annotations=ToolAnnotations(readOnlyHint=False),

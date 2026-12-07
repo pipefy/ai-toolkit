@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "0.5.8-beta.1"
+__version__ = "0.5.9-beta.1"
 
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
@@ -14,6 +14,7 @@ from pipefy_sdk.exceptions import (
     AiAgentConfigureError,
     HtmlValidationError,
     HtmlViolation,
+    MeasureInUseError,
     PhaseNotFoundError,
     PipefyAPIError,
     PipefyError,
@@ -73,6 +74,11 @@ from pipefy_sdk.models import (
     infer_content_type,
 )
 from pipefy_sdk.models.form import create_form_model
+from pipefy_sdk.phase_transition import (
+    PhaseRef,
+    PhaseTransitionError,
+    RequiredField,
+)
 from pipefy_sdk.queries.observability_queries import (
     AUTOMATION_EVENT_IDS,
     AUTOMATION_EXECUTION_METRICS_PERIODS,
@@ -200,11 +206,14 @@ __all__ = [
     "filter_editable_field_definitions",
     "filter_fields_by_definitions",
     "phase_fill_no_write_result",
+    "MeasureInUseError",
     "MePayload",
     "MemberInvite",
     "MemberRemovalResult",
     "NonBlankStr",
     "PhaseNotFoundError",
+    "PhaseRef",
+    "PhaseTransitionError",
     "PipefyAPIError",
     "PipefyClient",
     "PipefyEngine",
@@ -215,6 +224,7 @@ __all__ = [
     "PipefySettings",
     "PipePhaseSetupError",
     "RecordAttribute",
+    "RequiredField",
     "RecordFilter",
     "RECORDS_MAX_PAGE_SIZE",
     "RecordOrder",

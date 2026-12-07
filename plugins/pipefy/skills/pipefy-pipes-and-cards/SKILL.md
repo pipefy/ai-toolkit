@@ -89,7 +89,7 @@ Use this workflow to place at least one card in each workflow phase (demos, QA c
 | `get_phase_allowed_move_targets` | Yes |
 | `move_card_to_phase` | No |
 
-Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required empty fields may prevent a move.
+Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required empty fields may prevent a move. When Pipefy refuses a move, the MCP tool and the CLI return `success: false` with the API's message, `current_phase`, `valid_destinations` and `required_fields` (the required fields of that phase that are empty on the card), and the SDK raises `PhaseTransitionError` with the same attributes. If `valid_destinations` includes the requested phase, the move failed for another reason, usually `required_fields`: fix that and retry the same move. Suggest another route only when `valid_destinations` rules out the requested phase. If `valid_destinations` is `null`, read the connections with `get_phase_allowed_move_targets` first. `hidden_by_condition: true` means a field condition can hide the field (the SDK reads the rules of the card's current phase and of the pipe's start form, where Pipefy stores a rule created for a phase); it does not check whether that rule applies to this card, so the field may be visible. `required_fields` can list a field that the move does not need, when a rule hides it on this card; the API's message names only the fields that block the move. `false` means no such rule was found, and `null` means the check did not run. Reaching a phase several connections away takes one move per connection, and each move can run automations or stop on required fields. Confirm such a route with the user before you run it.
 
 ### Steps
 
@@ -151,7 +151,7 @@ Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required emp
 | `fill_card_phase_fields` | No | Fill phase fields; filters to editable IDs. |
 | `update_card` | No | Update title, assignees, labels, due date, or fields. For list-valued **fields** (connections, attachments, checklists), prefer `field_updates` with `operation` ADD/REMOVE. Pipe labels and assignees are card attributes (`label_ids` / `assignee_ids`, replace-all), not fields — see Label operations. If `field_updates` is set, attribute args are discarded. For connectors, send related **card ids**. |
 | `update_card_field` | No | Single-field `updateCardField`; list-valued fields are **replace-all**. For connectors, values are related **card ids** (not display titles). Do not rebuild from `get_card` `value` (titles only); read ids via `get_card_relations`. Prefer `update_card` + ADD/REMOVE for fields. Pipe labels use `label_ids`, not this tool. |
-| `move_card_to_phase` | No | Call `get_phase_allowed_move_targets` first; required empty fields may block the move. |
+| `move_card_to_phase` | No | Call `get_phase_allowed_move_targets` first; required empty fields may block the move. A refused move reports `valid_destinations` and `required_fields` (SDK: `PhaseTransitionError`). |
 | `delete_card` | No | **Destructive; review and approve first.** |
 | `add_card_comment` | No | Add a text comment to a card. |
 | `update_comment` | No | Update an existing card comment. |
@@ -213,11 +213,13 @@ These tools manage label definitions on the pipe. Applying a pipe label to a car
 | ------------ | --------- |
 | `get_field_conditions` | List all field conditions on a phase. |
 | `get_field_condition` | Load one field condition by ID. |
-| `create_field_condition` | Create show/hide rule. Verify that the rule is on the requested phase before reporting success. |
+| `create_field_condition` | Create show/hide rule. Read the rule back before reporting success. Pipefy can store it on the pipe's start form (see Failure modes). |
 | `update_field_condition` | Update condition action or rule. |
 | `delete_field_condition` | **Destructive; review and approve first.** |
 
 Do not hide a required field; clear `required` first.
+
+Use the field `internal_id` in `field_address`. Pipefy saves a field slug there without an error. Then a move fails for each card of the pipe that has an empty required field in its phase.
 
 ---
 
@@ -229,7 +231,7 @@ Do not hide a required field; clear `required` first.
 
 ## Failure modes
 
-- **Field condition on the wrong phase:** after `create_field_condition`, read `get_field_conditions(phase_id)` back and check that the rule is on the requested phase. If it is missing or on another phase, delete that condition before recreating; do not blind-retry create on the same requested phase.
+- **Field condition on another phase:** after `create_field_condition`, read the rule back with `get_field_condition` and its id. Pipefy can store a field condition on the pipe's start form instead of the requested phase. `startFormPhaseId` from `get_pipe` names that phase. A rule on the requested phase or on that start form is in place. Do not delete it or create it again. If the rule is on any other phase, delete it before you create it again. If the read finds no rule, report the failure. Do not blind-retry create on the same requested phase.
 - **`create_card` fails with missing required fields:** call `get_start_form_fields` first to discover required `field_id` values.
 - **`create_card` / write reports failure (empty or unclear message):** do not blind-retry. Re-read `get_cards` / `get_phase_cards_count` (or pipe `cards_count`) before any retry — see `pipefy-api-fallback` (ambiguous write failure re read before retry).
 - **Connections missing after a connector field update:** `update_card_field` is replace-all — writing one related card id drops the rest (same replace-all applies to other list-valued fields: attachments, checklists). Prefer `update_card` with `operation` ADD/REMOVE and related **card ids**. Do not rebuild a full list from `get_card` `value` (display titles only); for REMOVE or a safe full rewrite, get current related-card ids from `get_card_relations` (or GraphQL `array_value`). For *writes* via a pipe relation (not a connector field), use `create_card_relation` / `delete_card_relation` — see `pipefy-relations`. Pipe labels and assignees are not fields: use `update_card(label_ids=)` / `assignee_ids` (replace-all); `field_updates` ADD cannot address them.

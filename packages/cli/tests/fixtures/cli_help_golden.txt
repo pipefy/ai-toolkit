@@ -1495,6 +1495,11 @@ Usage: pipefy card move [OPTIONS] CARD_ID
 
  Move a card to another phase.
 
+ When Pipefy refuses the move, prints the API's error with its code on stderr,
+ as other commands do, and ``success: false`` on stdout with the card's current
+ phase, the phases it can move to from there and the required fields of that
+ phase that are empty on the card, then exits 1.
+
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    card_id      TEXT  Card id. [required]                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -1782,7 +1787,12 @@ Usage: pipefy field-condition create [OPTIONS]
 │ *  --condition          TEXT  JSON object: ConditionInput. Example:          │
 │                               '{"expressions":[{"structure_id":0,"field_add… │
 │                               structure_id / expressions_structure entries   │
-│                               are coerced to int by the SDK.                 │
+│                               are coerced to int by the SDK. A field slug in │
+│                               field_address is sent as the field             │
+│                               internal_id. A slug made only of digits is     │
+│                               sent as is. For that field, copy the           │
+│                               internal_id from get_phase_fields or           │
+│                               get_start_form_fields.                         │
 │                               [required]                                     │
 │ *  --actions            TEXT  JSON array: action objects. Each item needs    │
 │                               phaseFieldId (use the field's internal_id from │
@@ -1844,7 +1854,11 @@ Usage: pipefy field-condition update [OPTIONS] CONDITION_ID
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --extra          TEXT  JSON object: fields to patch (camelCase keys for   │
-│                           UpdateFieldConditionInput).                        │
+│                           UpdateFieldConditionInput). A field slug in        │
+│                           field_address is sent as the field internal_id. A  │
+│                           slug made only of digits is sent as is. For that   │
+│                           field, copy the internal_id from get_phase_fields  │
+│                           or get_start_form_fields.                          │
 │                           [required]                                         │
 │    --json   -j            Print machine-readable JSON to stdout.             │
 │    --help                 Show this message and exit.                        │
@@ -3119,22 +3133,26 @@ Usage: pipefy portal html-interface [OPTIONS] COMMAND [ARGS]...
 │ --help          Show this message and exit.                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list          List an organization's HTML interfaces (grid portals are not   │
-│               returned here).                                                │
-│ guidelines    Fetch the HTML/CSS authoring rules and data-source filter      │
-│               format.                                                        │
-│ get           Fetch an HTML interface with each customCode element's live    │
-│               HTML.                                                          │
-│ write         Write and publish the HTML of an HTML interface's customCode   │
-│               element.                                                       │
-│ create        Create an HTML interface and write its first page in one call. │
-│ repos         List the pipes and tables an interface element can take as a   │
-│               data source.                                                   │
-│ repo-fields   List a pipe's or table's custom fields, for an interface data  │
-│               source.                                                        │
-│ set-sources   Replace the data sources of an HTML interface's customCode     │
-│               element.                                                       │
-│ set-actions   Replace the actions of an HTML interface's customCode element. │
+│ list           List an organization's HTML interfaces (grid portals are not  │
+│                returned here).                                               │
+│ guidelines     Fetch the HTML/CSS authoring rules and data-source filter     │
+│                format.                                                       │
+│ get            Fetch an HTML interface with each customCode element's live   │
+│                HTML.                                                         │
+│ write          Write and publish the HTML of an HTML interface's customCode  │
+│                element.                                                      │
+│ create         Create an HTML interface and write its first page in one      │
+│                call.                                                         │
+│ repos          List the pipes and tables an interface element can take as a  │
+│                data source.                                                  │
+│ repo-fields    List a pipe's or table's custom fields, for an interface data │
+│                source.                                                       │
+│ set-sources    Replace the data sources of an HTML interface's customCode    │
+│                element.                                                      │
+│ set-actions    Replace the actions of an HTML interface's customCode         │
+│                element.                                                      │
+│ set-measures   Replace the measures of an HTML interface's customCode        │
+│                element.                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP portal/html-interface/create
@@ -3278,6 +3296,25 @@ Usage: pipefy portal html-interface set-actions [OPTIONS]
 │    --json            -j                         Print machine-readable JSON  │
 │                                                 to stdout.                   │
 │    --help                                       Show this message and exit.  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP portal/html-interface/set-measures
+Usage: pipefy portal html-interface set-measures [OPTIONS]
+
+ Replace the measures of an HTML interface's customCode element.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --interface-uuid          TEXT  HTML interface holding the page.          │
+│                                    [required]                                │
+│ *  --page-id                 TEXT  Page holding the element. [required]      │
+│ *  --element-id              TEXT  The page's customCode element. [required] │
+│ *  --measures                TEXT  JSON array, the element's complete        │
+│                                    measure list (id, label, op and the op's  │
+│                                    keys, optional filter); '[]' removes them │
+│                                    all.                                      │
+│                                    [required]                                │
+│    --json            -j            Print machine-readable JSON to stdout.    │
+│    --help                          Show this message and exit.               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP portal/html-interface/set-sources

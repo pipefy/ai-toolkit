@@ -9,6 +9,7 @@ from pipefy_sdk.queries.card_queries import (
     DELETE_CARD_MUTATION,
     DELETE_COMMENT_MUTATION,
     FIND_CARDS_QUERY,
+    GET_CARD_PHASE_AND_FIELD_VALUES_QUERY,
     GET_CARD_QUERY,
     GET_CARD_RELATIONS_QUERY,
     GET_CARDS_QUERY,
@@ -95,6 +96,12 @@ class CardService:
         """
         variables = {"card_id": str(card_id), "includeFields": include_fields}
         return await self._executor.execute_query(GET_CARD_QUERY, variables)
+
+    async def get_card_phase_and_field_values(self, card_id: str | int) -> dict:
+        """Get a card's current phase, its pipe's start form phase id, and its field values."""
+        return await self._executor.execute_query(
+            GET_CARD_PHASE_AND_FIELD_VALUES_QUERY, {"card_id": str(card_id)}
+        )
 
     async def get_cards(
         self,

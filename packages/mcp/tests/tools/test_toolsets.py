@@ -221,6 +221,13 @@ class TestProfiles:
         """The auditor contract is every read tool; these were missing a server start."""
         assert {"get_interface_html", "list_interfaces"} <= PROFILES["auditor"]
 
+    def test_html_interface_writes_are_in_the_interfaces_domain(self):
+        assert {
+            "set_interface_actions",
+            "set_interface_measures",
+            "set_interface_sources",
+        } <= DOMAINS["interfaces"]
+
     def test_operator_is_contained_in_manager(self):
         """Manager is the operator surface plus oversight, so it must be a superset."""
         assert PROFILES["operator"] <= PROFILES["manager"]

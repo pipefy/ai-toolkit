@@ -193,6 +193,7 @@ def test_build_server_remote_mode_exposes_the_html_interface_tools(mocked_runtim
         "get_interface_repo_fields",
         "set_interface_sources",
         "set_interface_actions",
+        "set_interface_measures",
         "list_interfaces",
         "get_interface_html",
         "write_interface_html",
