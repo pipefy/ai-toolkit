@@ -45,6 +45,35 @@ def parse_tag_name(name: str) -> str:
     return stripped
 
 
+def parse_tag_resource_type(raw: str) -> TagResourceType:
+    """Parse ``pipe`` or ``database``. Case and surrounding spaces do not count.
+
+    Raises:
+        ValueError: ``raw`` is not ``pipe`` or ``database``.
+    """
+    try:
+        return TagResourceType(raw.strip().casefold())
+    except ValueError:
+        raise ValueError(
+            f"resource_type must be 'pipe' or 'database': received {raw!r}. "
+            "Use 'database' for a database table."
+        ) from None
+
+
+def parse_tag_operation(raw: str) -> TagOperation:
+    """Parse ``ADD`` or ``REMOVE``. Case and surrounding spaces do not count.
+
+    Raises:
+        ValueError: ``raw`` is not ``ADD`` or ``REMOVE``.
+    """
+    try:
+        return TagOperation(raw.strip().casefold())
+    except ValueError:
+        raise ValueError(
+            f"operation must be 'ADD' or 'REMOVE': received {raw!r}"
+        ) from None
+
+
 @dataclass(frozen=True)
 class TaggedResource:
     """A pipe or a database table, addressed by its UUID."""
@@ -69,15 +98,7 @@ class TaggedResource:
             ValueError: The type is not ``pipe`` or ``database``, or the UUID is
                 not a UUID.
         """
-        key = resource_type.strip().casefold()
-        try:
-            parsed_type = TagResourceType(key)
-        except ValueError:
-            raise ValueError(
-                f"resource_type must be 'pipe' or 'database': received "
-                f"{resource_type!r}. Use 'database' for a database table."
-            ) from None
-        return cls(parsed_type, resource_uuid.strip())
+        return cls(parse_tag_resource_type(resource_type), resource_uuid.strip())
 
 
 @dataclass(frozen=True)
@@ -116,14 +137,11 @@ class ResourceTagsChange:
                 an operation other than ``ADD`` or ``REMOVE``, or an empty or
                 blank tag UUID.
         """
-        resource = TaggedResource.parse(resource_type, resource_uuid)
-        try:
-            parsed_operation = TagOperation(operation.strip().casefold())
-        except ValueError:
-            raise ValueError(
-                f"operation must be 'ADD' or 'REMOVE': received {operation!r}"
-            ) from None
-        return cls(resource, parsed_operation, tuple(raw.strip() for raw in tag_uuids))
+        return cls(
+            TaggedResource.parse(resource_type, resource_uuid),
+            parse_tag_operation(operation),
+            tuple(raw.strip() for raw in tag_uuids),
+        )
 
     def to_graphql_input(self) -> dict[str, Any]:
         """The input of ``addTagsToResource`` and ``removeTagsFromResource``."""
@@ -380,4 +398,6 @@ __all__ = [
     "ensure_resource_tags_updated",
     "ensure_tag_category_applied",
     "parse_tag_name",
+    "parse_tag_operation",
+    "parse_tag_resource_type",
 ]

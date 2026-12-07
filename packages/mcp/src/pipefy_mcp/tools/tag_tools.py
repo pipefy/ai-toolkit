@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
@@ -13,7 +13,10 @@ from pipefy_sdk import (
     TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
+    parse_tag_operation,
+    parse_tag_resource_type,
 )
+from pydantic import BeforeValidator
 
 from pipefy_mcp.core.tool_error_envelope import tool_error, tool_success
 from pipefy_mcp.tools.graphql_error_helpers import handle_tool_graphql_error
@@ -25,6 +28,27 @@ from pipefy_mcp.tools.remote_profile import REMOTE
 from pipefy_mcp.tools.tool_context import get_pipefy_client
 
 _ERROR_RESOURCE_KINDS = {"pipe": "pipe", "database": "table"}
+
+
+def _canonical_resource_type(raw: object) -> object:
+    if not isinstance(raw, str):
+        return raw
+    return parse_tag_resource_type(raw).value
+
+
+def _canonical_operation(raw: object) -> object:
+    if not isinstance(raw, str):
+        return raw
+    return parse_tag_operation(raw).name
+
+
+# Literal lists the values in the schema. The validator first strips spaces and fixes case.
+_TagResourceTypeArg = Annotated[
+    Literal["pipe", "database"], BeforeValidator(_canonical_resource_type)
+]
+_TagOperationArg = Annotated[
+    Literal["ADD", "REMOVE"], BeforeValidator(_canonical_operation)
+]
 
 
 def _invalid_arguments(exc: ValueError) -> dict[str, Any]:
@@ -89,7 +113,7 @@ class TagTools:
 
         @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True), meta=REMOTE)
         async def get_resource_tags(
-            resource_type: str,
+            resource_type: _TagResourceTypeArg,
             resource_uuid: str,
             ctx: Context,
             search: str | None = None,
@@ -231,9 +255,9 @@ class TagTools:
 
         @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
         async def update_resource_tags(
-            resource_type: str,
+            resource_type: _TagResourceTypeArg,
             resource_uuid: str,
-            operation: str,
+            operation: _TagOperationArg,
             tag_uuids: list[str],
             ctx: Context,
         ) -> dict[str, Any]:

@@ -97,7 +97,7 @@ async def test_get_resource_tags_reads_one_page(
 
 @pytest.mark.anyio
 async def test_get_resource_tags_rejects_unknown_resource_type(
-    tag_session, mock_tag_client
+    tag_session, mock_tag_client, extract_payload
 ):
     result = await _call(
         tag_session,
@@ -106,7 +106,52 @@ async def test_get_resource_tags_rejects_unknown_resource_type(
     )
 
     assert_invalid_arguments_envelope(result)
+    message = tool_error_message(extract_payload(result))
+    assert "'pipe' or 'database': received 'table'" in message
     mock_tag_client.get_resource_tags.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_resource_tag_tools_list_the_allowed_values_in_the_schema(tag_session):
+    async with tag_session as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+
+    for name in ("get_resource_tags", "update_resource_tags"):
+        resource_type = tools[name].input_schema["properties"]["resource_type"]
+        assert resource_type["enum"] == ["pipe", "database"]
+    operation = tools["update_resource_tags"].input_schema["properties"]["operation"]
+    assert operation["enum"] == ["ADD", "REMOVE"]
+
+
+@pytest.mark.anyio
+async def test_update_resource_tags_ignores_case_and_surrounding_spaces(
+    tag_session, mock_tag_client
+):
+    mock_tag_client.update_resource_tags.return_value = {
+        "success": True,
+        "errors": [],
+        "tags": [{"uuid": TAG_UUID}],
+    }
+
+    await _call(
+        tag_session,
+        "update_resource_tags",
+        {
+            "resource_type": " PIPE ",
+            "resource_uuid": PIPE_UUID,
+            "operation": "add",
+            "tag_uuids": [TAG_UUID],
+        },
+    )
+
+    mock_tag_client.update_resource_tags.assert_awaited_once_with(
+        ResourceTagsChange.parse(
+            resource_type="pipe",
+            resource_uuid=PIPE_UUID,
+            operation="ADD",
+            tag_uuids=[TAG_UUID],
+        )
+    )
 
 
 @pytest.mark.anyio
@@ -258,14 +303,19 @@ async def test_update_resource_tags_normalizes_the_operation(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("operation", "tag_uuids"),
+    ("operation", "tag_uuids", "expected"),
     [
-        pytest.param("replace", [TAG_UUID], id="unknown-operation"),
-        pytest.param("ADD", [], id="empty-tag-uuids"),
+        pytest.param(
+            "replace",
+            [TAG_UUID],
+            "'ADD' or 'REMOVE': received 'replace'",
+            id="unknown-operation",
+        ),
+        pytest.param("ADD", [], "tag_uuids is empty", id="empty-tag-uuids"),
     ],
 )
 async def test_update_resource_tags_rejects_bad_input(
-    tag_session, mock_tag_client, operation, tag_uuids
+    tag_session, mock_tag_client, extract_payload, operation, tag_uuids, expected
 ):
     result = await _call(
         tag_session,
@@ -279,6 +329,7 @@ async def test_update_resource_tags_rejects_bad_input(
     )
 
     assert_invalid_arguments_envelope(result)
+    assert expected in tool_error_message(extract_payload(result))
     mock_tag_client.update_resource_tags.assert_not_awaited()
 
 

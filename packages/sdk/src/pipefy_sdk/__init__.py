@@ -81,6 +81,8 @@ from pipefy_sdk.organization_tags import (
     TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
+    parse_tag_operation,
+    parse_tag_resource_type,
 )
 from pipefy_sdk.phase_transition import (
     PhaseRef,
@@ -256,5 +258,7 @@ __all__ = [
     "skipped_field_ids",
     "parse_record_filter",
     "parse_record_order",
+    "parse_tag_operation",
+    "parse_tag_resource_type",
     "stream_bytes",
 ]
