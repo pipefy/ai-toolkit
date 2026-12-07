@@ -21,18 +21,21 @@ def automation_list_filter_variables(
 ) -> dict[str, Any]:
     """Map the optional ``automations`` filters to variables, leaving out unset ones.
 
-    ``sort`` is an ``AutomationSortCriteria`` that holds only the fields given,
-    so a caller can sort by field alone, by order alone, or by both.
+    An empty ``action_ids`` list and a blank ``search`` count as unset. A
+    ``search`` with text is sent without its outer whitespace. ``sort`` is an
+    ``AutomationSortCriteria`` that holds only the fields given, so a caller can
+    sort by field alone, by order alone, or by both.
     """
     variables: dict[str, Any] = {}
-    if action_ids is not None:
+    if action_ids:
         variables["actionIds"] = action_ids
     if event_id is not None:
         variables["eventId"] = event_id
     if active is not None:
         variables["active"] = active
-    if search is not None:
-        variables["search"] = search
+    search_text = (search or "").strip()
+    if search_text:
+        variables["search"] = search_text
     sort = {
         key: value
         for key, value in (("by", sort_by), ("order", sort_order))

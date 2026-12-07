@@ -42,8 +42,7 @@ def parse_automation_list_filters(
     """Check the listing filters before any API call.
 
     Returns ``(filters, None)``, or ``(None, error_payload)`` when an enum value
-    is not one the API accepts or ``action_ids`` is an empty list. A blank
-    ``search`` becomes ``None`` so it does not filter.
+    is not one the API accepts or ``action_ids`` is an empty list.
     """
     normalized_action_ids, err = validate_optional_tool_id_list(
         action_ids, "action_ids"
@@ -62,7 +61,7 @@ def parse_automation_list_filters(
         "action_ids": normalized_action_ids,
         "event_id": event_id,
         "active": active,
-        "search": (search or "").strip() or None,
+        "search": search,
         "sort_by": sort_by,
         "sort_order": sort_order,
     }

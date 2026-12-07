@@ -344,7 +344,7 @@ async def test_get_automations_forwards_listing_filters(
                 "action_ids": ["update_card_field"],
                 "event_id": "scheduler",
                 "active": False,
-                "search": "  nightly  ",
+                "search": "nightly",
                 "sort_by": "updated_at",
                 "sort_order": "desc",
             },

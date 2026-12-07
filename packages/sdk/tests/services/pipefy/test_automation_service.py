@@ -1082,3 +1082,30 @@ async def test_get_automations_omits_unset_listing_filters():
 
     _, variables = executor.execute_query.call_args[0]
     assert variables == {"organizationId": "101", "sort": {"order": "asc"}}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("filters", [{"action_ids": []}, {"search": "   "}])
+async def test_get_automations_treats_empty_action_ids_and_blank_search_as_unset(
+    filters,
+):
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", **filters)
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables == {"organizationId": "101"}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_sends_search_stripped():
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", search="  nightly  ")
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables["search"] == "nightly"

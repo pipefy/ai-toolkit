@@ -837,6 +837,22 @@ async def test_get_automation_execution_metrics_omits_unset_filters():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_get_automation_execution_metrics_treats_empty_action_ids_and_blank_search_as_unset():
+    partial_result = GraphQLResult(
+        data={"automations": {"edges": []}},
+        errors=[],
+    )
+    service, executor = _make_partial_service(partial_result)
+
+    await service.get_automation_execution_metrics("3", action_ids=[], search="  ")
+
+    _, variables = executor.execute.call_args[0]
+    assert "actionIds" not in variables
+    assert "search" not in variables
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_get_automation_execution_metrics_partial_sort_criteria():
     """sort_by alone yields a sort input with only the `by` field set."""
     partial_result = GraphQLResult(
