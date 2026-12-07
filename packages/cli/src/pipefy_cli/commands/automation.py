@@ -109,8 +109,8 @@ def automation_list(
     first = validate_cards_page_size(first, max_size=AUTOMATIONS_LIST_MAX_PAGE_SIZE)
     if organization is None and pipe is None:
         raise typer.BadParameter(
-            "Provide --organization or --pipe: received neither, and the API "
-            "cannot list automations with no organization."
+            "Provide --organization or --pipe: received neither, expected one "
+            "of the two."
         )
     cursor = after.strip() if after and after.strip() else None
 

@@ -1272,9 +1272,7 @@ def test_automation_list_filter_without_scope_is_usage_error(
             app, ["automation", "list", *flags, "--json"], env={"COLUMNS": "220"}
         )
     assert r.exit_code == 2
-    assert "cannot list automations with no organization" in (
-        (r.stderr or "") + r.stdout
-    )
+    assert "received neither, expected one of the two" in ((r.stderr or "") + r.stdout)
     mock_client.get_automations.assert_not_called()
 
 
@@ -1315,9 +1313,7 @@ def test_automation_list_without_scope_is_usage_error(
     ):
         r = runner.invoke(app, ["automation", "list", "--json"], env={"COLUMNS": "220"})
     assert r.exit_code == 2
-    assert "cannot list automations with no organization" in (
-        (r.stderr or "") + r.stdout
-    )
+    assert "received neither, expected one of the two" in ((r.stderr or "") + r.stdout)
     mock_client.get_automations.assert_not_called()
 
 
