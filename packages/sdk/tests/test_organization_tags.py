@@ -113,11 +113,13 @@ def test_change_built_directly_rejects_a_blank_tag_uuid():
 
 
 @pytest.mark.unit
-def test_tag_update_rejects_a_blank_category():
+@pytest.mark.parametrize("build", [TagUpdate.parse, TagUpdate])
+@pytest.mark.parametrize("category", ["", "  "])
+def test_tag_update_rejects_a_blank_category(build, category):
     with pytest.raises(
         ValueError, match=r"tag_category_uuid is blank.*keep the current category"
     ):
-        TagUpdate.parse("t", tag_category_uuid="  ")
+        build("t", tag_category_uuid=category)
 
 
 @pytest.mark.unit
@@ -146,12 +148,13 @@ def test_new_tag_parse_strips_the_name_and_the_category():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("build", [NewTag.parse, NewTag])
 @pytest.mark.parametrize("category", ["", "  "])
-def test_new_tag_rejects_a_blank_category(category):
+def test_new_tag_rejects_a_blank_category(build, category):
     with pytest.raises(
         ValueError, match=r"tag_category_uuid is blank.*default category"
     ):
-        NewTag.parse("Finance", tag_category_uuid=category)
+        build("Finance", tag_category_uuid=category)
 
 
 @pytest.mark.unit
