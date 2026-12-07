@@ -375,9 +375,8 @@ class ObservabilityService:
         """Get automation usage stats for an org within a date range.
 
         Each row lists its ``tags``, which are the tags of the automation's pipe.
-        The schema also accepts a ``tagsUuids`` filter key, but in tests the API
-        failed with a server error or ignored it. To filter or group by tag, read
-        the ``tags`` on each row.
+        The ``tagsUuids`` filter key is not supported. To filter or group by tag,
+        read the ``tags`` on each row.
 
         The response holds the first page of rows, and this method takes no cursor.
         While ``automations.pageInfo.hasNextPage`` is true, a total by tag from

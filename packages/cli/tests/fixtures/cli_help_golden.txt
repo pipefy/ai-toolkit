@@ -1316,11 +1316,10 @@ Usage: pipefy automation usage [OPTIONS]
 │    --filters                     TEXT  Optional JSON object (FilterParams)   │
 │                                        with the keys action, event, pipes    │
 │                                        (pipe UUIDs), and status. Each key    │
-│                                        takes a list. The schema also accepts │
-│                                        tagsUuids, but in tests the API       │
-│                                        failed with a server error or ignored │
-│                                        it. To filter or group by tag, read   │
-│                                        the tags on each row.                 │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT  Optional free-text search.            │
 │    --sort                        TEXT  Optional JSON object (SortCriteria)   │
 │                                        with the keys by and order.           │
@@ -4450,11 +4449,10 @@ Usage: pipefy usage automations [OPTIONS]
 │    --filters                     TEXT  Optional JSON object (FilterParams)   │
 │                                        with the keys action, event, pipes    │
 │                                        (pipe UUIDs), and status. Each key    │
-│                                        takes a list. The schema also accepts │
-│                                        tagsUuids, but in tests the API       │
-│                                        failed with a server error or ignored │
-│                                        it. To filter or group by tag, read   │
-│                                        the tags on each row.                 │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT                                        │
 │    --sort                        TEXT  Optional JSON object (SortCriteria)   │
 │                                        with the keys by and order.           │

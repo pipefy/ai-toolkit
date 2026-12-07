@@ -327,7 +327,7 @@ class ObservabilityTools:
         ) -> dict[str, Any]:
             """Get automation usage stats for an org within a date range. Returns total execution count and per-automation breakdown. Each row lists its `tags` (`uuid`, `name`, `category`), which are the tags of the automation's pipe. Same input shape as `get_agents_usage`.
 
-            The schema also accepts a `tagsUuids` filter key, but in tests the API failed with a server error or ignored it. To filter or group by tag, read the `tags` on each row.
+            The `tagsUuids` filter key is not supported. To filter or group by tag, read the `tags` on each row.
 
             The tool returns the first page of rows and takes no cursor. When `automations.pageInfo.hasNextPage` is true, a total by tag from these rows is incomplete. To read each page, run the `automationsUsageDetails` query through `execute_graphql` with `first` and `after` on its `automations` connection. Send the same filters on each page and send `pageInfo.endCursor` as `after`.
 
