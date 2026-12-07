@@ -18,6 +18,7 @@ from pipefy_sdk.exceptions import (
 )
 from pipefy_sdk.models.portal import (
     OpenRecordAction,
+    PreviewDocumentAction,
     TriggerAutomationAction,
     parse_portal_page_layout,
 )
@@ -3961,6 +3962,44 @@ def test_html_interface_set_actions_forwards_parsed_actions_and_editable(
         ],
         interface_uuid="html-uuid-1",
         editable=editable,
+    )
+
+
+def test_html_interface_set_actions_forwards_a_preview_document(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-actions-preview-document")
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<storage address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+    }
+    mock_client = MagicMock()
+    mock_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-1", "actions": [action], "editable": False}
+    )
+
+    result = _invoke_set_actions(
+        runner, mock_client, "--actions", json.dumps([action]), "--json"
+    )
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    mock_client.set_interface_actions.assert_awaited_once_with(
+        "page-1",
+        "el-1",
+        [
+            PreviewDocumentAction(
+                action_id="contract",
+                kind="previewDocument",
+                url="<storage address>",
+                name="contract.pdf",
+                type="application/pdf",
+            )
+        ],
+        interface_uuid="html-uuid-1",
+        editable=None,
     )
 
 

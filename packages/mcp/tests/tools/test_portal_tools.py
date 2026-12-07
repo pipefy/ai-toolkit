@@ -23,6 +23,7 @@ from pipefy_sdk.exceptions import (
 from pipefy_sdk.models.portal import (
     InterfaceDataSource,
     OpenRecordAction,
+    PreviewDocumentAction,
     TriggerAutomationAction,
     parse_portal_page_layout,
 )
@@ -3709,6 +3710,45 @@ _SET_ACTIONS_ARGS = {
 
 
 @pytest.mark.anyio
+async def test_set_interface_actions_sends_a_preview_document(
+    portal_session, mock_portal_client, extract_payload
+):
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<storage address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+        "title": None,
+    }
+    mock_portal_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-uuid-1", "actions": [action], "editable": False}
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": [action]}
+        )
+
+    mock_portal_client.set_interface_actions.assert_awaited_once_with(
+        "page-uuid-1",
+        "el-uuid-1",
+        [
+            PreviewDocumentAction(
+                action_id="contract",
+                kind="previewDocument",
+                url="<storage address>",
+                name="contract.pdf",
+                type="application/pdf",
+            )
+        ],
+        interface_uuid="html-uuid-1",
+        editable=None,
+    )
+    assert extract_payload(result)["success"] is True
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("editable", [None, True])
 async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
     portal_session, mock_portal_client, extract_payload, editable
@@ -3770,7 +3810,7 @@ async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
             [{**_ACTIONS[0], "kind": "openUrl"}],
             "actions[0].kind: Input tag 'openUrl' found using 'kind' does not "
             "match any of the expected tags: 'openStartForm', 'openRecord', "
-            "'triggerAutomation', 'openCard'",
+            "'triggerAutomation', 'openCard', 'previewDocument'",
         ),
         (
             [{**_ACTIONS[0], "display": "page"}],

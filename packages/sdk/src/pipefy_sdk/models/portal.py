@@ -483,15 +483,36 @@ class OpenCardAction(_InterfaceAction):
     kind: Literal["openCard"]
 
 
+class PreviewDocumentAction(_InterfaceAction):
+    """Opens a document in a preview; it names no source.
+
+    ``url`` is the storage address of the document, kept as given, ``name`` its
+    file name and ``type`` its media type. The SDK checks only that the three are
+    present: the API owns the rules for the address.
+    """
+
+    kind: Literal["previewDocument"]
+    url: NonBlankStr
+    name: NonBlankStr
+    type: NonBlankStr
+    title: str | None = None
+    description: str | None = None
+
+
 _ACTION_MODELS = (
     OpenStartFormAction,
     OpenRecordAction,
     TriggerAutomationAction,
     OpenCardAction,
+    PreviewDocumentAction,
 )
 
 InterfaceAction = Annotated[
-    OpenStartFormAction | OpenRecordAction | TriggerAutomationAction | OpenCardAction,
+    OpenStartFormAction
+    | OpenRecordAction
+    | TriggerAutomationAction
+    | OpenCardAction
+    | PreviewDocumentAction,
     Field(discriminator="kind"),
 ]
 
@@ -568,6 +589,7 @@ __all__ = [
     "OpenRecordAction",
     "OpenStartFormAction",
     "PortalColor",
+    "PreviewDocumentAction",
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",

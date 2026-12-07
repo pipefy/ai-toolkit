@@ -3469,6 +3469,74 @@ async def test_set_interface_actions_open_card_names_no_source_and_is_sent() -> 
     assert sent["actions"] == [action]
 
 
+_PREVIEW_DOCUMENT_ACTION = {
+    "actionId": "contract",
+    "kind": "previewDocument",
+    "url": "<storage address>",
+    "name": "contract.pdf",
+    "type": "application/pdf",
+}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_actions_preview_document_names_no_source_and_is_sent() -> (
+    None
+):
+    service, interfaces_executor = _set_sources_service(_interface_with_sources())
+    action = {**_PREVIEW_DOCUMENT_ACTION, "title": "Service contract"}
+
+    await _set_request_actions(service, [action])
+
+    sent = json.loads(_sent_update_input(interfaces_executor)["metadata"])
+    assert sent["actions"] == [action]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_actions_preview_document_needs_no_sources() -> None:
+    service, interfaces_executor = _set_sources_service(
+        _html_interface_with_custom_code()
+    )
+
+    await _set_request_actions(service, [_PREVIEW_DOCUMENT_ACTION])
+
+    sent = json.loads(_sent_update_input(interfaces_executor)["metadata"])
+    assert sent["actions"] == [_PREVIEW_DOCUMENT_ACTION]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_actions_preview_document_beside_a_source_action_needs_sources() -> (
+    None
+):
+    service, _interfaces_executor = _set_sources_service(
+        _html_interface_with_custom_code()
+    )
+
+    with pytest.raises(ValueError, match="has no data sources"):
+        await _set_request_actions(service, [_PREVIEW_DOCUMENT_ACTION, _APPROVE_ACTION])
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_interface_actions_preview_document_does_not_hide_an_unknown_source() -> (
+    None
+):
+    service, _interfaces_executor = _set_sources_service(_interface_with_sources())
+
+    with pytest.raises(ValueError) as excinfo:
+        await _set_request_actions(
+            service,
+            [
+                _PREVIEW_DOCUMENT_ACTION,
+                {**_APPROVE_ACTION, "sourceId": "missing-source"},
+            ],
+        )
+
+    assert str(excinfo.value).startswith("actions[1].sourceId: ")
+
+
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_set_interface_actions_ignores_a_stored_source_without_an_id() -> None:

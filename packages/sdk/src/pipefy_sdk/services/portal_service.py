@@ -36,6 +36,7 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalElementType,
     PortalPageLayoutRow,
+    PreviewDocumentAction,
     UpdatePortalElementInput,
     UpdatePortalInput,
     parse_portal_page_layout,
@@ -479,7 +480,7 @@ def _unknown_action_references(
     problems: list[str] = []
     for index, action in enumerate(actions.root):
         where = f"actions[{index}]"
-        if isinstance(action, OpenCardAction):
+        if isinstance(action, OpenCardAction | PreviewDocumentAction):
             continue
         if isinstance(action, OpenStartFormAction):
             if action.repo_id not in repo_ids:
@@ -888,7 +889,9 @@ class PortalService:
                 ``repoId``, ``openRecord`` with ``sourceId`` and optional
                 ``display``, ``fieldKeys`` and ``pageId``,
                 ``triggerAutomation`` with ``sourceId``, ``automationIds`` and
-                optional ``label``, or ``openCard`` with no other key.
+                optional ``label``, ``openCard`` with no other key, or
+                ``previewDocument`` with ``url``, ``name``, ``type`` and optional
+                ``title`` and ``description``, and no source.
             interface_uuid: HTML interface holding the page.
             editable: Whether viewers can save edits to the element's
                 ``data-pfy-editable`` fields; ``None`` keeps the stored flag.
@@ -920,10 +923,13 @@ class PortalService:
             element_id=element_id,
             setting="actions",
         )
-        if parsed.root and not element.get("dataSources"):
+        names_a_source = any(
+            not isinstance(action, PreviewDocumentAction) for action in parsed.root
+        )
+        if names_a_source and not element.get("dataSources"):
             msg = (
                 f"Element '{element_id}' has no data sources, and every action "
-                "needs one. Add the element's sources first."
+                "except previewDocument needs one. Add the element's sources first."
             )
             raise ValueError(msg)
         problems = _unknown_action_references(parsed, element)

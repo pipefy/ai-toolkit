@@ -410,6 +410,14 @@ class PortalTools:
               record's card, from any source; leave out ``href``, ``target``
               and ``rel``. Example: ``{"actionId": "open-card", "kind":
               "openCard"}``.
+            - ``previewDocument``: ``url``, ``name`` and ``type``, and optional
+              ``title`` and ``description``; no ``sourceId``. It opens a document
+              in a preview. ``url`` is the document's storage address, kept as it
+              was given; ``name`` is the file name and ``type`` its media type.
+              The API checks the address; this tool checks only that the three
+              are present. Example: ``{"actionId": "contract", "kind":
+              "previewDocument", "url": "<storage address>", "name":
+              "contract.pdf", "type": "application/pdf"}``.
 
             ``openRecord``, ``triggerAutomation`` and ``openCard`` act on a
             record, so their trigger goes inside a record (a ``data-pfy-row``

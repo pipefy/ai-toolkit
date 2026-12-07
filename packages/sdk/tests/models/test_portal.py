@@ -21,6 +21,7 @@ from pipefy_sdk.models.portal import (
     OpenRecordAction,
     OpenStartFormAction,
     PortalElementType,
+    PreviewDocumentAction,
     TriggerAutomationAction,
     UpdatePortalElementInput,
     UpdatePortalInput,
@@ -707,12 +708,27 @@ _TRIGGER_AUTOMATION = {
     "label": "Approve",
 }
 _OPEN_CARD = {"actionId": "open-card", "kind": "openCard"}
+_PREVIEW_DOCUMENT = {
+    "actionId": "contract",
+    "kind": "previewDocument",
+    "url": "<storage address>",
+    "name": "contract.pdf",
+    "type": "application/pdf",
+    "title": "Service contract",
+    "description": "Signed in March",
+}
 
 
 @pytest.mark.unit
 def test_interface_actions_parses_each_kind_by_its_kind_key() -> None:
     actions = InterfaceActions.model_validate(
-        [_OPEN_START_FORM, _OPEN_RECORD, _TRIGGER_AUTOMATION, _OPEN_CARD]
+        [
+            _OPEN_START_FORM,
+            _OPEN_RECORD,
+            _TRIGGER_AUTOMATION,
+            _OPEN_CARD,
+            _PREVIEW_DOCUMENT,
+        ]
     )
 
     assert [type(action) for action in actions.root] == [
@@ -720,6 +736,7 @@ def test_interface_actions_parses_each_kind_by_its_kind_key() -> None:
         OpenRecordAction,
         TriggerAutomationAction,
         OpenCardAction,
+        PreviewDocumentAction,
     ]
 
 
@@ -727,7 +744,13 @@ def test_interface_actions_parses_each_kind_by_its_kind_key() -> None:
 def test_interface_actions_dump_round_trips_the_api_keys_without_unset_options() -> (
     None
 ):
-    actions = [_OPEN_START_FORM, _OPEN_RECORD, _TRIGGER_AUTOMATION, _OPEN_CARD]
+    actions = [
+        _OPEN_START_FORM,
+        _OPEN_RECORD,
+        _TRIGGER_AUTOMATION,
+        _OPEN_CARD,
+        _PREVIEW_DOCUMENT,
+    ]
 
     assert (
         InterfaceActions.model_validate(actions).model_dump(
@@ -744,6 +767,51 @@ def test_interface_actions_open_card_drops_keys_the_api_ignores() -> None:
     )
 
     assert actions.model_dump(by_alias=True, exclude_none=True) == [_OPEN_CARD]
+
+
+@pytest.mark.unit
+def test_interface_actions_preview_document_leaves_out_unset_and_null_options() -> None:
+    required = {
+        key: _PREVIEW_DOCUMENT[key]
+        for key in ("actionId", "kind", "url", "name", "type")
+    }
+
+    unset = InterfaceActions.model_validate([required])
+    nulls = InterfaceActions.model_validate(
+        [{**required, "title": None, "description": None}]
+    )
+
+    assert unset.model_dump(by_alias=True, exclude_none=True) == [required]
+    assert nulls.model_dump(by_alias=True, exclude_none=True) == [required]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["url", "name", "type"])
+@pytest.mark.parametrize("value", [None, "", "   "], ids=["null", "empty", "blank"])
+def test_interface_actions_preview_document_needs_url_name_and_type(
+    key: str, value: str | None
+) -> None:
+    with pytest.raises(ValidationError, match=key):
+        InterfaceActions.model_validate([{**_PREVIEW_DOCUMENT, key: value}])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["url", "name", "type"])
+def test_interface_actions_preview_document_rejects_a_missing_required_key(
+    key: str,
+) -> None:
+    action = {k: v for k, v in _PREVIEW_DOCUMENT.items() if k != key}
+
+    with pytest.raises(ValidationError, match=key):
+        InterfaceActions.model_validate([action])
+
+
+@pytest.mark.unit
+def test_interface_actions_preview_document_rejects_a_source_id() -> None:
+    with pytest.raises(ValidationError, match="sourceId"):
+        InterfaceActions.model_validate(
+            [{**_PREVIEW_DOCUMENT, "sourceId": "open-requests"}]
+        )
 
 
 @pytest.mark.unit
@@ -891,6 +959,7 @@ def test_interface_action_kinds_lists_every_action_kind() -> None:
         "openRecord",
         "triggerAutomation",
         "openCard",
+        "previewDocument",
     )
 
 
