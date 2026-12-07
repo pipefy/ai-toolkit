@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.9-beta.1] - 2026-12-07
+
 ### Added
 
 - **CLI `pipefy portal html-interface set-measures`**: the command behind `PipefyClient.set_interface_measures`, taking `--measures` as the MCP tool takes `measures`. A malformed list exits 2 before any call; a measure the API refuses exits 1 with the API's text, and a measure the published HTML still binds is named in the message. `docs/parity.md`, the MCP to CLI mapping and `references/cli.md` list it.
@@ -17,9 +19,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **SDK / MCP / CLI `move_card_to_phase`, refused moves**: when Pipefy refuses a move (`PHASE_TRANSITION_ERROR`), `PipefyClient.move_card_to_phase` raises `PhaseTransitionError`, a `PipefyGraphQLError` subclass that keeps the API's `errors` and adds `current_phase`, `valid_destinations` and `required_fields` (the required fields of that phase that are empty on the card, each with `hidden_by_condition`). The message is the API's text, followed by the valid destinations when the destination is not one of them. Code that matched the old message text needs to match the new one. The MCP tool and `pipefy card move` return `success: false` with the same keys, and `pipefy card move` now exits 1 in text and `--json` alike.
-
-### Changed
-
 - **`install.sh`**: packages and skills now come from the same selected GitHub Release tag (`npx skills add https://github.com/pipefy/ai-toolkit/tree/TAG`), so `npx skills update` keeps them at that tag until a newer install. The installer excludes draft releases, including on authenticated calls, and reads release metadata with `python3`, or with Python through `uv` when `python3` is absent. `--dry-run` requires `python3`.
 - **Release process**: a maintainer starts each release manually from a frozen candidate commit on `release/vX`. The workflow publishes and tests the original packages before the release command promotes the candidate to `main`, so normal releases no longer need a back-merge. The guide moved to `docs/contributing/how-to/release.md`; `RELEASE.md` points to it. The back-merge workflow is removed.
 
