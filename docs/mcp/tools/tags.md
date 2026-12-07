@@ -44,7 +44,7 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 ## Permissions
 
-The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin. A caller with the admin role on the pipe can read the tags of that pipe and add or remove them. This page does not cover the rules for database tables or for tag create and update.
+The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin. A caller with the admin role on the pipe can read the tags of that pipe and add or remove them.
 
 ## Limits
 

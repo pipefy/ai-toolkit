@@ -166,8 +166,7 @@ class TagTools:
                 ),
             )
 
-        # Tag writes stay off the remote profile until their API permission
-        # checks are verified for every resource type and for tag create/update.
+        # Tag writes are local-only.
         @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
         async def create_tag(
             organization_id: str | int,
