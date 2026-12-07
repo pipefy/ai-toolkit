@@ -1097,7 +1097,7 @@ class PipefyClient:
             sort_order: One of ``AUTOMATION_SORT_ORDER``.
 
         Raises:
-            ValueError: ``organization_id`` and ``pipe_id`` are both ``None``.
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None`` or blank.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,

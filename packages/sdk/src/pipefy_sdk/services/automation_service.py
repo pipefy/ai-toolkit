@@ -292,12 +292,15 @@ class AutomationService:
             sort_order: Optional sort direction, one of ``AUTOMATION_SORT_ORDER``.
 
         Raises:
-            ValueError: ``organization_id`` and ``pipe_id`` are both ``None``.
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None`` or blank.
         """
+        received = f"organization_id={organization_id!r} and pipe_id={pipe_id!r}"
+        organization_id = (organization_id or "").strip() or None
+        pipe_id = (pipe_id or "").strip() or None
         if organization_id is None and pipe_id is None:
             raise ValueError(
-                "get_automations needs a scope: received organization_id=None and "
-                "pipe_id=None, expected organization_id or pipe_id."
+                f"get_automations needs a scope: received {received}, expected "
+                "organization_id or pipe_id."
             )
         filters = {
             "action_ids": action_ids,

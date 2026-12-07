@@ -352,6 +352,25 @@ async def test_get_automations_without_scope_raises():
 @pytest.mark.unit
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    "scope",
+    [
+        {"organization_id": ""},
+        {"organization_id": "  "},
+        {"pipe_id": " "},
+        {"organization_id": "", "pipe_id": ""},
+    ],
+)
+async def test_get_automations_blank_scope_raises(scope):
+    executor = mock_executor()
+    service = AutomationService(executor=executor)
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
+        await service.get_automations(**scope)
+    executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     "filters",
     [
         {"active": True},
