@@ -158,7 +158,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `get_pipe_reports` | `pipefy report-pipe list` | shipped | Reports domain. |
 | `get_portal` | `pipefy portal get` | shipped | Interfaces schema; read-only; includes `published`. |
 | `get_records` | `pipefy card records` | shipped | Lists, counts and filters the cards of a pipe (``--pipe``, ``--where`` JSON filter, ``--search-term``, ``--phase``, ``--order-by`` JSON, ``--include-fields``, ``--first`` 1 to 50 / ``--after``). For a count, pass ``--first 1`` and read ``totalCount``. |
-| `get_resource_tags` | `pipefy tag resource` | shipped | Every organization tag by category, with `onResource` for one pipe or database table (`--type pipe` or `database`, `--resource` UUID; `--first` / `--after` page over categories). Remote-safe. |
+| `get_resource_tags` | `pipefy tag resource` | shipped | Every organization tag by category, with `onResource` for one pipe or database table (`--type pipe` or `database`, `--resource` UUID; `--first` / `--after` page over categories). `--first` takes 1 to 500 categories per page (default 50). Remote-safe. |
 | `get_start_form_fields` | `pipefy pipe start-form` | shipped | optional ``--required-only``. |
 | `get_table` | `pipefy table get` | shipped | — |
 | `get_table_record` | `pipefy record get` | shipped | — |

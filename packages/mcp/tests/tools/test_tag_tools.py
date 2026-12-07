@@ -96,6 +96,41 @@ async def test_get_resource_tags_reads_one_page(
 
 
 @pytest.mark.anyio
+async def test_get_resource_tags_reads_fifty_categories_by_default(
+    tag_session, mock_tag_client
+):
+    mock_tag_client.get_resource_tags.return_value = {
+        "totalCount": 0,
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+        "nodes": [],
+    }
+
+    await _call(
+        tag_session,
+        "get_resource_tags",
+        {"resource_type": "pipe", "resource_uuid": PIPE_UUID},
+    )
+
+    mock_tag_client.get_resource_tags.assert_awaited_once_with(
+        TaggedResource.parse("pipe", PIPE_UUID), search=None, first=50, after=None
+    )
+
+
+@pytest.mark.anyio
+async def test_get_resource_tags_rejects_a_page_size_above_the_limit(
+    tag_session, mock_tag_client
+):
+    result = await _call(
+        tag_session,
+        "get_resource_tags",
+        {"resource_type": "pipe", "resource_uuid": PIPE_UUID, "first": 501},
+    )
+
+    assert_invalid_arguments_envelope(result)
+    mock_tag_client.get_resource_tags.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_get_resource_tags_rejects_unknown_resource_type(
     tag_session, mock_tag_client, extract_payload
 ):

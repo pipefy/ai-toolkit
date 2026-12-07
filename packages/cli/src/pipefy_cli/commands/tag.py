@@ -7,6 +7,8 @@ from typing import Any, TypeVar
 
 import typer
 from pipefy_sdk import (
+    RESOURCE_TAGS_DEFAULT_PAGE_SIZE,
+    RESOURCE_TAGS_MAX_PAGE_SIZE,
     NewTag,
     PipefyClient,
     ResourceTagsChange,
@@ -73,7 +75,11 @@ def tag_resource(
     resource_type: str = typer.Option(..., "--type", help=_TYPE_HELP),
     resource_uuid: str = typer.Option(..., "--resource", help=_RESOURCE_HELP),
     search: str | None = typer.Option(None, "--search", help="Text to filter by."),
-    first: int | None = typer.Option(None, "--first", help="Categories per page."),
+    first: int = typer.Option(
+        RESOURCE_TAGS_DEFAULT_PAGE_SIZE,
+        "--first",
+        help=f"Categories per page, 1 to {RESOURCE_TAGS_MAX_PAGE_SIZE}.",
+    ),
     after: str | None = typer.Option(None, "--after", help="Cursor of the next page."),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
@@ -84,11 +90,11 @@ def tag_resource(
     resource = _parse_or_exit(
         lambda: TaggedResource.parse(resource_type, resource_uuid)
     )
-    first = validate_cards_page_size(first)
+    page_size = validate_cards_page_size(first, max_size=RESOURCE_TAGS_MAX_PAGE_SIZE)
 
     async def factory(client: PipefyClient):
         page = await client.get_resource_tags(
-            resource, search=search, first=first, after=after
+            resource, search=search, first=page_size, after=after
         )
         return {"tagsByCategoryOnResource": page}
 

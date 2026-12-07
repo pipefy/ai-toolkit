@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
+    RESOURCE_TAGS_DEFAULT_PAGE_SIZE,
+    RESOURCE_TAGS_MAX_PAGE_SIZE,
     NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
@@ -136,11 +138,14 @@ class TagTools:
                     `get_table` (field `uuid`) for a table (`search_tables`
                     gives the table ID).
                 search: Optional text that the API uses to filter the tags.
-                first: Number of categories per page (default 50).
+                first: Number of categories per page, 1 to 500 (default 50).
                 after: Cursor from the `end_cursor` of the previous page.
             """
             client = get_pipefy_client(ctx)
-            page_size, page_err = validate_page_size(first)
+            page_size, page_err = validate_page_size(
+                RESOURCE_TAGS_DEFAULT_PAGE_SIZE if first is None else first,
+                max_size=RESOURCE_TAGS_MAX_PAGE_SIZE,
+            )
             if page_err is not None:
                 return page_err
             try:

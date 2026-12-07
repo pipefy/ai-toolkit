@@ -26,6 +26,10 @@ from pipefy_sdk.queries.tag_queries import (
 )
 from pipefy_sdk.utils.organization_identifiers import resolve_organization_uuid
 
+# ``tagsByCategoryOnResource`` pages over tag categories. A live call showed a limit of 500.
+RESOURCE_TAGS_DEFAULT_PAGE_SIZE = 50
+RESOURCE_TAGS_MAX_PAGE_SIZE = 500
+
 
 class TagCategoryRef(TypedDict):
     uuid: str

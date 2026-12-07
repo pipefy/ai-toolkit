@@ -62,7 +62,7 @@ def test_tag_list_prints_categories(runner, tag_client):
     tag_client.get_tags.assert_awaited_once_with(ORG_UUID, search=None)
 
 
-def test_tag_resource_reads_one_page(runner, tag_client):
+def test_tag_resource_reads_one_page_of_fifty_categories_by_default(runner, tag_client):
     page = {"totalCount": 0, "pageInfo": {"hasNextPage": False}, "nodes": []}
     tag_client.get_resource_tags.return_value = page
 
@@ -74,7 +74,7 @@ def test_tag_resource_reads_one_page(runner, tag_client):
     assert result.exit_code == 0, result.stderr
     assert json.loads(result.stdout) == {"tagsByCategoryOnResource": page}
     tag_client.get_resource_tags.assert_awaited_once_with(
-        TaggedResource.parse("database", PIPE_UUID), search=None, first=None, after=None
+        TaggedResource.parse("database", PIPE_UUID), search=None, first=50, after=None
     )
 
 

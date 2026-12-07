@@ -112,6 +112,10 @@ from pipefy_sdk.services.table_service import (
     UPDATE_TABLE_RECORD_ALLOWED_FIELD_KEYS,
     UPDATE_TABLE_RECORD_FIELDS_ERROR_MESSAGE,
 )
+from pipefy_sdk.services.tag_graphql import (
+    RESOURCE_TAGS_DEFAULT_PAGE_SIZE,
+    RESOURCE_TAGS_MAX_PAGE_SIZE,
+)
 from pipefy_sdk.services.types import (
     ActiveLlmProviderPayload,
     AiAgentGraphPayload,
@@ -241,6 +245,8 @@ __all__ = [
     "TagCategoryMismatchError",
     "RecordFilter",
     "RECORDS_MAX_PAGE_SIZE",
+    "RESOURCE_TAGS_DEFAULT_PAGE_SIZE",
+    "RESOURCE_TAGS_MAX_PAGE_SIZE",
     "RecordOrder",
     "RecordRange",
     "TableRecordTarget",

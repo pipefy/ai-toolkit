@@ -25,7 +25,7 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 ## Read the tags of a resource
 
-`get_resource_tags` returns every tag of the organization, not only the tags on the resource. The tags on the resource have `onResource: true`. Pages go over tag categories, and each category lists its tags.
+`get_resource_tags` returns every tag of the organization, not only the tags on the resource. The tags on the resource have `onResource: true`. Pages go over tag categories, and each category lists its tags. `first` takes 1 to 500 categories per page (default 50).
 
 ## Create a tag
 

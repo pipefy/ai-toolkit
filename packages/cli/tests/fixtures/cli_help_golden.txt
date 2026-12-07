@@ -4487,7 +4487,7 @@ Usage: pipefy tag resource [OPTIONS]
 │                                 `uuid` field of `pipefy table get`.          │
 │                                 [required]                                   │
 │    --search            TEXT     Text to filter by.                           │
-│    --first             INTEGER  Categories per page.                         │
+│    --first             INTEGER  Categories per page, 1 to 500. [default: 50] │
 │    --after             TEXT     Cursor of the next page.                     │
 │    --json      -j                                                            │
 │    --help                       Show this message and exit.                  │
