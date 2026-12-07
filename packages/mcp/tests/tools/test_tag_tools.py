@@ -334,6 +334,31 @@ async def test_update_resource_tags_rejects_bad_input(
 
 
 @pytest.mark.anyio
+async def test_update_resource_tags_keeps_the_api_not_found_message(
+    tag_session, mock_tag_client, extract_payload
+):
+    mock_tag_client.update_resource_tags.side_effect = PipefyGraphQLError(
+        [{"message": "Tag not found", "extensions": {"code": "NOT_FOUND"}}]
+    )
+
+    result = await _call(
+        tag_session,
+        "update_resource_tags",
+        {
+            "resource_type": "pipe",
+            "resource_uuid": PIPE_UUID,
+            "operation": "ADD",
+            "tag_uuids": [TAG_UUID],
+        },
+    )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert payload["error"]["code"] == "NOT_FOUND"
+    assert tool_error_message(payload) == "Tag not found"
+
+
+@pytest.mark.anyio
 async def test_update_resource_tags_reports_an_api_failure(
     tag_session, mock_tag_client, extract_payload
 ):
