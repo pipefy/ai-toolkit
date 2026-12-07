@@ -112,7 +112,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
    set_interface_sources interface_uuid=<interface_uuid> page_id=<page_id> element_id=<element_id> data_sources=[...]
    ```
 
-3. **Declare measures** if `allowedDataPfyAttributes` lists `data-pfy-measure` and the new HTML binds measures, for example a chart or a number tile. Send the complete list, the current `metadata.measures` plus the new ones: it replaces them, and `[]` removes them all. A base measure (`count`, `sum`, `avg`, `min`, `max`) reads one source by `sourceId`, and the field ops add a `field` that is a key in that source's `fieldKeys`: a numeric field uuid, or for `min` and `max` also a date, datetime or due date field or `created_at`, `updated_at`, `finished_at` or `due_date`; `ratio`, `difference` and `add` combine other measures by id. The API refuses a bad measure and says which one and why: fix it and send the whole list again.
+3. **Declare measures** if `allowedDataPfyAttributes` lists `data-pfy-measure` and the new HTML binds measures, for example a chart or a number tile. Send the complete list, the current `metadata.measures` plus the new ones: it replaces them, and `[]` removes them all. The measure rules (id format, which operations take `sourceId`, `field`, `of`, or `numerator` and `denominator`, and the key choices) are in the description of `set_interface_measures`. The API refuses a bad measure and says which one and why: fix it and send the whole list again.
 
    ```text
    set_interface_measures interface_uuid=<interface_uuid> page_id=<page_id> element_id=<element_id> measures=[{"id": "open-count", "label": "Open requests", "op": "count", "sourceId": "requests"}]
