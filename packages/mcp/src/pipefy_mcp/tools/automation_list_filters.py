@@ -13,7 +13,10 @@ from pipefy_sdk import (
 from typing_extensions import TypedDict
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
-from pipefy_mcp.tools.validation_helpers import validate_optional_tool_id_list
+from pipefy_mcp.tools.validation_helpers import (
+    invalid_choice_error,
+    validate_optional_tool_id_list,
+)
 
 
 class AutomationListFilters(TypedDict):
@@ -25,17 +28,6 @@ class AutomationListFilters(TypedDict):
     search: str | None
     sort_by: str | None
     sort_order: str | None
-
-
-def invalid_choice_error(
-    label: str, value: str | None, allowed: tuple[str, ...]
-) -> dict[str, Any] | None:
-    """Return the error payload when ``value`` is set and not one of ``allowed``."""
-    if value is None or value in allowed:
-        return None
-    return tool_error(
-        f"Invalid '{label}': received {value!r}, expected one of {list(allowed)}."
-    )
 
 
 def parse_automation_list_filters(
@@ -94,7 +86,6 @@ def missing_list_scope_error(
 
 __all__ = [
     "AutomationListFilters",
-    "invalid_choice_error",
     "missing_list_scope_error",
     "parse_automation_list_filters",
 ]

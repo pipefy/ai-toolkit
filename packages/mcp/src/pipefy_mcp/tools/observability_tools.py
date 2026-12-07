@@ -12,10 +12,7 @@ from pipefy_sdk import (
     PipefyId,
 )
 
-from pipefy_mcp.tools.automation_list_filters import (
-    invalid_choice_error,
-    parse_automation_list_filters,
-)
+from pipefy_mcp.tools.automation_list_filters import parse_automation_list_filters
 from pipefy_mcp.tools.graphql_error_helpers import extract_error_strings
 from pipefy_mcp.tools.observability_tool_helpers import (
     build_observability_error_payload,
@@ -26,6 +23,7 @@ from pipefy_mcp.tools.observability_tool_helpers import (
 from pipefy_mcp.tools.remote_profile import REMOTE
 from pipefy_mcp.tools.tool_context import get_pipefy_client
 from pipefy_mcp.tools.validation_helpers import (
+    invalid_choice_error,
     validate_optional_tool_id,
     validate_optional_tool_id_list,
     validate_tool_id,
