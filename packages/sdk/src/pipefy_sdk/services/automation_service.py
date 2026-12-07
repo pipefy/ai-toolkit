@@ -7,10 +7,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, cast
 
-from pipefy_sdk.automation_list_filters import (
-    automation_list_filter_variables,
-    unscoped_automation_list_filters,
-)
+from pipefy_sdk.automation_list_filters import automation_list_filter_variables
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
     next_simulation_poll_delay,
@@ -274,12 +271,13 @@ class AutomationService:
     ) -> AutomationListPage:
         """List one page of automations for an organization and/or pipe.
 
-        Pipefy requires ``organizationId`` on ``automations``. When only ``pipe_id`` is set,
-        the organization is resolved from the pipe. The API caps a page at
+        A call needs ``organization_id`` or ``pipe_id``. Pipefy requires
+        ``organizationId`` on ``automations``. When only ``pipe_id`` is set, the
+        service reads the organization from the pipe. If the pipe gives no
+        organization, the page is empty. The API caps a page at
         ``AUTOMATIONS_LIST_MAX_PAGE_SIZE`` rules whatever ``first`` says, so read
         ``pageInfo.hasNextPage`` and ``totalCount`` before treating the page as complete.
-        With filters set, ``totalCount`` counts only the matching rules. With no
-        ``organization_id`` and no ``pipe_id`` the page is empty and no request is sent.
+        With filters set, ``totalCount`` counts only the matching rules.
 
         Args:
             organization_id: Organization ID to filter by, if any.
@@ -294,9 +292,13 @@ class AutomationService:
             sort_order: Optional sort direction, one of ``AUTOMATION_SORT_ORDER``.
 
         Raises:
-            ValueError: A filter or sort argument is set with no ``organization_id``
-                and no ``pipe_id``.
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None``.
         """
+        if organization_id is None and pipe_id is None:
+            raise ValueError(
+                "get_automations needs a scope: received organization_id=None and "
+                "pipe_id=None, expected organization_id or pipe_id."
+            )
         filters = {
             "action_ids": action_ids,
             "event_id": event_id,
@@ -305,15 +307,6 @@ class AutomationService:
             "sort_by": sort_by,
             "sort_order": sort_order,
         }
-        unscoped = unscoped_automation_list_filters(organization_id, pipe_id, filters)
-        if unscoped:
-            raise ValueError(
-                "get_automations cannot filter or sort without a scope: received "
-                f"{unscoped} with no organization_id and no pipe_id, expected "
-                "organization_id or pipe_id."
-            )
-        if organization_id is None and pipe_id is None:
-            return _empty_automation_page()
 
         org_id: str | None = organization_id
         if org_id is None and pipe_id is not None:

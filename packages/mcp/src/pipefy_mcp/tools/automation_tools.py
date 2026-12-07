@@ -183,9 +183,9 @@ class AutomationTools:
             the org from the pipe first, then lists automations. That is two sequential
             API calls; passing ``organization_id`` directly needs one.
 
-            A filter or sort argument needs ``organization_id`` or ``pipe_id``. Without
-            one of them the tool returns an error, because the API cannot list rules
-            with no organization. With no scope and no filter the list is empty.
+            A call needs ``organization_id`` or ``pipe_id``. Without one of them the
+            tool returns an error and sends no request, because the API cannot list
+            rules with no organization.
 
             Args:
                 organization_id: Organization to list. Give it or ``pipe_id``.
@@ -229,7 +229,7 @@ class AutomationTools:
             )
             if filters_err is not None:
                 return filters_err
-            scope_err = missing_list_scope_error(org, pipe, filters)
+            scope_err = missing_list_scope_error(org, pipe)
             if scope_err is not None:
                 return scope_err
             cursor = after.strip() if after is not None and after.strip() else None

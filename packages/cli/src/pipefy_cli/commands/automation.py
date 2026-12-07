@@ -10,7 +10,6 @@ from pipefy_sdk import (
     AutomationConditionInput,
     CreateSendTaskAutomationInput,
     PipefyClient,
-    unscoped_automation_list_filters,
 )
 from pydantic import ValidationError
 
@@ -66,9 +65,11 @@ def automation_list(
         None,
         "--organization",
         "--org",
-        help="Optional organization id filter.",
+        help="Organization to list. Give it or --pipe.",
     ),
-    pipe: str | None = typer.Option(None, "--pipe", help="Optional pipe id filter."),
+    pipe: str | None = typer.Option(
+        None, "--pipe", help="Pipe to list. Give it or --organization."
+    ),
     first: int | None = typer.Option(
         None,
         "--first",
@@ -102,26 +103,14 @@ def automation_list(
     each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
     ``event_params`` and ``condition`` are nested and read from ``--json``.
     With a filter set, ``totalCount`` counts only the rules that match it.
-    A filter or sort option needs ``--organization`` or ``--pipe``.
+    A call needs ``--organization`` or ``--pipe``.
     """
 
     first = validate_cards_page_size(first, max_size=AUTOMATIONS_LIST_MAX_PAGE_SIZE)
-    unscoped = unscoped_automation_list_filters(
-        organization,
-        pipe,
-        {
-            "--action": action_ids or None,
-            "--event": event,
-            "--active/--inactive": active,
-            "--search": search,
-            "--sort-by": sort_by,
-            "--sort-order": sort_order,
-        },
-    )
-    if unscoped:
+    if organization is None and pipe is None:
         raise typer.BadParameter(
-            f"Provide --organization or --pipe with {', '.join(unscoped)}: "
-            "the API cannot list automations with no organization."
+            "Provide --organization or --pipe: received neither, and the API "
+            "cannot list automations with no organization."
         )
     cursor = after.strip() if after and after.strip() else None
 

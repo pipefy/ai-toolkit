@@ -1084,9 +1084,10 @@ class PipefyClient:
     ) -> AutomationListPage:
         """List one page of traditional automation rules for an organization and/or pipe.
 
-        The API caps a page at 50 rules; read ``pageInfo.hasNextPage`` and ``totalCount``
-        before treating the page as the complete set. With filters set,
-        ``totalCount`` counts only the matching rules.
+        A call needs ``organization_id`` or ``pipe_id``. The API caps a page at 50
+        rules; read ``pageInfo.hasNextPage`` and ``totalCount`` before treating the
+        page as the complete set. With filters set, ``totalCount`` counts only the
+        matching rules.
 
         Args:
             action_ids: ``action_id`` values of rows, such as ``update_card_field``.
@@ -1096,8 +1097,7 @@ class PipefyClient:
             sort_order: One of ``AUTOMATION_SORT_ORDER``.
 
         Raises:
-            ValueError: A filter or sort argument is set with no ``organization_id``
-                and no ``pipe_id``.
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None``.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,

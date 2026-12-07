@@ -1303,24 +1303,22 @@ def test_automation_list_filter_with_pipe_only_reaches_client(
     assert forwarded["active"] is True
 
 
-def test_automation_list_without_scope_or_filters_prints_empty_page(
+def test_automation_list_without_scope_is_usage_error(
     runner: CliRunner, clean_pipefy_env, saved_cwd, oauth_env
 ):
     oauth_env("automation-list-bare")
-    page = {
-        "nodes": [],
-        "totalCount": 0,
-        "pageInfo": {"hasNextPage": False, "endCursor": None},
-    }
     mock_client = MagicMock()
-    mock_client.get_automations = AsyncMock(return_value=page)
+    mock_client.get_automations = AsyncMock()
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",
         return_value=mock_client,
     ):
-        r = runner.invoke(app, ["automation", "list", "--json"])
-    assert r.exit_code == 0, r.stdout + (r.stderr or "")
-    assert json.loads(r.stdout)["totalCount"] == 0
+        r = runner.invoke(app, ["automation", "list", "--json"], env={"COLUMNS": "220"})
+    assert r.exit_code == 2
+    assert "cannot list automations with no organization" in (
+        (r.stderr or "") + r.stdout
+    )
+    mock_client.get_automations.assert_not_called()
 
 
 def test_automation_list_human_prints_table_and_page_counts(

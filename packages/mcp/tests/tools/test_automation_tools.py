@@ -390,7 +390,6 @@ async def test_get_automations_filter_without_scope_names_missing_argument(
     message = tool_error_message(payload)
     assert "'organization_id'" in message
     assert "'pipe_id'" in message
-    assert f"'{arg}'" in message
 
 
 @pytest.mark.anyio
@@ -415,20 +414,18 @@ async def test_get_automations_filter_with_pipe_only_reaches_client(
 
 
 @pytest.mark.anyio
-async def test_get_automations_without_scope_or_filters_still_lists(
+async def test_get_automations_without_scope_names_missing_argument(
     automation_session, mock_automation_client, extract_payload
 ):
-    mock_automation_client.get_automations.return_value = _automation_page(
-        [], total=0, has_next=False, end_cursor=None
-    )
-
     async with automation_session as session:
         result = await session.call_tool("get_automations", {})
 
+    mock_automation_client.get_automations.assert_not_called()
     payload = extract_payload(result)
-    assert payload["success"] is True
-    assert payload["data"] == []
-    mock_automation_client.get_automations.assert_awaited_once()
+    assert payload["success"] is False
+    message = tool_error_message(payload)
+    assert "'organization_id'" in message
+    assert "'pipe_id'" in message
 
 
 @pytest.mark.anyio

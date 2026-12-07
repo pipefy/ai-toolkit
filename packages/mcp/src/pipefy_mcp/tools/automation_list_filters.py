@@ -8,7 +8,6 @@ from pipefy_sdk import (
     AUTOMATION_EVENT_IDS,
     AUTOMATION_SORT_BY,
     AUTOMATION_SORT_ORDER,
-    unscoped_automation_list_filters,
 )
 from typing_extensions import TypedDict
 
@@ -69,17 +68,14 @@ def parse_automation_list_filters(
 
 
 def missing_list_scope_error(
-    organization_id: str | None,
-    pipe_id: str | None,
-    filters: AutomationListFilters,
+    organization_id: str | None, pipe_id: str | None
 ) -> dict[str, Any] | None:
-    """Return the error payload when a filter is set and no organization or pipe is given."""
-    unscoped = unscoped_automation_list_filters(organization_id, pipe_id, filters)
-    if not unscoped:
+    """Return the error payload when neither ``organization_id`` nor ``pipe_id`` is given."""
+    if organization_id is not None or pipe_id is not None:
         return None
     return tool_error(
-        f"Missing 'organization_id' or 'pipe_id': received {unscoped} with no "
-        "scope, expected one of the two when a filter or sort argument is set."
+        "Missing 'organization_id' or 'pipe_id': received neither, expected one "
+        "of the two."
     )
 
 

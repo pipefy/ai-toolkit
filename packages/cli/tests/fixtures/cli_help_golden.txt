@@ -1116,13 +1116,14 @@ Usage: pipefy automation list [OPTIONS]
  ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
  each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
  ``event_params`` and ``condition`` are nested and read from ``--json``. With a
- filter set, ``totalCount`` counts only the rules that match it. A filter or
- sort option needs ``--organization`` or ``--pipe``.
+ filter set, ``totalCount`` counts only the rules that match it. A call needs
+ ``--organization`` or ``--pipe``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --organization,--org                    TEXT     Optional organization id    │
-│                                                  filter.                     │
-│ --pipe                                  TEXT     Optional pipe id filter.    │
+│ --organization,--org                    TEXT     Organization to list. Give  │
+│                                                  it or --pipe.               │
+│ --pipe                                  TEXT     Pipe to list. Give it or    │
+│                                                  --organization.             │
 │ --first                                 INTEGER  Page size, 1 to 50 (the API │
 │                                                  cap). Defaults to the cap.  │
 │ --after                                 TEXT     pageInfo.endCursor from the │

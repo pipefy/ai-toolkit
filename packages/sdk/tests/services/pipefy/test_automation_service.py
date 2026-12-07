@@ -341,34 +341,33 @@ async def test_get_automation_events_null_returns_empty():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_get_automations_both_none_returns_empty():
+async def test_get_automations_without_scope_raises():
     executor = mock_executor()
     service = AutomationService(executor=executor)
-    result = await service.get_automations()
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
+        await service.get_automations()
     executor.execute_query.assert_not_called()
-    assert result == _EMPTY_AUTOMATION_PAGE
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("filters", "named"),
+    "filters",
     [
-        ({"active": True}, "active"),
-        ({"active": False}, "active"),
-        ({"action_ids": ["move_single_card"]}, "action_ids"),
-        ({"event_id": "scheduler"}, "event_id"),
-        ({"search": "nightly"}, "search"),
-        ({"sort_by": "name"}, "sort_by"),
-        ({"sort_order": "desc"}, "sort_order"),
+        {"active": True},
+        {"active": False},
+        {"action_ids": ["move_single_card"]},
+        {"event_id": "scheduler"},
+        {"search": "nightly"},
+        {"sort_by": "name"},
+        {"sort_order": "desc"},
     ],
 )
-async def test_get_automations_filter_without_scope_raises(filters, named):
+async def test_get_automations_filter_without_scope_raises(filters):
     executor = mock_executor()
     service = AutomationService(executor=executor)
-    with pytest.raises(ValueError, match="organization_id or pipe_id") as raised:
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
         await service.get_automations(**filters)
-    assert named in str(raised.value)
     executor.execute_query.assert_not_called()
 
 

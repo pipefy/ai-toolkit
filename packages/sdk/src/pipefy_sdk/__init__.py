@@ -4,7 +4,6 @@ from __future__ import annotations
 
 __version__ = "0.5.9-beta.1"
 
-from pipefy_sdk.automation_list_filters import unscoped_automation_list_filters
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
     SIMULATION_MAX_WAIT_SECONDS,
@@ -244,5 +243,4 @@ __all__ = [
     "parse_record_filter",
     "parse_record_order",
     "stream_bytes",
-    "unscoped_automation_list_filters",
 ]
