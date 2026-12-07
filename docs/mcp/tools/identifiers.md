@@ -51,6 +51,7 @@ A field is addressed by **slug** for one-off card edits, and by **internal_id** 
 | Data-lookup `output_fields` / `conditions[].field` | **slug** (plus statics like `id`, `title`, `current_phase`) |
 | `set_interface_sources` `data_sources[].fieldKeys` | **uuid** from `get_interface_repo_fields`, plus built-in keys such as `title` (`get_interface_html_guidelines` lists them as `filters.fixedColumnNames`). In a source's `filters`, a custom field's `columnName` is `field-<uuid>`. |
 | `set_interface_actions` `actions[].fieldKeys` | keys from the `fieldKeys` of the action's own source (`get_interface_html` → `dataSources[].fieldKeys`): custom field **uuids** and built-in keys such as `title`. |
+| `set_interface_actions` `actions[].defaultValues[].fieldId` (`openStartForm`) | **uuid** of a start form field, from `get_interface_repo_fields` on the action's `repoId` |
 | `get_records` `where.field` / `order_by[].field` | **uuid**, lowercase and hyphenated (a slug or any other form is rejected before the call). `get_phase_fields` returns it; for a start-form field, `get_start_form_fields` (or `get_pipe` → `start_form_fields`) returns it too |
 
 `get_phase_fields` / `get_start_form_fields` return the `id` (slug), the `internal_id` and the `uuid` for each field, so you can pick the form the target surface needs. `get_pipe` → `start_form_fields` returns the same three.
