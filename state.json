@@ -1,0 +1,21 @@
+{
+  "active": "v0.5.9-beta.1",
+  "releases": {
+    "v0.5.9-beta.1": {
+      "build_started": false,
+      "candidate": "055e974ea93c36c7ef583def555d7ed6774ff870",
+      "expected_main": "7160d94d5e7216d52f536f436783d9ab72074a23",
+      "kind": "normal",
+      "manifest": {},
+      "phase": "candidate",
+      "pr": 0,
+      "previous_source": "7160d94d5e7216d52f536f436783d9ab72074a23",
+      "promotion": "",
+      "reason": "",
+      "release_id": 0,
+      "run_id": 0,
+      "tag": "v0.5.9-beta.1"
+    }
+  },
+  "schema": 1
+}
