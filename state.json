@@ -2,7 +2,7 @@
   "active": "v0.5.9-beta.1",
   "releases": {
     "v0.5.9-beta.1": {
-      "build_started": false,
+      "build_started": true,
       "candidate": "055e974ea93c36c7ef583def555d7ed6774ff870",
       "expected_main": "7160d94d5e7216d52f536f436783d9ab72074a23",
       "kind": "normal",
