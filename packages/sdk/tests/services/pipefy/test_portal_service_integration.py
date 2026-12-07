@@ -827,6 +827,8 @@ async def test_live_set_interface_actions_stores_a_preview_document(
         try:
             await set_actions([action])
         except PipefyGraphQLError as exc:
+            if "unknown kind" not in str(exc).lower():
+                raise
             pytest.skip(f"The API does not accept previewDocument yet: {exc}")
         after = await live_portal_service.get_html_interface(interface_uuid)
     finally:

@@ -412,12 +412,20 @@ class PortalTools:
               "openCard"}``.
             - ``previewDocument``: ``url``, ``name`` and ``type``, and optional
               ``title`` and ``description``; no ``sourceId``. It opens a document
-              in a preview. ``url`` is the document's storage address, kept as it
-              was given; ``name`` is the file name and ``type`` its media type.
-              The API checks the address; this tool checks only that the three
-              are present. Example: ``{"actionId": "contract", "kind":
-              "previewDocument", "url": "<storage address>", "name":
-              "contract.pdf", "type": "application/pdf"}``.
+              in a preview. ``url`` is the address of the document in Pipefy's
+              storage, as ``createPresignedUrl`` returns it: the file's download
+              address, never the ``upload_url``. ``create_attachment_presigned_url``
+              returns an ``upload_url`` and a ``storage_path`` but no download
+              address, so do not build one from the ``storage_path``. What
+              ``url`` holds is not settled yet, so this tool prescribes no more.
+              ``name`` is the file name and ``type`` its media type. ``url``,
+              ``name`` and ``type`` must be text with something in it, with
+              surrounding whitespace trimmed; ``title`` and ``description`` may
+              be left out or ``null``, and ``null`` is not sent. Any other key is
+              refused, ``sourceId`` included. The API checks the address.
+              Example: ``{"actionId": "contract", "kind": "previewDocument",
+              "url": "<document address>", "name": "contract.pdf", "type":
+              "application/pdf"}``.
 
             ``openRecord``, ``triggerAutomation`` and ``openCard`` act on a
             record, so their trigger goes inside a record (a ``data-pfy-row``

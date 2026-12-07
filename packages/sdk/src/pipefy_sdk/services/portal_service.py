@@ -891,7 +891,8 @@ class PortalService:
                 ``triggerAutomation`` with ``sourceId``, ``automationIds`` and
                 optional ``label``, ``openCard`` with no other key, or
                 ``previewDocument`` with ``url``, ``name``, ``type`` and optional
-                ``title`` and ``description``, and no source.
+                ``title`` and ``description``, and no source. A ``None`` title
+                or description is not sent.
             interface_uuid: HTML interface holding the page.
             editable: Whether viewers can save edits to the element's
                 ``data-pfy-editable`` fields; ``None`` keeps the stored flag.
@@ -923,10 +924,10 @@ class PortalService:
             element_id=element_id,
             setting="actions",
         )
-        names_a_source = any(
+        needs_a_source = any(
             not isinstance(action, PreviewDocumentAction) for action in parsed.root
         )
-        if names_a_source and not element.get("dataSources"):
+        if needs_a_source and not element.get("dataSources"):
             msg = (
                 f"Element '{element_id}' has no data sources, and every action "
                 "except previewDocument needs one. Add the element's sources first."

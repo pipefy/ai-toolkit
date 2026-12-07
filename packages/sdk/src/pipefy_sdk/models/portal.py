@@ -486,9 +486,16 @@ class OpenCardAction(_InterfaceAction):
 class PreviewDocumentAction(_InterfaceAction):
     """Opens a document in a preview; it names no source.
 
-    ``url`` is the storage address of the document, kept as given, ``name`` its
-    file name and ``type`` its media type. The SDK checks only that the three are
-    present: the API owns the rules for the address.
+    ``url`` is the address of the document in Pipefy's storage, as
+    ``createPresignedUrl`` returns it: the file's download address, never the
+    ``upload_url``. ``create_attachment_presigned_url`` returns an ``upload_url``
+    and a ``storage_path`` but no download address, so do not build one from the
+    ``storage_path``. What ``url`` holds is not settled yet, so the SDK prescribes
+    no more. ``name`` is the file name and ``type`` its media type. ``url``,
+    ``name`` and ``type`` must be text with something in it, and surrounding
+    whitespace is trimmed; ``title`` and ``description`` may be left out or
+    ``None``, and are then not sent. Any other key is refused. The API owns the
+    rules for the address.
     """
 
     kind: Literal["previewDocument"]
@@ -589,10 +596,10 @@ __all__ = [
     "OpenRecordAction",
     "OpenStartFormAction",
     "PortalColor",
-    "PreviewDocumentAction",
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",
+    "PreviewDocumentAction",
     "TriggerAutomationAction",
     "UpdatePortalElementInput",
     "UpdatePortalInput",

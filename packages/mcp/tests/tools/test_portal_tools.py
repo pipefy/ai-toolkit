@@ -3845,6 +3845,36 @@ async def test_set_interface_actions_rejects_invalid_actions_before_any_call(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("key", ["url", "name", "type"])
+@pytest.mark.parametrize(
+    "value", ["absent", "", "   "], ids=["absent", "empty", "blank"]
+)
+async def test_set_interface_actions_rejects_a_preview_document_without_url_name_or_type(
+    portal_session, mock_portal_client, key, value
+):
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<document address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+    }
+    if value == "absent":
+        del action[key]
+    else:
+        action[key] = value
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": [action]}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert payload["error"]["message"].startswith(f"actions[0].{key}: ")
+    mock_portal_client.set_interface_actions.assert_not_awaited()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("blank", ["interface_uuid", "page_id", "element_id"])
 async def test_set_interface_actions_rejects_blank_ids_before_any_call(
     portal_session, mock_portal_client, extract_payload, blank

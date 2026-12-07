@@ -791,7 +791,7 @@ def test_interface_actions_preview_document_leaves_out_unset_and_null_options() 
 def test_interface_actions_preview_document_needs_url_name_and_type(
     key: str, value: str | None
 ) -> None:
-    with pytest.raises(ValidationError, match=key):
+    with pytest.raises(ValidationError, match=rf"previewDocument\.{key}\b"):
         InterfaceActions.model_validate([{**_PREVIEW_DOCUMENT, key: value}])
 
 
@@ -802,8 +802,22 @@ def test_interface_actions_preview_document_rejects_a_missing_required_key(
 ) -> None:
     action = {k: v for k, v in _PREVIEW_DOCUMENT.items() if k != key}
 
-    with pytest.raises(ValidationError, match=key):
+    with pytest.raises(ValidationError, match=rf"previewDocument\.{key}\b"):
         InterfaceActions.model_validate([action])
+
+
+@pytest.mark.unit
+def test_interface_actions_preview_document_trims_url_name_and_type() -> None:
+    padded = {
+        **_PREVIEW_DOCUMENT,
+        "url": "  <storage address>  ",
+        "name": " contract.pdf ",
+        "type": " application/pdf ",
+    }
+
+    actions = InterfaceActions.model_validate([padded])
+
+    assert actions.model_dump(by_alias=True, exclude_none=True) == [_PREVIEW_DOCUMENT]
 
 
 @pytest.mark.unit
