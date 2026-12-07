@@ -141,21 +141,19 @@ def test_tag_create_rejects_a_blank_category(runner, tag_client):
     tag_client.create_tag.assert_not_awaited()
 
 
-def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):
-    tag = {
-        "uuid": TAG_UUID,
-        "name": "Finance",
-        "tagCategory": {
-            "uuid": DEFAULT_CATEGORY_UUID,
-            "name": "Uncategorized",
-            "default": True,
-        },
-    }
-    tag_client.create_tag.side_effect = TagCategoryMismatchError(
-        tag, requested_category_uuid=CATEGORY_UUID
-    )
+_TAG_IN_DEFAULT_CATEGORY = {
+    "uuid": TAG_UUID,
+    "name": "Finance",
+    "tagCategory": {
+        "uuid": DEFAULT_CATEGORY_UUID,
+        "name": "Uncategorized",
+        "default": True,
+    },
+}
 
-    result = runner.invoke(
+
+def _invoke_create_with_category(runner, *extra):
+    return runner.invoke(
         app,
         [
             "tag",
@@ -166,9 +164,17 @@ def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):
             "Finance",
             "--category",
             CATEGORY_UUID,
-            "--json",
+            *extra,
         ],
     )
+
+
+def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):
+    tag_client.create_tag.side_effect = TagCategoryMismatchError(
+        _TAG_IN_DEFAULT_CATEGORY, requested_category_uuid=CATEGORY_UUID
+    )
+
+    result = _invoke_create_with_category(runner)
 
     assert result.exit_code == 1
     assert result.stdout == ""
@@ -176,6 +182,24 @@ def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):
     assert DEFAULT_CATEGORY_UUID in result.stderr
     assert "Uncategorized" in result.stderr
     assert CATEGORY_UUID in result.stderr
+
+
+def test_tag_create_json_prints_the_mismatch_with_its_code(runner, tag_client):
+    tag_client.create_tag.side_effect = TagCategoryMismatchError(
+        _TAG_IN_DEFAULT_CATEGORY, requested_category_uuid=CATEGORY_UUID
+    )
+
+    result = _invoke_create_with_category(runner, "--json")
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["success"] is False
+    assert payload["error"]["code"] == "TAG_CATEGORY_MISMATCH"
+    assert TAG_UUID in payload["error"]["message"]
+    assert payload["error"]["details"] == {
+        "tag": _TAG_IN_DEFAULT_CATEGORY,
+        "requested_tag_category_uuid": CATEGORY_UUID,
+    }
 
 
 def test_tag_update_sends_the_change(runner, tag_client):
@@ -243,4 +267,41 @@ def test_tag_add_reports_an_api_failure(runner, tag_client):
     )
 
     assert result.exit_code == 1
+    assert result.stdout == ""
     assert "Tag is invalid" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("command", "operation"), [("add", "ADD"), ("remove", "REMOVE")]
+)
+def test_tag_add_and_remove_json_print_a_partial_failure_with_its_code(
+    runner, tag_client, command, operation
+):
+    tag_client.update_resource_tags.side_effect = ResourceTagsNotUpdatedError(
+        _change(operation), errors=("Tag is invalid",), tags=({"uuid": TAG_UUID},)
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "tag",
+            command,
+            "--type",
+            "pipe",
+            "--resource",
+            PIPE_UUID,
+            "--tag",
+            TAG_UUID,
+            "--json",
+        ],
+    )
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["success"] is False
+    assert payload["error"]["code"] == "RESOURCE_TAGS_NOT_UPDATED"
+    assert "Tag is invalid" in payload["error"]["message"]
+    assert payload["error"]["details"] == {
+        "errors": ["Tag is invalid"],
+        "tags": [{"uuid": TAG_UUID}],
+    }

@@ -193,6 +193,7 @@ async def test_create_tag_reports_a_tag_saved_in_another_category(
 
     payload = extract_payload(result)
     assert payload["success"] is False
+    assert payload["error"]["code"] == "TAG_CATEGORY_MISMATCH"
     assert TAG_UUID in tool_error_message(payload)
     details = payload["error"]["details"]
     assert details["tag"]["uuid"] == TAG_UUID
@@ -292,7 +293,7 @@ async def test_update_resource_tags_reports_an_api_failure(
         tag_uuids=[TAG_UUID],
     )
     mock_tag_client.update_resource_tags.side_effect = ResourceTagsNotUpdatedError(
-        change, errors=("Tag is invalid",), tags=()
+        change, errors=("Tag is invalid",), tags=({"uuid": TAG_UUID},)
     )
 
     result = await _call(
@@ -308,5 +309,9 @@ async def test_update_resource_tags_reports_an_api_failure(
 
     payload = extract_payload(result)
     assert payload["success"] is False
+    assert payload["error"]["code"] == "RESOURCE_TAGS_NOT_UPDATED"
     assert "Tag is invalid" in tool_error_message(payload)
-    assert payload["error"]["details"]["errors"] == ["Tag is invalid"]
+    assert payload["error"]["details"] == {
+        "errors": ["Tag is invalid"],
+        "tags": [{"uuid": TAG_UUID}],
+    }

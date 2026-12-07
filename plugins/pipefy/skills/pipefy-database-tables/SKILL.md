@@ -79,7 +79,7 @@ Operation: `update_resource_tags(resource_type="database", resource_uuid="<table
 
 `update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the table. REMOVE takes the tag off the table, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the table. To see the tags on the table, read `get_resource_tags` again.
 
-No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails because the API used another category, do not create the tag again: change its category with `update_tag`. If the API returns `Permission denied`, check the access of the caller to the table.
+No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails with code `TAG_CATEGORY_MISMATCH`, the API created the tag in another category. Do not create the tag again: change its category with `update_tag`. If the API returns `Permission denied`, check the access of the caller to the table.
 
 ---
 

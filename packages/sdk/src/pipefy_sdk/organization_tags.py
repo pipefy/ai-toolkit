@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, ClassVar
 
 from pipefy_sdk.exceptions import PipefyError
 from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
@@ -263,8 +263,10 @@ class ResourceTagsNotUpdatedError(PipefyError):
 
     ``errors`` holds the API's messages, and ``tags`` the tags that the call
     added or removed. The API can apply part of the list, so read the tags of
-    the resource again before a retry.
+    the resource again before a retry. ``code`` is ``RESOURCE_TAGS_NOT_UPDATED``.
     """
+
+    code: ClassVar[str] = "RESOURCE_TAGS_NOT_UPDATED"
 
     def __init__(
         self,
@@ -284,6 +286,10 @@ class ResourceTagsNotUpdatedError(PipefyError):
             message += " API errors: " + "; ".join(errors) + "."
         message += " Read the tags of the resource again before you retry."
         super().__init__(message)
+
+    def details(self) -> dict[str, Any]:
+        """The API errors and the changed tags, as JSON data for the MCP tool and the CLI."""
+        return {"errors": list(self.errors), "tags": list(self.tags)}
 
 
 def ensure_resource_tags_updated(
@@ -309,8 +315,11 @@ class TagCategoryMismatchError(PipefyError):
 
     The tag exists. ``tag`` holds the record that the API returned, and
     ``requested_category_uuid`` the category UUID of the call. Do not create
-    the tag again: update the existing tag to change its category.
+    the tag again: update the existing tag to change its category. ``code`` is
+    ``TAG_CATEGORY_MISMATCH``.
     """
+
+    code: ClassVar[str] = "TAG_CATEGORY_MISMATCH"
 
     def __init__(self, tag: Mapping[str, Any], *, requested_category_uuid: str) -> None:
         self.tag = tag
@@ -323,6 +332,13 @@ class TagCategoryMismatchError(PipefyError):
             f"To change its category, update tag {tag['uuid']} with a category "
             "UUID that exists in the organization."
         )
+
+    def details(self) -> dict[str, Any]:
+        """The created tag and the requested category, as JSON data for the MCP tool and the CLI."""
+        return {
+            "tag": dict(self.tag),
+            "requested_tag_category_uuid": self.requested_category_uuid,
+        }
 
 
 def ensure_tag_category_applied(

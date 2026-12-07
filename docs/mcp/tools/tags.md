@@ -31,8 +31,8 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 - Without `tag_category_uuid`, the API puts the tag in the default category of the organization. The tool rejects a blank `tag_category_uuid` before it calls the API.
 - With `tag_category_uuid`, the tool compares the category of the new tag with that UUID. The API can save the tag in the default category when the UUID is not a category of the organization.
-- When the two categories differ, the tool returns an error and the tag exists. `error.details.tag` holds the tag UUID and the category that the API used. `error.details.requested_tag_category_uuid` holds the UUID of the call.
-- Do not call `create_tag` again. Call `update_tag` with that tag UUID and a category UUID from `get_tags`. The CLI prints the same message and exits 1.
+- When the two categories differ, the tool returns an error with `error.code` `TAG_CATEGORY_MISMATCH`, and the tag exists. `error.details.tag` holds the tag UUID and the category that the API used. `error.details.requested_tag_category_uuid` holds the UUID of the call.
+- Do not call `create_tag` again. Call `update_tag` with that tag UUID and a category UUID from `get_tags`. The CLI prints the same message on stderr and exits 1. With `--json`, the CLI prints the same `success: false` and `error` object on stdout.
 
 ## Add and remove tags
 
@@ -40,7 +40,7 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 - `REMOVE` takes a tag off the resource. It does not delete the tag.
 - In the result, `tags` lists the tags that the call added or removed. It is not the set of tags that stay on the resource. Read that set with `get_resource_tags`.
 - The change shows in the next `get_resource_tags` (`onResource`) and `get_tags` (`taggedResources.total`) read.
-- When the API returns `success: false` or a non-empty `errors` list, the tool returns an error. `error.details` holds the API `errors` and the `tags` that changed. The API can apply part of the list, so read the tags again before you retry. The CLI prints the same message and exits 1.
+- When the API returns `success: false` or a non-empty `errors` list, the tool returns an error with `error.code` `RESOURCE_TAGS_NOT_UPDATED`. `error.details` holds the API `errors` and the `tags` that changed. The API can apply part of the list, so read the tags again before you retry. The CLI prints the same message on stderr and exits 1. With `--json`, the CLI prints the same `success: false` and `error` object on stdout.
 
 ## Permissions
 

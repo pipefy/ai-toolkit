@@ -4379,6 +4379,11 @@ Usage: pipefy tag add [OPTIONS]
  Add tags to a resource (``update_resource_tags`` with ``ADD``). Other tags
  stay.
 
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │
 │                              database table.                                 │
@@ -4401,7 +4406,9 @@ Usage: pipefy tag create [OPTIONS]
 
  When the API saves the tag in a category other than ``--category``, the
  command exits 1 and prints the tag UUID and that category. Do not create the
- tag again: change its category with ``pipefy tag update``.
+ tag again: change its category with ``pipefy tag update``. With ``--json``,
+ stdout holds ``success: false`` and an ``error`` object with ``code``
+ ``TAG_CATEGORY_MISMATCH``, ``message`` and ``details``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--o…                            TEXT  Organization UUID or │
@@ -4442,6 +4449,10 @@ Usage: pipefy tag remove [OPTIONS]
  Remove tags from a resource (``update_resource_tags`` with ``REMOVE``).
 
  Other tags stay, and the removed tags still exist in the organization.
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │

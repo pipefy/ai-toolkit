@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import typer
 from pipefy_sdk import (
     NewTag,
     PipefyClient,
     ResourceTagsChange,
+    ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
     TaggedResource,
     TagUpdate,
 )
@@ -38,6 +40,16 @@ def _parse_or_exit(parse: Callable[[], _Parsed]) -> _Parsed:
     except ValueError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
+
+
+def _json_failure(
+    exc: TagCategoryMismatchError | ResourceTagsNotUpdatedError,
+) -> dict[str, Any]:
+    """The ``--json`` output of a write that the API applied in part or in another way."""
+    return {
+        "success": False,
+        "error": {"code": exc.code, "message": str(exc), "details": exc.details()},
+    }
 
 
 @tag_app.command("list")
@@ -106,7 +118,9 @@ def tag_create(
 
     When the API saves the tag in a category other than ``--category``, the
     command exits 1 and prints the tag UUID and that category. Do not create
-    the tag again: change its category with ``pipefy tag update``.
+    the tag again: change its category with ``pipefy tag update``. With
+    ``--json``, stdout holds ``success: false`` and an ``error`` object with
+    ``code`` ``TAG_CATEGORY_MISMATCH``, ``message`` and ``details``.
     """
     new_tag = _parse_or_exit(
         lambda: NewTag.parse(
@@ -118,9 +132,15 @@ def tag_create(
     )
 
     async def factory(client: PipefyClient):
-        return {"createTag": await client.create_tag(organization, new_tag)}
+        try:
+            tag = await client.create_tag(organization, new_tag)
+        except TagCategoryMismatchError as exc:
+            if not json_out:
+                raise
+            return _json_failure(exc)
+        return {"createTag": tag}
 
-    run_cli_command(ctx, json_out, factory)
+    run_cli_command(ctx, json_out, factory, exit_1_on_unsuccessful=True)
 
 
 @tag_app.command("update")
@@ -173,10 +193,15 @@ def _run_resource_tags_change(
     )
 
     async def factory(client: PipefyClient):
-        result = await client.update_resource_tags(change)
+        try:
+            result = await client.update_resource_tags(change)
+        except ResourceTagsNotUpdatedError as exc:
+            if not json_out:
+                raise
+            return _json_failure(exc)
         return {change.operation.mutation_name: result}
 
-    run_cli_command(ctx, json_out, factory)
+    run_cli_command(ctx, json_out, factory, exit_1_on_unsuccessful=True)
 
 
 @tag_app.command("add")
@@ -189,7 +214,13 @@ def tag_add(
     ),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """Add tags to a resource (``update_resource_tags`` with ``ADD``). Other tags stay."""
+    """Add tags to a resource (``update_resource_tags`` with ``ADD``). Other tags stay.
+
+    When the API does not apply every tag, the command prints the API errors
+    and exits 1. With ``--json``, stdout holds ``success: false`` and an
+    ``error`` object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message``
+    and ``details``.
+    """
     _run_resource_tags_change(
         ctx,
         json_out,
@@ -213,6 +244,11 @@ def tag_remove(
     """Remove tags from a resource (``update_resource_tags`` with ``REMOVE``).
 
     Other tags stay, and the removed tags still exist in the organization.
+
+    When the API does not apply every tag, the command prints the API errors
+    and exits 1. With ``--json``, stdout holds ``success: false`` and an
+    ``error`` object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message``
+    and ``details``.
     """
     _run_resource_tags_change(
         ctx,

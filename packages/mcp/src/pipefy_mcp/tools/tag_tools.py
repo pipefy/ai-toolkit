@@ -155,10 +155,11 @@ class TagTools:
             the new tag on a pipe or database table, call `update_resource_tags`.
 
             When the API saves the tag in a category other than
-            `tag_category_uuid`, the tool returns an error. The tag exists:
-            `error.details.tag` holds its UUID and the category that the API
-            used. Do not call `create_tag` again. Call `update_tag` with that
-            tag UUID and a category UUID from `get_tags`.
+            `tag_category_uuid`, the tool returns an error with code
+            `TAG_CATEGORY_MISMATCH`. The tag exists: `error.details.tag` holds
+            its UUID and the category that the API used. Do not call
+            `create_tag` again. Call `update_tag` with that tag UUID and a
+            category UUID from `get_tags`.
 
             Args:
                 organization_id: Organization UUID or numeric organization ID.
@@ -185,13 +186,7 @@ class TagTools:
             except ValueError as exc:
                 return _invalid_arguments(exc)
             except TagCategoryMismatchError as exc:
-                return tool_error(
-                    str(exc),
-                    details={
-                        "tag": dict(exc.tag),
-                        "requested_tag_category_uuid": exc.requested_category_uuid,
-                    },
-                )
+                return tool_error(str(exc), code=exc.code, details=exc.details())
             except Exception as exc:  # noqa: BLE001
                 return handle_tool_graphql_error(exc, "Create tag failed.")
             return tool_success(data={"createTag": tag}, message="Tag created.")
@@ -251,8 +246,9 @@ class TagTools:
             those with `get_resource_tags`.
 
             When the API reports `success: false` or errors, the tool returns
-            an error with the API `errors` and the `tags` that changed. The API
-            can apply part of the list, so read the tags again before you retry.
+            an error with code `RESOURCE_TAGS_NOT_UPDATED`. `error.details`
+            holds the API `errors` and the `tags` that changed. The API can
+            apply part of the list, so read the tags again before you retry.
             The API can return `Permission denied` to a caller that has no role
             on the pipe, also when the caller is an organization admin.
 
@@ -280,10 +276,7 @@ class TagTools:
             try:
                 result = await client.update_resource_tags(change)
             except ResourceTagsNotUpdatedError as exc:
-                return tool_error(
-                    str(exc),
-                    details={"errors": list(exc.errors), "tags": list(exc.tags)},
-                )
+                return tool_error(str(exc), code=exc.code, details=exc.details())
             except Exception as exc:  # noqa: BLE001
                 # A not-found here can name a tag, not the resource.
                 return _resource_error(
