@@ -7,6 +7,7 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
+    NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
     TagCategoryMismatchError,
@@ -164,19 +165,23 @@ class TagTools:
                     Discover via: `list_organizations` or `get_organization`.
                 name: Tag name.
                 description: Optional tag description.
-                tag_category_uuid: Optional category of the tag. Discover via:
-                    `get_tags` (category `uuid`).
+                tag_category_uuid: Optional category of the tag. Omit it to use
+                    the default category of the organization. A blank value is
+                    an error. Discover via: `get_tags` (category `uuid`).
                 visible_to_members: Optional value of `visibleToMembers`.
             """
             client = get_pipefy_client(ctx)
             try:
-                tag = await client.create_tag(
-                    organization_id,
+                new_tag = NewTag.parse(
                     name,
                     description=description,
                     tag_category_uuid=tag_category_uuid,
                     visible_to_members=visible_to_members,
                 )
+            except ValueError as exc:
+                return _invalid_arguments(exc)
+            try:
+                tag = await client.create_tag(organization_id, new_tag)
             except ValueError as exc:
                 return _invalid_arguments(exc)
             except TagCategoryMismatchError as exc:

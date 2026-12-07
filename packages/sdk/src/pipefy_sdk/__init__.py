@@ -75,6 +75,7 @@ from pipefy_sdk.models import (
 )
 from pipefy_sdk.models.form import create_form_model
 from pipefy_sdk.organization_tags import (
+    NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
     TagCategoryMismatchError,
@@ -232,6 +233,7 @@ __all__ = [
     "PipePhaseSetupError",
     "RecordAttribute",
     "RequiredField",
+    "NewTag",
     "ResourceTagsChange",
     "ResourceTagsNotUpdatedError",
     "TagCategoryMismatchError",

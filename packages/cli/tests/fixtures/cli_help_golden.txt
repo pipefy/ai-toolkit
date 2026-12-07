@@ -4412,7 +4412,10 @@ Usage: pipefy tag create [OPTIONS]
 │    --description                                  TEXT                       │
 │    --category                                     TEXT  Tag category UUID    │
 │                                                         (from `pipefy tag    │
-│                                                         list`).              │
+│                                                         list`). Omit it to   │
+│                                                         use the default      │
+│                                                         category of the      │
+│                                                         organization.        │
 │    --visible-to-membe…      --no-visible-to-m…                               │
 │    --json               -j                                                   │
 │    --help                                               Show this message    │

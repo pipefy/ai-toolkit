@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pipefy_sdk import (
+    NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
     TagCategoryMismatchError,
@@ -125,12 +126,19 @@ def test_tag_create_sends_visibility(runner, tag_client):
 
     assert result.exit_code == 0, result.stderr
     tag_client.create_tag.assert_awaited_once_with(
-        ORG_UUID,
-        "Finance",
-        description=None,
-        tag_category_uuid=None,
-        visible_to_members=False,
+        ORG_UUID, NewTag("Finance", visible_to_members=False)
     )
+
+
+def test_tag_create_rejects_a_blank_category(runner, tag_client):
+    result = runner.invoke(
+        app,
+        ["tag", "create", "--org", ORG_UUID, "--name", "Finance", "--category", " "],
+    )
+
+    assert result.exit_code == 2
+    assert "tag_category_uuid is blank" in result.stderr
+    tag_client.create_tag.assert_not_awaited()
 
 
 def test_tag_create_reports_a_tag_saved_in_another_category(runner, tag_client):

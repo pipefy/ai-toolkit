@@ -8,6 +8,7 @@ from _mcp_compat import (
     create_connected_server_and_client_session as create_client_session,
 )
 from pipefy_sdk import (
+    NewTag,
     PipefyClient,
     PipefyGraphQLError,
     ResourceTagsChange,
@@ -138,17 +139,29 @@ async def test_create_tag_sends_name_and_category(
     result = await _call(
         tag_session,
         "create_tag",
-        {"organization_id": ORG_UUID, "name": "Finance", "tag_category_uuid": "c1"},
+        {
+            "organization_id": ORG_UUID,
+            "name": " Finance ",
+            "tag_category_uuid": " c1 ",
+        },
     )
 
     mock_tag_client.create_tag.assert_awaited_once_with(
-        ORG_UUID,
-        "Finance",
-        description=None,
-        tag_category_uuid="c1",
-        visible_to_members=None,
+        ORG_UUID, NewTag("Finance", tag_category_uuid="c1")
     )
     assert extract_payload(result)["data"] == {"createTag": tag}
+
+
+@pytest.mark.anyio
+async def test_create_tag_rejects_a_blank_category(tag_session, mock_tag_client):
+    result = await _call(
+        tag_session,
+        "create_tag",
+        {"organization_id": ORG_UUID, "name": "Finance", "tag_category_uuid": "  "},
+    )
+
+    assert_invalid_arguments_envelope(result)
+    mock_tag_client.create_tag.assert_not_awaited()
 
 
 @pytest.mark.anyio

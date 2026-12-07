@@ -134,6 +134,57 @@ class ResourceTagsChange:
         }
 
 
+def _reject_blank_category_uuid(
+    tag_category_uuid: str | None, *, when_omitted: str
+) -> None:
+    if tag_category_uuid is None or tag_category_uuid.strip():
+        return
+    raise ValueError(
+        f"tag_category_uuid is blank: received {tag_category_uuid!r}, expected a "
+        f"tag category UUID. Omit tag_category_uuid to {when_omitted}."
+    )
+
+
+@dataclass(frozen=True)
+class NewTag:
+    """A tag to create. The API uses its own value for a ``None`` field."""
+
+    name: str
+    description: str | None = None
+    tag_category_uuid: str | None = None
+    visible_to_members: bool | None = None
+
+    def __post_init__(self) -> None:
+        parse_tag_name(self.name)
+        _reject_blank_category_uuid(
+            self.tag_category_uuid,
+            when_omitted="use the default category of the organization",
+        )
+
+    @classmethod
+    def parse(
+        cls,
+        name: str,
+        *,
+        description: str | None = None,
+        tag_category_uuid: str | None = None,
+        visible_to_members: bool | None = None,
+    ) -> NewTag:
+        """Build from raw values, without the spaces around the name and the category UUID.
+
+        Raises:
+            ValueError: ``name`` or ``tag_category_uuid`` is blank.
+        """
+        return cls(
+            name.strip(),
+            description=description,
+            tag_category_uuid=(
+                None if tag_category_uuid is None else tag_category_uuid.strip()
+            ),
+            visible_to_members=visible_to_members,
+        )
+
+
 @dataclass(frozen=True)
 class TagUpdate:
     """New values for a tag. ``None`` keeps the current value."""
@@ -163,12 +214,9 @@ class TagUpdate:
             )
         if self.name is not None:
             parse_tag_name(self.name)
-        if self.tag_category_uuid is not None and not self.tag_category_uuid.strip():
-            raise ValueError(
-                f"tag_category_uuid is blank: received {self.tag_category_uuid!r}, "
-                "expected a tag category UUID. Omit tag_category_uuid to keep the "
-                "current category."
-            )
+        _reject_blank_category_uuid(
+            self.tag_category_uuid, when_omitted="keep the current category"
+        )
 
     @classmethod
     def parse(
@@ -305,6 +353,7 @@ def _is_same_uuid(left: str, right: str) -> bool:
 
 
 __all__ = [
+    "NewTag",
     "ResourceTagsChange",
     "ResourceTagsNotUpdatedError",
     "TagCategoryMismatchError",

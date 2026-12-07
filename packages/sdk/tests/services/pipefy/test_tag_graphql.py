@@ -4,6 +4,7 @@ import pytest
 from _shared.mock_clients import mock_executor
 
 from pipefy_sdk.organization_tags import (
+    NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
     TagCategoryMismatchError,
@@ -98,7 +99,7 @@ async def test_create_tag_sends_the_given_fields_only():
     executor = mock_executor({"createTag": tag})
 
     result = await TagGraphQL(executor=executor).create_tag(
-        ORG_UUID, " Finance ", tag_category_uuid="c1"
+        ORG_UUID, NewTag.parse(" Finance ", tag_category_uuid="c1")
     )
 
     query, variables = executor.execute_query.call_args[0]
@@ -120,7 +121,7 @@ async def test_create_tag_raises_when_the_api_saves_the_tag_in_another_category(
 
     with pytest.raises(TagCategoryMismatchError) as caught:
         await TagGraphQL(executor=executor).create_tag(
-            ORG_UUID, "Finance", tag_category_uuid=CATEGORY_UUID
+            ORG_UUID, NewTag("Finance", tag_category_uuid=CATEGORY_UUID)
         )
 
     executor.execute_query.assert_awaited_once()
@@ -135,7 +136,7 @@ async def test_create_tag_without_a_category_returns_the_tag_in_the_default_cate
     tag = {"uuid": TAG_UUID, "name": "Finance", "tagCategory": DEFAULT_CATEGORY}
     executor = mock_executor({"createTag": tag})
 
-    result = await TagGraphQL(executor=executor).create_tag(ORG_UUID, "Finance")
+    result = await TagGraphQL(executor=executor).create_tag(ORG_UUID, NewTag("Finance"))
 
     assert result == tag
 

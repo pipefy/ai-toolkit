@@ -8,13 +8,13 @@ from typing_extensions import TypedDict
 
 from pipefy_sdk.graphql_executor import GraphQLExecutor
 from pipefy_sdk.organization_tags import (
+    NewTag,
     ResourceTagsChange,
     TaggedResource,
     TagOperation,
     TagUpdate,
     ensure_resource_tags_updated,
     ensure_tag_category_applied,
-    parse_tag_name,
 )
 from pipefy_sdk.queries.tag_queries import (
     ADD_TAGS_TO_RESOURCE_MUTATION,
@@ -158,43 +158,35 @@ class TagGraphQL:
         return data["tagsByCategoryOnResource"]
 
     async def create_tag(
-        self,
-        organization_uuid: str | int,
-        name: str,
-        *,
-        description: str | None = None,
-        tag_category_uuid: str | None = None,
-        visible_to_members: bool | None = None,
+        self, organization_uuid: str | int, new_tag: NewTag
     ) -> TagRecord:
         """Create a tag in an organization.
 
         Args:
             organization_uuid: Organization UUID or numeric organization id.
-            name: Tag name. Surrounding spaces are removed.
 
         Raises:
             TagCategoryMismatchError: The API created the tag in a category
-                other than ``tag_category_uuid``. The tag exists, so do not
-                create it again.
+                other than ``new_tag.tag_category_uuid``. The tag exists, so do
+                not create it again.
         """
-        tag_name = parse_tag_name(name)
         resolved = await resolve_organization_uuid(
             self._executor.execute_query, organization_uuid
         )
         tag_input = _without_none(
             {
                 "organizationUuid": resolved,
-                "name": tag_name,
-                "description": description,
-                "tagCategoryUuid": tag_category_uuid,
-                "visibleToMembers": visible_to_members,
+                "name": new_tag.name,
+                "description": new_tag.description,
+                "tagCategoryUuid": new_tag.tag_category_uuid,
+                "visibleToMembers": new_tag.visible_to_members,
             }
         )
         data = await self._executor.execute_query(
             CREATE_TAG_MUTATION, {"input": tag_input}
         )
         tag = data["createTag"]
-        ensure_tag_category_applied(tag_category_uuid, tag)
+        ensure_tag_category_applied(new_tag.tag_category_uuid, tag)
         return tag
 
     async def update_tag(self, update: TagUpdate) -> TagRecord:

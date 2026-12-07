@@ -1,6 +1,7 @@
 import pytest
 
 from pipefy_sdk.organization_tags import (
+    NewTag,
     ResourceTagsChange,
     ResourceTagsNotUpdatedError,
     TagCategoryMismatchError,
@@ -135,6 +136,28 @@ def test_tag_update_sends_only_the_given_fields():
 def test_tag_update_rejects_a_call_with_nothing_to_change():
     with pytest.raises(ValueError, match=r"nothing to change.*" + TAG_UUID):
         TagUpdate(TAG_UUID)
+
+
+@pytest.mark.unit
+def test_new_tag_parse_strips_the_name_and_the_category():
+    new_tag = NewTag.parse(" Finance ", tag_category_uuid=f" {CATEGORY_UUID} ")
+
+    assert new_tag == NewTag("Finance", tag_category_uuid=CATEGORY_UUID)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("category", ["", "  "])
+def test_new_tag_rejects_a_blank_category(category):
+    with pytest.raises(
+        ValueError, match=r"tag_category_uuid is blank.*default category"
+    ):
+        NewTag.parse("Finance", tag_category_uuid=category)
+
+
+@pytest.mark.unit
+def test_new_tag_built_directly_rejects_a_blank_name():
+    with pytest.raises(ValueError, match=r"name is blank: received '  '"):
+        NewTag("  ")
 
 
 @pytest.mark.unit

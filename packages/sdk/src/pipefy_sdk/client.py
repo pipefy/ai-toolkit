@@ -74,7 +74,12 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalPageLayoutRow,
 )
-from pipefy_sdk.organization_tags import ResourceTagsChange, TaggedResource, TagUpdate
+from pipefy_sdk.organization_tags import (
+    NewTag,
+    ResourceTagsChange,
+    TaggedResource,
+    TagUpdate,
+)
 from pipefy_sdk.phase_transition import (
     PhaseRef,
     PhaseTransitionError,
@@ -2352,32 +2357,19 @@ class PipefyClient:
         )
 
     async def create_tag(
-        self,
-        organization_uuid: str | int,
-        name: str,
-        *,
-        description: str | None = None,
-        tag_category_uuid: str | None = None,
-        visible_to_members: bool | None = None,
+        self, organization_uuid: str | int, new_tag: NewTag
     ) -> TagRecord:
         """Create a tag in an organization.
 
         Args:
             organization_uuid: Organization UUID or numeric organization id.
-            name: Tag name. Surrounding spaces are removed.
 
         Raises:
             TagCategoryMismatchError: The API created the tag in a category
-                other than ``tag_category_uuid``. The tag exists, so do not
-                create it again.
+                other than ``new_tag.tag_category_uuid``. The tag exists, so do
+                not create it again.
         """
-        return await self._tag_graphql.create_tag(
-            organization_uuid,
-            name,
-            description=description,
-            tag_category_uuid=tag_category_uuid,
-            visible_to_members=visible_to_members,
-        )
+        return await self._tag_graphql.create_tag(organization_uuid, new_tag)
 
     async def update_tag(self, update: TagUpdate) -> TagRecord:
         """Change the name, description, category, or visibility of a tag."""

@@ -6,7 +6,13 @@ from collections.abc import Callable
 from typing import TypeVar
 
 import typer
-from pipefy_sdk import PipefyClient, ResourceTagsChange, TaggedResource, TagUpdate
+from pipefy_sdk import (
+    NewTag,
+    PipefyClient,
+    ResourceTagsChange,
+    TaggedResource,
+    TagUpdate,
+)
 
 from pipefy_cli.commands._common import run_cli_command, validate_cards_page_size
 
@@ -84,7 +90,12 @@ def tag_create(
     name: str = typer.Option(..., "--name", "-n", help="Tag name."),
     description: str | None = typer.Option(None, "--description"),
     category: str | None = typer.Option(
-        None, "--category", help="Tag category UUID (from `pipefy tag list`)."
+        None,
+        "--category",
+        help=(
+            "Tag category UUID (from `pipefy tag list`). Omit it to use the "
+            "default category of the organization."
+        ),
     ),
     visible_to_members: bool | None = typer.Option(
         None, "--visible-to-members/--no-visible-to-members"
@@ -97,16 +108,17 @@ def tag_create(
     command exits 1 and prints the tag UUID and that category. Do not create
     the tag again: change its category with ``pipefy tag update``.
     """
-
-    async def factory(client: PipefyClient):
-        tag = await client.create_tag(
-            organization,
+    new_tag = _parse_or_exit(
+        lambda: NewTag.parse(
             name,
             description=description,
             tag_category_uuid=category,
             visible_to_members=visible_to_members,
         )
-        return {"createTag": tag}
+    )
+
+    async def factory(client: PipefyClient):
+        return {"createTag": await client.create_tag(organization, new_tag)}
 
     run_cli_command(ctx, json_out, factory)
 
