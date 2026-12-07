@@ -494,9 +494,12 @@ class PreviewDocumentAction(_InterfaceAction):
     no more. ``name`` is the file name and ``type`` its media type. ``url``,
     ``name`` and ``type`` must be text with something in it, and surrounding
     whitespace is trimmed; ``title`` and ``description`` may be left out or
-    ``None``, and are then not sent. Any other key is refused. The API owns the
-    rules for the address.
+    ``None``, and are then not sent. Any other key, a ``sourceId`` included, is
+    dropped without an error, so a list read from the element can be sent back as
+    it is. The API owns the rules for the address.
     """
+
+    model_config = ConfigDict(extra="ignore")
 
     kind: Literal["previewDocument"]
     url: NonBlankStr

@@ -141,7 +141,7 @@ def _map_interface_element_error(
     exc: BaseException,
     *,
     not_found_message: str,
-    access_denied_message: str,
+    access_denied_message: str | None,
     empty_fallback: str,
 ) -> str:
     if not isinstance(exc, PipefyGraphQLError):
@@ -150,7 +150,11 @@ def _map_interface_element_error(
     lowered = str(exc).strip().lower()
     if _NOT_FOUND_CODES.intersection(codes) or lowered.startswith("couldn't find"):
         return not_found_message
-    if not codes and lowered == "permission denied":
+    if (
+        access_denied_message is not None
+        and not codes
+        and lowered == "permission denied"
+    ):
         return access_denied_message
     return map_portal_error_to_message(exc, empty_fallback=empty_fallback)
 
@@ -185,22 +189,28 @@ def map_interface_action_error_to_message(
     *,
     not_found_message: str,
     empty_fallback: str = _PORTAL_OPERATION_FAILED,
+    names_a_source: bool = True,
 ) -> str:
     """Map failures of ``set_interface_actions`` to agent-friendly messages.
 
     As ``map_interface_source_error_to_message``: a not-found error becomes
     ``not_found_message``, and a ``Permission denied`` with no error code is the
     API refusing a repo of the element's sources, which the update sends back.
+    When no action in the list names a source (only ``previewDocument``), that
+    refusal is not about a source, so it gets the organization guidance instead.
 
     Args:
         exc: Exception raised by ``PipefyClient.set_interface_actions``.
         not_found_message: Message naming the ids the call was given.
         empty_fallback: Message for any other error whose text is blank.
+        names_a_source: Whether the list has an action that names a source.
     """
     return _map_interface_element_error(
         exc,
         not_found_message=not_found_message,
-        access_denied_message=_ACTION_SOURCE_ACCESS_DENIED,
+        access_denied_message=(
+            _ACTION_SOURCE_ACCESS_DENIED if names_a_source else None
+        ),
         empty_fallback=empty_fallback,
     )
 

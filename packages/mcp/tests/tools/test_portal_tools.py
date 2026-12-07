@@ -3895,10 +3895,41 @@ _ACTION_SOURCE_REFUSED = (
     "actions only when you can bind every pipe and table its sources read, as "
     "list_interface_repos returns them for this interface."
 )
+_PREVIEW_DOCUMENT_ACTION = {
+    "actionId": "contract",
+    "kind": "previewDocument",
+    "url": "<document address>",
+    "name": "contract.pdf",
+    "type": "application/pdf",
+}
 _UNKNOWN_SOURCE = (
     "actions[0].sourceId: 'closed-requests' is not a data source of this "
     "element; its sources are: open-requests"
 )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        ([_PREVIEW_DOCUMENT_ACTION], _PORTAL_PERMISSION_DENIED_MSG),
+        ([_PREVIEW_DOCUMENT_ACTION, _ACTIONS[1]], _ACTION_SOURCE_REFUSED),
+    ],
+    ids=["only previewDocument", "previewDocument with a source action"],
+)
+async def test_set_interface_actions_bare_denial_names_a_source_only_when_one_is_named(
+    portal_session, mock_portal_client, extract_payload, actions, message
+):
+    mock_portal_client.set_interface_actions = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": "Permission denied"}])
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": actions}
+        )
+
+    assert extract_payload(result)["error"]["message"] == message
 
 
 @pytest.mark.anyio

@@ -821,11 +821,14 @@ def test_interface_actions_preview_document_trims_url_name_and_type() -> None:
 
 
 @pytest.mark.unit
-def test_interface_actions_preview_document_rejects_a_source_id() -> None:
-    with pytest.raises(ValidationError, match="sourceId"):
-        InterfaceActions.model_validate(
-            [{**_PREVIEW_DOCUMENT, "sourceId": "open-requests"}]
-        )
+def test_interface_actions_preview_document_drops_a_source_id_and_unknown_keys() -> (
+    None
+):
+    actions = InterfaceActions.model_validate(
+        [{**_PREVIEW_DOCUMENT, "sourceId": "open-requests", "id": "stored-1"}]
+    )
+
+    assert actions.model_dump(by_alias=True, exclude_none=True) == [_PREVIEW_DOCUMENT]
 
 
 @pytest.mark.unit

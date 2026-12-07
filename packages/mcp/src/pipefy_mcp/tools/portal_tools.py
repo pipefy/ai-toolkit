@@ -16,6 +16,7 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalElementType,
     PortalVisibility,
+    PreviewDocumentAction,
     UpdatePortalElementInput,
     parse_portal_page_layout,
 )
@@ -421,8 +422,9 @@ class PortalTools:
               ``name`` is the file name and ``type`` its media type. ``url``,
               ``name`` and ``type`` must be text with something in it, with
               surrounding whitespace trimmed; ``title`` and ``description`` may
-              be left out or ``null``, and ``null`` is not sent. Any other key is
-              refused, ``sourceId`` included. The API checks the address.
+              be left out or ``null``, and ``null`` is not sent. Any other key,
+              ``sourceId`` included, is dropped without an error. The API checks
+              the address.
               Example: ``{"actionId": "contract", "kind": "previewDocument",
               "url": "<document address>", "name": "contract.pdf", "type":
               "application/pdf"}``.
@@ -485,6 +487,13 @@ class PortalTools:
                         exc,
                         not_found_message=(
                             f"No HTML interface has uuid '{interface_uuid}'."
+                        ),
+                        names_a_source=not (
+                            parsed.root
+                            and all(
+                                isinstance(action, PreviewDocumentAction)
+                                for action in parsed.root
+                            )
                         ),
                     )
                 )
