@@ -1,3 +1,4 @@
+import copy
 import json
 from datetime import timedelta
 from random import randint
@@ -916,7 +917,7 @@ class TestDirectToolCalls:
                 ],
             }
         }
-        mock_pipefy_client.get_pipe = AsyncMock(return_value=sdk_payload)
+        mock_pipefy_client.get_pipe = AsyncMock(return_value=copy.deepcopy(sdk_payload))
         async with client_session as session:
             result = await session.call_tool("get_pipe", {"pipe_id": pipe_id})
         assert result.is_error is False
@@ -1011,7 +1012,14 @@ class TestDirectToolCalls:
             str(pipe_id), True
         )
         payload = extract_payload(result)
-        assert payload["start_form_fields"] == sdk_payload["start_form_fields"]
+        assert payload["start_form_fields"] == [
+            {
+                "id": "title",
+                "internal_id": "421234567",
+                "uuid": "550e8400-e29b-41d4-a716-446655440000",
+                "label": "Title",
+            }
+        ]
 
     async def test_update_comment_success(
         self,

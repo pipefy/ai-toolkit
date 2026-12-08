@@ -155,8 +155,22 @@ async def test_get_start_form_fields_returns_the_field_uuid():
 
     result = await service.get_start_form_fields(301234568)
 
-    assert executor.execute_query.call_args[0][0] is GET_START_FORM_FIELDS_QUERY
-    assert result == {"start_form_fields": [field]}
+    executor.execute_query.assert_awaited_once_with(
+        GET_START_FORM_FIELDS_QUERY, {"pipe_id": "301234568"}
+    )
+    assert result == {
+        "start_form_fields": [
+            {
+                "id": "priority",
+                "internal_id": "421234567",
+                "uuid": "550e8400-e29b-41d4-a716-446655440000",
+                "label": "Priority",
+                "type": "select",
+                "required": False,
+                "options": ["Low", "High"],
+            }
+        ]
+    }
 
 
 @pytest.mark.unit

@@ -1235,7 +1235,7 @@ class PipeConfigTools:
             Args:
                 field_id: Field slug or uuid (from create_phase_field or get_phase_fields).
                     Discover via: ``get_phase_fields(phase_id)[].id`` or ``.uuid``, or
-                    ``get_start_form_fields(pipe_id)[]`` for a start-form field.
+                    ``get_start_form_fields(pipe_id)[].id`` or ``.uuid`` for a start-form field.
                 confirm: Set to True with the preview token to execute the deletion (step 2).
                 confirmation_token: Token from the preview response.
                 pipe_uuid: Pipe UUID for disambiguation when the slug is not unique across phases.
