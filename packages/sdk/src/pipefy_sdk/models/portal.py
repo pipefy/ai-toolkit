@@ -490,8 +490,8 @@ class PreviewDocumentAction(_InterfaceAction):
     ``createPresignedUrl`` returns it: the file's download address, never the
     ``upload_url``. ``create_attachment_presigned_url`` returns an ``upload_url``
     and a ``storage_path`` but no download address, so do not build one from the
-    ``storage_path``. What ``url`` holds is not settled yet, so the SDK prescribes
-    no more. ``name`` is the file name and ``type`` its media type. ``url``,
+    ``storage_path``. That download address does not expire, so a stored action
+    keeps working. ``name`` is the file name and ``type`` its media type. ``url``,
     ``name`` and ``type`` must be text with something in it, and surrounding
     whitespace is trimmed; ``title`` and ``description`` may be left out or
     ``None``, and are then not sent. Any other key, a ``sourceId`` included, is
