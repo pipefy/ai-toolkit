@@ -3914,8 +3914,13 @@ _UNKNOWN_SOURCE = (
     [
         ([_PREVIEW_DOCUMENT_ACTION], _PORTAL_PERMISSION_DENIED_MSG),
         ([_PREVIEW_DOCUMENT_ACTION, _ACTIONS[1]], _ACTION_SOURCE_REFUSED),
+        ([], _ACTION_SOURCE_REFUSED),
     ],
-    ids=["only previewDocument", "previewDocument with a source action"],
+    ids=[
+        "only previewDocument",
+        "previewDocument with a source action",
+        "no actions",
+    ],
 )
 async def test_set_interface_actions_bare_denial_names_a_source_only_when_one_is_named(
     portal_session, mock_portal_client, extract_payload, actions, message
