@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import get_args
 
@@ -796,6 +797,29 @@ def test_open_start_form_reads_snake_case_default_values() -> None:
 
 
 @pytest.mark.unit
+def test_open_start_form_null_default_values_are_left_out() -> None:
+    parsed = InterfaceActions.model_validate(
+        [{**_OPEN_START_FORM, "defaultValues": None}]
+    )
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True) == [_OPEN_START_FORM]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [0, "", False, []], ids=repr)
+def test_open_start_form_leaves_empty_values_to_the_api(value: object) -> None:
+    entry = {"fieldId": _FIELD_UUID, "fieldType": "short_text", "value": value}
+
+    parsed = InterfaceActions.model_validate(
+        [{**_OPEN_START_FORM, "defaultValues": [entry]}]
+    )
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True)[0]["defaultValues"] == [
+        entry
+    ]
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("default_values", "location"),
     [
@@ -834,6 +858,16 @@ def test_open_start_form_reads_snake_case_default_values() -> None:
             [
                 {
                     "fieldId": _FIELD_UUID,
+                    "fieldType": "date",
+                    "value": datetime.date(2026, 12, 8),
+                }
+            ],
+            "defaultValues.0.value",
+        ),
+        (
+            [
+                {
+                    "fieldId": _FIELD_UUID,
                     "fieldType": "select",
                     "value": "High",
                     "label": "Priority",
@@ -852,6 +886,7 @@ def test_open_start_form_reads_snake_case_default_values() -> None:
         "blank field type",
         "no value",
         "null value",
+        "value not json",
         "extra key",
     ],
 )

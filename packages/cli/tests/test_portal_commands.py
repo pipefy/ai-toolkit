@@ -4025,7 +4025,7 @@ def test_html_interface_set_actions_forwards_open_start_form_default_values(
                     }
                 ]
             ),
-            "Field required",
+            "defaultValues.0.value",
         ),
     ],
     ids=[

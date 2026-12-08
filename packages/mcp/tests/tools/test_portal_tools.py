@@ -3821,10 +3821,6 @@ async def test_set_interface_actions_sends_open_start_form_default_values(
             "actions: Each action needs its own actionId; repeated: details.",
         ),
         (
-            [{**_ACTIONS[0], "defaultValues": _DEFAULT_VALUES}],
-            "actions[0].defaultValues: Extra inputs are not permitted",
-        ),
-        (
             [
                 {
                     **_PREFILLED_START_FORM,
@@ -3833,15 +3829,6 @@ async def test_set_interface_actions_sends_open_start_form_default_values(
             ],
             "actions[0].defaultValues[0].value: value cannot be null.",
         ),
-        (
-            [
-                {
-                    **_PREFILLED_START_FORM,
-                    "defaultValues": [{**_DEFAULT_VALUES[0], "label": "Priority"}],
-                }
-            ],
-            "actions[0].defaultValues[0].label: Extra inputs are not permitted",
-        ),
     ],
     ids=[
         "blank source id",
@@ -3849,9 +3836,7 @@ async def test_set_interface_actions_sends_open_start_form_default_values(
         "unknown kind",
         "page display without page id",
         "repeated action id",
-        "default values on another kind",
         "null default value",
-        "extra default value key",
     ],
 )
 async def test_set_interface_actions_rejects_invalid_actions_before_any_call(

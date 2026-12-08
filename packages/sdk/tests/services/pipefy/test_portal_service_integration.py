@@ -546,6 +546,15 @@ async def _numeric_organization_id(org_identifier: str) -> str:
     return next(o["id"] for o in data["organizations"] if o["uuid"] == org_identifier)
 
 
+async def _start_form_phase_id(pipe_id: str) -> str:
+    """The pipe's ``startFormPhaseId``: its start form fields carry it as ``phaseId``."""
+    public = build_executors(live_pipefy_settings(), live_resolved_auth()).public
+    data = await public.execute_query(
+        gql("query ($id: ID!) { pipe(id: $id) { startFormPhaseId } }"), {"id": pipe_id}
+    )
+    return str(data["pipe"]["startFormPhaseId"])
+
+
 async def _first_custom_code_element(
     service: PortalService, interface_uuid: str
 ) -> tuple[str, dict]:
@@ -799,6 +808,9 @@ async def test_live_open_start_form_default_values_read_back_as_written(
         live_portal_service, interface_uuid
     )
     repo = await _first_bindable_repo(live_portal_service, interface_uuid)
+    if repo["type"] != "Pipe":
+        pytest.skip("The first bindable repo is not a pipe, so it has no start form.")
+    start_form_phase_id = await _start_form_phase_id(repo["id"])
     fields = await live_portal_service.get_interface_repo_fields(
         repo["uuid"], interface_uuid=interface_uuid
     )
@@ -806,12 +818,16 @@ async def test_live_open_start_form_default_values_read_back_as_written(
         (
             field
             for field in fields
-            if not field["archived"] and field["type"] == "short_text"
+            if not field["archived"]
+            and field["type"] == "short_text"
+            and str(field["phaseId"]) == start_form_phase_id
         ),
         None,
     )
     if text_field is None:
-        pytest.skip("The first bindable repo has no short_text field to pre-fill.")
+        pytest.skip(
+            "The first bindable pipe has no short_text field on its start form to pre-fill."
+        )
     original_metadata = (
         element["metadata"] if isinstance(element["metadata"], dict) else {}
     )
