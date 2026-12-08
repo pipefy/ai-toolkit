@@ -419,7 +419,9 @@ class PortalTools:
               returns an ``upload_url`` and a ``storage_path`` but no download
               address, so do not build one from the ``storage_path``. That download
               address does not expire, so a stored action keeps working.
-              ``name`` is the file name and ``type`` its media type. ``url``,
+              ``name`` is the file name and ``type`` must be exactly
+              ``application/pdf``: the API refuses any other, and the page opens
+              only PDFs. ``url``,
               ``name`` and ``type`` must be text with something in it, with
               surrounding whitespace trimmed; ``title`` and ``description`` may
               be left out or ``null``, and ``null`` is not sent. Any other key,

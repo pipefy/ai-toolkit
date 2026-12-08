@@ -890,8 +890,9 @@ class PortalService:
                 ``display``, ``fieldKeys`` and ``pageId``,
                 ``triggerAutomation`` with ``sourceId``, ``automationIds`` and
                 optional ``label``, ``openCard`` with no other key, or
-                ``previewDocument`` with ``url``, ``name``, ``type`` and optional
-                ``title`` and ``description``, and no source. A ``None`` title
+                ``previewDocument`` with ``url``, ``name``, ``type`` (exactly
+                ``application/pdf``) and optional ``title`` and
+                ``description``, and no source. A ``None`` title
                 or description is not sent.
             interface_uuid: HTML interface holding the page.
             editable: Whether viewers can save edits to the element's
