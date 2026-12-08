@@ -791,8 +791,8 @@ async def test_live_open_start_form_default_values_read_back_as_written(
 ) -> None:
     """An openStartForm with defaultValues is stored and read back whole.
 
-    Skips while the API refuses ``defaultValues``. Writes only the disposable
-    interface, and puts its element's actions, sources and ``editable`` back.
+    Fails if the API refuses them, so it needs an API that accepts
+    ``defaultValues``. Writes only the disposable interface, and puts its element's actions, sources and ``editable`` back.
     """
     interface_uuid = _require_disposable_html_interface_uuid()
     page_id, element = await _first_custom_code_element(
@@ -849,19 +849,14 @@ async def test_live_open_start_form_default_values_read_back_as_written(
             editable=element["editable"],
         )
 
-    refusal = None
     try:
         if original_actions:
             await set_actions([])
         await live_portal_service.set_interface_sources(
             page_id, element["id"], sources, interface_uuid=interface_uuid
         )
-        try:
-            await set_actions(actions)
-        except (PipefyGraphQLError, ValueError) as exc:
-            refusal = exc
-        else:
-            after = await live_portal_service.get_html_interface(interface_uuid)
+        await set_actions(actions)
+        after = await live_portal_service.get_html_interface(interface_uuid)
     finally:
         await set_actions([])
         await live_portal_service.set_interface_sources(
@@ -873,8 +868,6 @@ async def test_live_open_start_form_default_values_read_back_as_written(
         if original_actions:
             await set_actions(original_actions)
 
-    if refusal is not None:
-        pytest.skip(f"The API does not accept defaultValues yet: {refusal}")
     stored = _stored_element(after, element["id"])
     assert stored["metadata"]["actions"] == actions
 

@@ -745,13 +745,21 @@ _DEFAULT_VALUES = [
         "fieldType": "short_text",
         "value": "{{current_user.email}}",
     },
-    {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"},
     {
-        "fieldId": _FIELD_UUID,
+        "fieldId": "00000000-0000-4000-8000-0000000000f2",
+        "fieldType": "select",
+        "value": "High",
+    },
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f3",
         "fieldType": "checklist_vertical",
         "value": ["Sales", "Ops"],
     },
-    {"fieldId": _FIELD_UUID, "fieldType": "connector", "value": ["1234567"]},
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f4",
+        "fieldType": "connector",
+        "value": ["1234567"],
+    },
 ]
 
 
@@ -799,6 +807,21 @@ def test_open_start_form_reads_snake_case_default_values() -> None:
             "defaultValues.0.fieldId",
         ),
         (
+            [{"fieldId": "priority", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [
+                {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"},
+                {
+                    "fieldId": _FIELD_UUID.upper(),
+                    "fieldType": "select",
+                    "value": "Low",
+                },
+            ],
+            "defaultValues",
+        ),
+        (
             [{"fieldId": _FIELD_UUID, "fieldType": "", "value": "High"}],
             "defaultValues.0.fieldType",
         ),
@@ -824,6 +847,8 @@ def test_open_start_form_reads_snake_case_default_values() -> None:
         "item not an object",
         "no field id",
         "blank field id",
+        "slug field id",
+        "repeated field id in another case",
         "blank field type",
         "no value",
         "null value",

@@ -3307,7 +3307,7 @@ async def test_set_interface_actions_sends_back_a_stored_open_start_form_with_de
                 "value": "{{current_user.email}}",
             },
             {
-                "fieldId": _REQUEST_AMOUNT_FIELD_UUID,
+                "fieldId": "6a850d1c-0000-4000-8000-000000000017",
                 "fieldType": "connector",
                 "value": ["1234567"],
             },

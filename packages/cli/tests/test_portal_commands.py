@@ -4016,7 +4016,12 @@ def test_html_interface_set_actions_forwards_open_start_form_default_values(
                 [
                     {
                         **_CLI_PREFILLED_START_FORM,
-                        "defaultValues": [{"fieldId": "f1", "fieldType": "select"}],
+                        "defaultValues": [
+                            {
+                                "fieldId": "00000000-0000-4000-8000-0000000000f1",
+                                "fieldType": "select",
+                            }
+                        ],
                     }
                 ]
             ),

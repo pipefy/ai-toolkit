@@ -417,6 +417,9 @@ MAX_CUSTOM_CODE_ACTIONS = 50
 # which the API's actionId rule rejects.
 _ACTION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 _AUTOMATION_ID_PATTERN = r"^[0-9]+$"
+_UUID_PATTERN = (
+    r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+)
 
 
 class _InterfaceAction(BaseModel):
@@ -431,13 +434,14 @@ class StartFormDefaultValue(BaseModel):
     ``field_id`` is the field's uuid and ``field_type`` its type. ``value`` is a
     ``{{...}}`` marker for text, email and number fields, an option for select
     and radio fields, a list of options for a checklist and card ids for a
-    connector. Only the shape is checked here: the API owns the rules on types,
-    values and markers, so it is the one to refuse them.
+    connector. Only the shape is checked here (``field_id`` must be a uuid, not
+    a slug): the API owns the rules on types, values and markers, so it is the
+    one to refuse them.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
-    field_id: NonBlankStr = Field(alias="fieldId")
+    field_id: str = Field(alias="fieldId", pattern=_UUID_PATTERN)
     field_type: NonBlankStr = Field(alias="fieldType")
     value: JsonValue
 
@@ -453,7 +457,8 @@ class StartFormDefaultValue(BaseModel):
 class OpenStartFormAction(_InterfaceAction):
     """Opens the start form of ``repo_id``, the repo of one of the element's sources.
 
-    ``default_values``, optional, fills start form fields when the form opens.
+    ``default_values``, optional, fills start form fields when the form opens,
+    each field at most once.
     """
 
     kind: Literal["openStartForm"]
@@ -461,6 +466,19 @@ class OpenStartFormAction(_InterfaceAction):
     default_values: list[StartFormDefaultValue] | None = Field(
         default=None, alias="defaultValues"
     )
+
+    @field_validator("default_values")
+    @classmethod
+    def field_ids_are_unique(
+        cls, default_values: list[StartFormDefaultValue] | None
+    ) -> list[StartFormDefaultValue] | None:
+        # The API compares uuids without regard to case, so the SDK does too.
+        ids = [entry.field_id.lower() for entry in default_values or []]
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            msg = f"Each default value needs its own fieldId; repeated: {', '.join(repeated)}."
+            raise ValueError(msg)
+        return default_values
 
 
 class OpenRecordAction(_InterfaceAction):
