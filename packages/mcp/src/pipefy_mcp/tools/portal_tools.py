@@ -16,6 +16,7 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalElementType,
     PortalVisibility,
+    PreviewDocumentAction,
     UpdatePortalElementInput,
     parse_portal_page_layout,
 )
@@ -410,6 +411,25 @@ class PortalTools:
               record's card, from any source; leave out ``href``, ``target``
               and ``rel``. Example: ``{"actionId": "open-card", "kind":
               "openCard"}``.
+            - ``previewDocument``: ``url``, ``name`` and ``type``, and optional
+              ``title`` and ``description``; no ``sourceId``. It opens a document
+              in a preview. ``url`` is the address of the document in Pipefy's
+              storage, as ``createPresignedUrl`` returns it: the file's download
+              address, never the ``upload_url``. ``create_attachment_presigned_url``
+              returns an ``upload_url`` and a ``storage_path`` but no download
+              address, so do not build one from the ``storage_path``. That download
+              address does not expire, so a stored action keeps working.
+              ``name`` is the file name and ``type`` must be exactly
+              ``application/pdf``: the API refuses any other, and the page opens
+              only PDFs. ``url``,
+              ``name`` and ``type`` must be text with something in it, with
+              surrounding whitespace trimmed; ``title`` and ``description`` may
+              be left out or ``null``, and ``null`` is not sent. Any other key,
+              ``sourceId`` included, is dropped without an error. The API checks
+              the address.
+              Example: ``{"actionId": "contract", "kind": "previewDocument",
+              "url": "<document address>", "name": "contract.pdf", "type":
+              "application/pdf"}``.
 
             ``openRecord``, ``triggerAutomation`` and ``openCard`` act on a
             record, so their trigger goes inside a record (a ``data-pfy-row``
@@ -469,6 +489,13 @@ class PortalTools:
                         exc,
                         not_found_message=(
                             f"No HTML interface has uuid '{interface_uuid}'."
+                        ),
+                        names_a_source=not (
+                            parsed.root
+                            and all(
+                                isinstance(action, PreviewDocumentAction)
+                                for action in parsed.root
+                            )
                         ),
                     )
                 )

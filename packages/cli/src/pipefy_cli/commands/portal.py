@@ -25,6 +25,7 @@ from pipefy_sdk.models.portal import (
     InterfaceMeasures,
     PortalColor,
     PortalPageLayoutRow,
+    PreviewDocumentAction,
     parse_portal_page_layout,
 )
 from pydantic import ValidationError
@@ -1611,6 +1612,10 @@ def html_interface_set_actions(
     except ValidationError as exc:
         raise typer.BadParameter(str(exc)) from exc
 
+    only_previews = bool(validated.root) and all(
+        isinstance(action, PreviewDocumentAction) for action in validated.root
+    )
+
     async def factory(client: PipefyClient):
         try:
             return await client.set_interface_actions(
@@ -1626,7 +1631,7 @@ def html_interface_set_actions(
             _reraise_mapped_html_interface_error(
                 exc,
                 not_found_message=f"No HTML interface has uuid '{interface_uuid}'.",
-                source_access_denied=True,
+                source_access_denied=not only_previews,
                 source_access_denied_message=(
                     _HTML_INTERFACE_ACTION_SOURCE_ACCESS_DENIED
                 ),

@@ -784,6 +784,60 @@ async def test_live_set_interface_actions_round_trip_keeps_metadata_and_sources(
     assert stored["editable"] is True
 
 
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_set_interface_actions_stores_a_preview_document(
+    live_portal_service: PortalService,
+) -> None:
+    """A previewDocument action is stored as sent; skips while the API refuses the kind.
+
+    Needs ``PIPEFY_PREVIEW_DOCUMENT_URL``, the storage address of a document the
+    token may preview. Writes only the disposable interface, and puts its actions
+    back.
+    """
+    url = os.environ.get("PIPEFY_PREVIEW_DOCUMENT_URL", "").strip()
+    if not url:
+        pytest.skip("Set PIPEFY_PREVIEW_DOCUMENT_URL to a document storage address.")
+    interface_uuid = _require_disposable_html_interface_uuid()
+    page_id, element = await _first_custom_code_element(
+        live_portal_service, interface_uuid
+    )
+    original_metadata = (
+        element["metadata"] if isinstance(element["metadata"], dict) else {}
+    )
+    original_actions = original_metadata.get("actions") or []
+    action = {
+        "actionId": "live-contract",
+        "kind": "previewDocument",
+        "url": url,
+        "name": "contract.pdf",
+        "type": "application/pdf",
+    }
+
+    async def set_actions(wanted: list) -> dict:
+        return await live_portal_service.set_interface_actions(
+            page_id,
+            element["id"],
+            wanted,
+            interface_uuid=interface_uuid,
+            editable=element["editable"],
+        )
+
+    try:
+        try:
+            await set_actions([action])
+        except PipefyGraphQLError as exc:
+            if "unknown kind" not in str(exc).lower():
+                raise
+            pytest.skip(f"The API does not accept previewDocument yet: {exc}")
+        after = await live_portal_service.get_html_interface(interface_uuid)
+    finally:
+        await set_actions(original_actions)
+
+    stored = _stored_element(after, element["id"])
+    assert stored["metadata"]["actions"] == [action]
+
+
 async def _put_back_measures_element(
     service: PortalService,
     interface_uuid: str,

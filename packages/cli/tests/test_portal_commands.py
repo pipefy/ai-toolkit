@@ -18,6 +18,7 @@ from pipefy_sdk.exceptions import (
 )
 from pipefy_sdk.models.portal import (
     OpenRecordAction,
+    PreviewDocumentAction,
     TriggerAutomationAction,
     parse_portal_page_layout,
 )
@@ -3964,6 +3965,44 @@ def test_html_interface_set_actions_forwards_parsed_actions_and_editable(
     )
 
 
+def test_html_interface_set_actions_forwards_a_preview_document(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-actions-preview-document")
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<storage address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+    }
+    mock_client = MagicMock()
+    mock_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-1", "actions": [action], "editable": False}
+    )
+
+    result = _invoke_set_actions(
+        runner, mock_client, "--actions", json.dumps([action]), "--json"
+    )
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    mock_client.set_interface_actions.assert_awaited_once_with(
+        "page-1",
+        "el-1",
+        [
+            PreviewDocumentAction(
+                action_id="contract",
+                kind="previewDocument",
+                url="<storage address>",
+                name="contract.pdf",
+                type="application/pdf",
+            )
+        ],
+        interface_uuid="html-uuid-1",
+        editable=None,
+    )
+
+
 @pytest.mark.parametrize(
     ("actions", "fragment"),
     [
@@ -4078,6 +4117,48 @@ def test_html_interface_set_actions_permission_denied_shows_guidance_exit_2(
     mock_client.set_interface_actions = AsyncMock(side_effect=error)
 
     result = _invoke_set_actions(runner, mock_client, "--actions", "[]")
+
+    assert result.exit_code == 2
+    assert result.stderr.strip() == message
+
+
+_PREVIEW_DOCUMENT_ARGS = {
+    "actionId": "contract",
+    "kind": "previewDocument",
+    "url": "<document address>",
+    "name": "contract.pdf",
+    "type": "application/pdf",
+}
+
+
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        (
+            [_PREVIEW_DOCUMENT_ARGS],
+            "Permission denied. Request organization permissions such as "
+            "`create_portal` or `manage_portals` from your admin.",
+        ),
+        (
+            [_PREVIEW_DOCUMENT_ARGS, _CLI_ACTIONS[1]],
+            "Permission denied for a data source of this element: you can set "
+            "its actions only when you can bind every pipe and table its "
+            "sources read, as 'portal html-interface repos' returns them for "
+            "this interface.",
+        ),
+    ],
+    ids=["only previewDocument", "previewDocument with a source action"],
+)
+def test_html_interface_set_actions_bare_denial_names_a_source_only_when_one_is_named(
+    runner, clean_pipefy_env, saved_cwd, oauth_env, actions, message
+):
+    oauth_env("html-interface-set-actions-preview-denied")
+    mock_client = MagicMock()
+    mock_client.set_interface_actions = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": "Permission denied"}])
+    )
+
+    result = _invoke_set_actions(runner, mock_client, "--actions", json.dumps(actions))
 
     assert result.exit_code == 2
     assert result.stderr.strip() == message

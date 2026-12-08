@@ -23,6 +23,7 @@ from pipefy_sdk.exceptions import (
 from pipefy_sdk.models.portal import (
     InterfaceDataSource,
     OpenRecordAction,
+    PreviewDocumentAction,
     TriggerAutomationAction,
     parse_portal_page_layout,
 )
@@ -3709,6 +3710,45 @@ _SET_ACTIONS_ARGS = {
 
 
 @pytest.mark.anyio
+async def test_set_interface_actions_sends_a_preview_document(
+    portal_session, mock_portal_client, extract_payload
+):
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<storage address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+        "title": None,
+    }
+    mock_portal_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-uuid-1", "actions": [action], "editable": False}
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": [action]}
+        )
+
+    mock_portal_client.set_interface_actions.assert_awaited_once_with(
+        "page-uuid-1",
+        "el-uuid-1",
+        [
+            PreviewDocumentAction(
+                action_id="contract",
+                kind="previewDocument",
+                url="<storage address>",
+                name="contract.pdf",
+                type="application/pdf",
+            )
+        ],
+        interface_uuid="html-uuid-1",
+        editable=None,
+    )
+    assert extract_payload(result)["success"] is True
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("editable", [None, True])
 async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
     portal_session, mock_portal_client, extract_payload, editable
@@ -3770,7 +3810,7 @@ async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
             [{**_ACTIONS[0], "kind": "openUrl"}],
             "actions[0].kind: Input tag 'openUrl' found using 'kind' does not "
             "match any of the expected tags: 'openStartForm', 'openRecord', "
-            "'triggerAutomation', 'openCard'",
+            "'triggerAutomation', 'openCard', 'previewDocument'",
         ),
         (
             [{**_ACTIONS[0], "display": "page"}],
@@ -3805,6 +3845,36 @@ async def test_set_interface_actions_rejects_invalid_actions_before_any_call(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("key", ["url", "name", "type"])
+@pytest.mark.parametrize(
+    "value", ["absent", "", "   "], ids=["absent", "empty", "blank"]
+)
+async def test_set_interface_actions_rejects_a_preview_document_without_url_name_or_type(
+    portal_session, mock_portal_client, key, value
+):
+    action = {
+        "actionId": "contract",
+        "kind": "previewDocument",
+        "url": "<document address>",
+        "name": "contract.pdf",
+        "type": "application/pdf",
+    }
+    if value == "absent":
+        del action[key]
+    else:
+        action[key] = value
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": [action]}
+        )
+
+    payload = assert_invalid_arguments_envelope(result)
+    assert payload["error"]["message"].startswith(f"actions[0].{key}: ")
+    mock_portal_client.set_interface_actions.assert_not_awaited()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("blank", ["interface_uuid", "page_id", "element_id"])
 async def test_set_interface_actions_rejects_blank_ids_before_any_call(
     portal_session, mock_portal_client, extract_payload, blank
@@ -3825,10 +3895,46 @@ _ACTION_SOURCE_REFUSED = (
     "actions only when you can bind every pipe and table its sources read, as "
     "list_interface_repos returns them for this interface."
 )
+_PREVIEW_DOCUMENT_ACTION = {
+    "actionId": "contract",
+    "kind": "previewDocument",
+    "url": "<document address>",
+    "name": "contract.pdf",
+    "type": "application/pdf",
+}
 _UNKNOWN_SOURCE = (
     "actions[0].sourceId: 'closed-requests' is not a data source of this "
     "element; its sources are: open-requests"
 )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        ([_PREVIEW_DOCUMENT_ACTION], _PORTAL_PERMISSION_DENIED_MSG),
+        ([_PREVIEW_DOCUMENT_ACTION, _ACTIONS[1]], _ACTION_SOURCE_REFUSED),
+        ([], _ACTION_SOURCE_REFUSED),
+    ],
+    ids=[
+        "only previewDocument",
+        "previewDocument with a source action",
+        "no actions",
+    ],
+)
+async def test_set_interface_actions_bare_denial_names_a_source_only_when_one_is_named(
+    portal_session, mock_portal_client, extract_payload, actions, message
+):
+    mock_portal_client.set_interface_actions = AsyncMock(
+        side_effect=PipefyGraphQLError([{"message": "Permission denied"}])
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "set_interface_actions", {**_SET_ACTIONS_ARGS, "actions": actions}
+        )
+
+    assert extract_payload(result)["error"]["message"] == message
 
 
 @pytest.mark.anyio

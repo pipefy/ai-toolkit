@@ -483,15 +483,48 @@ class OpenCardAction(_InterfaceAction):
     kind: Literal["openCard"]
 
 
+class PreviewDocumentAction(_InterfaceAction):
+    """Opens a document in a preview; it names no source.
+
+    ``url`` is the address of the document in Pipefy's storage, as
+    ``createPresignedUrl`` returns it: the file's download address, never the
+    ``upload_url``. ``create_attachment_presigned_url`` returns an ``upload_url``
+    and a ``storage_path`` but no download address, so do not build one from the
+    ``storage_path``. That download address does not expire, so a stored action
+    keeps working. ``name`` is the file name and ``type`` must be exactly
+    ``application/pdf``: the API refuses any other, and the page opens only
+    PDFs; this model does not check it. ``url``,
+    ``name`` and ``type`` must be text with something in it, and surrounding
+    whitespace is trimmed; ``title`` and ``description`` may be left out or
+    ``None``, and are then not sent. Any other key, a ``sourceId`` included, is
+    dropped without an error, so a list read from the element can be sent back as
+    it is. The API owns the rules for the address.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    kind: Literal["previewDocument"]
+    url: NonBlankStr
+    name: NonBlankStr
+    type: NonBlankStr
+    title: str | None = None
+    description: str | None = None
+
+
 _ACTION_MODELS = (
     OpenStartFormAction,
     OpenRecordAction,
     TriggerAutomationAction,
     OpenCardAction,
+    PreviewDocumentAction,
 )
 
 InterfaceAction = Annotated[
-    OpenStartFormAction | OpenRecordAction | TriggerAutomationAction | OpenCardAction,
+    OpenStartFormAction
+    | OpenRecordAction
+    | TriggerAutomationAction
+    | OpenCardAction
+    | PreviewDocumentAction,
     Field(discriminator="kind"),
 ]
 
@@ -571,6 +604,7 @@ __all__ = [
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",
+    "PreviewDocumentAction",
     "TriggerAutomationAction",
     "UpdatePortalElementInput",
     "UpdatePortalInput",
