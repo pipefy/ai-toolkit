@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **SDK / MCP / CLI `get_start_form_fields` and `get_pipe`, field uuid**: each start form field also returns its `uuid`, next to the `id` (slug) and the `internal_id`. It is the same uuid that `get_phase_fields` returns on the start form phase, so a start form field's uuid no longer needs `get_pipe` → `startFormPhaseId` and then `get_phase_fields`. `pipefy pipe start-form` and `pipefy pipe get` print it too.
 
+### Fixed
+
+- **SDK / MCP / CLI `update_phase_field` with only `pipe_id`, start form slug**: a slug that only a start form field has now resolves to that field's `uuid`. The pipe-wide lookup already read each start form field's `uuid` from `get_pipe`, but the query did not ask for it, so such a slug was sent without a `uuid`.
+
 ## [0.5.9-beta.1] - 2026-12-07
 
 ### Added
