@@ -417,9 +417,9 @@ MAX_CUSTOM_CODE_ACTIONS = 50
 # which the API's actionId rule rejects.
 _ACTION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 _AUTOMATION_ID_PATTERN = r"^[0-9]+$"
-_UUID_PATTERN = (
-    r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
-)
+# NOTE: lower case only, as the API returns field ids: it matches them exactly
+# and refuses one written in another case.
+_UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class _InterfaceAction(BaseModel):
@@ -434,9 +434,9 @@ class StartFormDefaultValue(BaseModel):
     ``field_id`` is the field's uuid and ``field_type`` its type. ``value`` is a
     ``{{...}}`` marker for text, email and number fields, an option for select
     and radio fields, a list of options for a checklist and card ids for a
-    connector. Only the shape is checked here (``field_id`` must be a uuid, not
-    a slug): the API owns the rules on types, values and markers, so it is the
-    one to refuse them.
+    connector. Only the shape is checked here (``field_id`` must be a lower case
+    uuid, not a slug): the API owns the rules on fields, types, options and
+    markers, so it is the one to refuse them.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
@@ -472,8 +472,7 @@ class OpenStartFormAction(_InterfaceAction):
     def field_ids_are_unique(
         cls, default_values: list[StartFormDefaultValue] | None
     ) -> list[StartFormDefaultValue] | None:
-        # The API compares uuids without regard to case, so the SDK does too.
-        ids = [entry.field_id.lower() for entry in default_values or []]
+        ids = [entry.field_id for entry in default_values or []]
         repeated = sorted({value for value in ids if ids.count(value) > 1})
         if repeated:
             msg = f"Each default value needs its own fieldId; repeated: {', '.join(repeated)}."

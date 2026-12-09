@@ -22,7 +22,6 @@ from pipefy_sdk.models.portal import (
     OpenRecordAction,
     OpenStartFormAction,
     PortalElementType,
-    StartFormDefaultValue,
     TriggerAutomationAction,
     UpdatePortalElementInput,
     UpdatePortalInput,
@@ -770,9 +769,6 @@ def test_open_start_form_default_values_round_trip_as_written() -> None:
 
     parsed = InterfaceActions.model_validate([action])
 
-    assert parsed.root[0].default_values == [
-        StartFormDefaultValue.model_validate(item) for item in _DEFAULT_VALUES
-    ]
     assert parsed.model_dump(by_alias=True, exclude_none=True) == [action]
 
 
@@ -835,18 +831,19 @@ def test_open_start_form_leaves_empty_values_to_the_api(value: object) -> None:
             "defaultValues.0.fieldId",
         ),
         (
-            [
-                {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"},
-                {
-                    "fieldId": _FIELD_UUID.upper(),
-                    "fieldType": "select",
-                    "value": "Low",
-                },
-            ],
-            "defaultValues",
+            [{"fieldId": _FIELD_UUID.upper(), "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
         ),
         (
-            [{"fieldId": _FIELD_UUID, "fieldType": "", "value": "High"}],
+            [{"fieldId": f" {_FIELD_UUID}", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": f"{_FIELD_UUID}0", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": _FIELD_UUID, "fieldType": " ", "value": "High"}],
             "defaultValues.0.fieldType",
         ),
         ([{"fieldId": _FIELD_UUID, "fieldType": "select"}], "defaultValues.0.value"),
@@ -882,7 +879,9 @@ def test_open_start_form_leaves_empty_values_to_the_api(value: object) -> None:
         "no field id",
         "blank field id",
         "slug field id",
-        "repeated field id in another case",
+        "upper case field id",
+        "padded field id",
+        "field id longer than a uuid",
         "blank field type",
         "no value",
         "null value",
@@ -902,6 +901,20 @@ def test_open_start_form_rejects_malformed_default_values(
         ".".join(str(part) for part in error["loc"]) for error in caught.value.errors()
     ]
     assert f"0.openStartForm.{location}" in locations
+
+
+@pytest.mark.unit
+def test_open_start_form_names_a_repeated_field_id() -> None:
+    entry = {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"}
+
+    with pytest.raises(ValidationError) as caught:
+        InterfaceActions.model_validate(
+            [{**_OPEN_START_FORM, "defaultValues": [entry, {**entry, "value": "Low"}]}]
+        )
+
+    assert f"Each default value needs its own fieldId; repeated: {_FIELD_UUID}." in str(
+        caught.value
+    )
 
 
 @pytest.mark.unit

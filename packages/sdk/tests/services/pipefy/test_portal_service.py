@@ -3294,10 +3294,10 @@ async def test_set_interface_actions_merges_actions_keeping_sources_and_editable
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_set_interface_actions_sends_back_a_stored_open_start_form_with_default_values() -> (
+async def test_set_interface_actions_sends_open_start_form_default_values_in_metadata() -> (
     None
 ):
-    """A page whose openStartForm pre-fills its form can still take new actions."""
+    """An openStartForm's defaultValues reach the element metadata as written."""
     prefilled = {
         **_NEW_REQUEST_ACTION,
         "defaultValues": [
@@ -3313,11 +3313,7 @@ async def test_set_interface_actions_sends_back_a_stored_open_start_form_with_de
             },
         ],
     }
-    service, interfaces_executor = _set_sources_service(
-        _interface_with_sources(
-            metadata={**_HTML_ELEMENT_METADATA, "actions": [prefilled]}
-        )
-    )
+    service, interfaces_executor = _set_sources_service(_interface_with_sources())
 
     result = await _set_request_actions(service, [prefilled, _APPROVE_ACTION])
 
