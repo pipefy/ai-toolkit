@@ -1115,18 +1115,41 @@ Usage: pipefy automation list [OPTIONS]
  The API caps a page at 50 rules. ``--json`` prints the whole page (``nodes``,
  ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
  each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
- ``event_params`` and ``condition`` are nested and read from ``--json``.
+ ``event_params`` and ``condition`` are nested and read from ``--json``. With a
+ filter set, ``totalCount`` counts only the rules that match it. A call needs
+ ``--organization`` or ``--pipe``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --organization,--org          TEXT     Optional organization id filter.      │
-│ --pipe                        TEXT     Optional pipe id filter.              │
-│ --first                       INTEGER  Page size, 1 to 50 (the API cap).     │
-│                                        Defaults to the cap.                  │
-│ --after                       TEXT     pageInfo.endCursor from the previous  │
-│                                        page.                                 │
-│ --json                -j               Print machine-readable JSON to        │
-│                                        stdout.                               │
-│ --help                                 Show this message and exit.           │
+│ --organization,--org                    TEXT     Organization to list. Give  │
+│                                                  it or --pipe.               │
+│ --pipe                                  TEXT     Pipe to list. Give it or    │
+│                                                  --organization.             │
+│ --first                                 INTEGER  Page size, 1 to 50 (the API │
+│                                                  cap). Defaults to the cap.  │
+│ --after                                 TEXT     pageInfo.endCursor from the │
+│                                                  previous page.              │
+│ --action                                TEXT     Action ID to filter by      │
+│                                                  (repeat for multiple).      │
+│ --event                                 TEXT     Filter by trigger event:    │
+│                                                  card_moved | field_updated  │
+│                                                  | card_created | scheduler  │
+│                                                  | sla_based |               │
+│                                                  card_left_phase |           │
+│                                                  card_inbox_received_email | │
+│                                                  all_children_in_phase |     │
+│                                                  http_response_received |    │
+│                                                  manually_triggered.         │
+│ --active                  --inactive             Filter enabled (--active)   │
+│                                                  or disabled (--inactive)    │
+│                                                  automations.                │
+│ --search                                TEXT     Free-text match on          │
+│                                                  automation name.            │
+│ --sort-by                               TEXT     Sort field: created_at |    │
+│                                                  name | updated_at.          │
+│ --sort-order                            TEXT     Sort direction: asc | desc. │
+│ --json                -j                         Print machine-readable JSON │
+│                                                  to stdout.                  │
+│ --help                                           Show this message and exit. │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP automation/logs
@@ -1274,6 +1297,12 @@ Usage: pipefy automation usage [OPTIONS]
 
  Automation usage for an org in a date range (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID or numeric id       │
 │                                        (resolved like MCP).                  │
@@ -1284,9 +1313,16 @@ Usage: pipefy automation usage [OPTIONS]
 │ *  --to                          TEXT  Range end (ISO8601), maps to          │
 │                                        filter_date.to.                       │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams).  │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON object (SortCriteria).  │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j            Print machine-readable JSON to        │
 │                                        stdout.                               │
 │    --help                              Show this message and exit.           │
@@ -4371,6 +4407,11 @@ Usage: pipefy usage agents [OPTIONS]
 
  AI agent usage for an org (``get_agents_usage``).
 
+ Prints the first page of rows and takes no cursor. When
+ ``agents.pageInfo.hasNextPage`` is true, a total by tag from these rows is
+ incomplete. To read each page, run the ``agentsUsageDetails`` query with
+ ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID (or numeric id      │
 │                                        resolvable by SDK).                   │
@@ -4379,10 +4420,13 @@ Usage: pipefy usage agents [OPTIONS]
 │                                        [required]                            │
 │ *  --to                          TEXT  ISO8601 end (filter_date.to).         │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams    │
-│                                        shape).                               │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list.                         │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON sort criteria object.   │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4392,13 +4436,26 @@ Usage: pipefy usage automations [OPTIONS]
 
  Automation usage for an org (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  [required]                            │
 │ *  --from                        TEXT  [required]                            │
 │ *  --to                          TEXT  [required]                            │
-│    --filters                     TEXT                                        │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT                                        │
-│    --sort                        TEXT                                        │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4457,7 +4514,7 @@ Usage: pipefy usage execution-metrics [OPTIONS]
 │    --search                                TEXT     Free-text match on       │
 │                                                     automation name.         │
 │    --sort-by                               TEXT     Sort field: created_at | │
-│                                                     name.                    │
+│                                                     name | updated_at.       │
 │    --sort-order                            TEXT     Sort direction: asc |    │
 │                                                     desc.                    │
 │    --period                                TEXT     FIFTEEN_MINUTES |        │

@@ -1,0 +1,86 @@
+"""Parse the ``automations`` listing filters that automation read tools share."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pipefy_sdk import (
+    AUTOMATION_EVENT_IDS,
+    AUTOMATION_SORT_BY,
+    AUTOMATION_SORT_ORDER,
+)
+from typing_extensions import TypedDict
+
+from pipefy_mcp.core.tool_error_envelope import tool_error
+from pipefy_mcp.tools.validation_helpers import (
+    invalid_choice_error,
+    validate_optional_tool_id_list,
+)
+
+
+class AutomationListFilters(TypedDict):
+    """Checked filters for the ``automations`` root query, as client keyword arguments."""
+
+    action_ids: list[str] | None
+    event_id: str | None
+    active: bool | None
+    search: str | None
+    sort_by: str | None
+    sort_order: str | None
+
+
+def parse_automation_list_filters(
+    *,
+    action_ids: list[str | int] | None,
+    event_id: str | None,
+    active: bool | None,
+    search: str | None,
+    sort_by: str | None,
+    sort_order: str | None,
+) -> tuple[AutomationListFilters | None, dict[str, Any] | None]:
+    """Check the listing filters before any API call.
+
+    Returns ``(filters, None)``, or ``(None, error_payload)`` when an enum value
+    is not one the API accepts or ``action_ids`` is an empty list.
+    """
+    normalized_action_ids, err = validate_optional_tool_id_list(
+        action_ids, "action_ids"
+    )
+    if err is not None:
+        return None, err
+    for label, value, allowed in (
+        ("event_id", event_id, AUTOMATION_EVENT_IDS),
+        ("sort_by", sort_by, AUTOMATION_SORT_BY),
+        ("sort_order", sort_order, AUTOMATION_SORT_ORDER),
+    ):
+        err = invalid_choice_error(label, value, allowed)
+        if err is not None:
+            return None, err
+    filters: AutomationListFilters = {
+        "action_ids": normalized_action_ids,
+        "event_id": event_id,
+        "active": active,
+        "search": search,
+        "sort_by": sort_by,
+        "sort_order": sort_order,
+    }
+    return filters, None
+
+
+def missing_list_scope_error(
+    organization_id: str | None, pipe_id: str | None
+) -> dict[str, Any] | None:
+    """Return the error payload when neither ``organization_id`` nor ``pipe_id`` is given."""
+    if organization_id is not None or pipe_id is not None:
+        return None
+    return tool_error(
+        "Missing 'organization_id' or 'pipe_id': received neither, expected one "
+        "of the two."
+    )
+
+
+__all__ = [
+    "AutomationListFilters",
+    "missing_list_scope_error",
+    "parse_automation_list_filters",
+]
