@@ -35,8 +35,8 @@ Full identifier map: [observability identifiers](https://github.com/pipefy/ai-to
 | `get_ai_agent_log_details` | Yes | Single execution detail for an AI agent log entry. |
 | `get_automation_logs` | Yes | Execution history for an automation (by automation ID). |
 | `get_automation_logs_by_repo` | Yes | Automation logs filtered by pipe. |
-| `get_agents_usage` | Yes | Org-level AI agent execution count and trends. |
-| `get_automations_usage` | Yes | Org-level automation execution stats. |
+| `get_agents_usage` | Yes | AI credits that the AI agents of an org consumed in a date range. Returns a total and a row for each agent. The unit is AI credits, not executions. Optional `filters` take the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. Optional `sort` takes `by` and `order`. Each row lists its `tags`. Returns the first page of rows (see "Steps: total usage by tag"). |
+| `get_automations_usage` | Yes | Execution count of the automations of an org in a date range. Returns a total and a row for each automation. It takes the same `filters` and `sort` as `get_agents_usage`. Each row lists its `tags`, which are the tags of the automation's pipe. The `tagsUuids` filter key is not supported. To filter or group by tag, read the `tags` on each row. Returns the first page of rows (see "Steps: total usage by tag"). |
 | `get_automation_execution_metrics` | Yes | Per-automation execution metrics over `FIFTEEN_MINUTES`, `SIXTY_MINUTES`, `TWELVE_HOURS`, or `TWENTY_FOUR_HOURS`; partial success returns `partial_errors` for denied ids. |
 | `get_ai_credit_usage` | Yes | AI credit consumption and remaining balance. |
 | `export_automation_jobs` | No | Trigger async export of automation job history. |
@@ -86,6 +86,65 @@ Full identifier map: [observability identifiers](https://github.com/pipefy/ai-to
 3. **Fetch CSV text** (when finished):
 
    Operation: `get_automation_jobs_export_csv export_id=<EXPORT_ID>`
+
+---
+
+## Steps: total usage by tag
+
+`get_agents_usage` and `get_automations_usage` return the first page of rows and take no cursor. When `pageInfo.hasNextPage` is true, a total by tag from these rows is incomplete.
+
+1. **Read the first page:**
+
+   Operation: `get_automations_usage organization_uuid=<ORG_UUID> filter_date_from=<ISO8601> filter_date_to=<ISO8601>`
+
+   If `automations.pageInfo.hasNextPage` is false, add the `usage` of the rows by tag and stop.
+
+2. **Read each page** when `hasNextPage` is true. Run this query through `execute_graphql`. It sends `first` and `after` on the `automations` connection:
+
+   ```graphql
+   query AutomationsUsagePage(
+     $organizationUuid: ID!
+     $filterDate: DateRange!
+     $filters: FilterParams
+     $search: String
+     $sort: SortCriteria
+     $first: Int
+     $after: String
+   ) {
+     automationsUsageDetails(
+       organizationUuid: $organizationUuid
+       filterDate: $filterDate
+       filters: $filters
+       search: $search
+       sort: $sort
+     ) {
+       automations(first: $first, after: $after) {
+         totalCount
+         pageInfo { hasNextPage endCursor }
+         nodes { id name usage tags { uuid name category { uuid name } } }
+       }
+     }
+   }
+   ```
+
+   Variables for the first page of the call in step 1, which has no filter:
+
+   ```json
+   {
+     "organizationUuid": "<ORG_UUID>",
+     "filterDate": { "from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z" },
+     "first": 50,
+     "after": null
+   }
+   ```
+
+   The query must count the same rows as the call in step 1. Send the organization, the date range, and each `filters`, `search`, and `sort` value of that call. Do not add a filter that the call did not have. If the user asked for a filter, send it on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query.
+
+   Start with `after: null`. That page holds the same rows as step 1, so count only the rows of the query. Count each page one time. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
+
+3. **Add the usage by tag** when `pageInfo.hasNextPage` is false. `totalCount` gives the number of rows to expect.
+
+For AI agents, start with `get_agents_usage` and read `agents.pageInfo.hasNextPage`. In the query, replace `automationsUsageDetails` with `agentsUsageDetails` and `automations` with `agents`. If `execute_graphql` is not available, tell the user that the totals cover only the first page.
 
 ---
 

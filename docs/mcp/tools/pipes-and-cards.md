@@ -28,7 +28,7 @@ Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most ot
 | Tool | Role |
 |------|------|
 | `get_pipe` | Load pipe metadata (phases, fields, settings). Workflow `phases[]` include `index` and `cards_count`; start-form intake is via `start_form_fields` (start form is not in `phases[]`). |
-| `get_start_form_fields` | Start-form fields for a pipe. |
+| `get_start_form_fields` | Start-form fields for a pipe, each with its `id` (slug), `internal_id` and `uuid`. |
 | `get_phase_fields` | Fields for a phase — each includes `id`, `internal_id`, `uuid`. |
 | `get_pipe_members` | List pipe members. |
 | `get_labels` | List labels configured on the pipe (`id`, `name`). |
@@ -109,7 +109,7 @@ MCP tool results use the standard envelope; inventory fields live under the `pip
 
 | JSON path | Meaning |
 |-----------|---------|
-| `pipe.start_form_fields` | Start-form field definitions (intake) |
+| `pipe.start_form_fields` | Start-form field definitions (intake), each with `id` (slug), `internal_id` and `uuid` |
 | `pipe.phases[].id` | Workflow phase IDs (start form excluded) |
 | `pipe.phases[].name` | Phase display name |
 | `pipe.phases[].index` | Float sort key; `phases[]` is in ascending key order (see `create_phase`) |

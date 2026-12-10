@@ -1089,17 +1089,41 @@ class PipefyClient:
         *,
         first: int | None = None,
         after: str | None = None,
+        action_ids: list[str] | None = None,
+        event_id: str | None = None,
+        active: bool | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> AutomationListPage:
         """List one page of traditional automation rules for an organization and/or pipe.
 
-        The API caps a page at 50 rules; read ``pageInfo.hasNextPage`` and ``totalCount``
-        before treating the page as the complete set.
+        A call needs ``organization_id`` or ``pipe_id``. The API caps a page at 50
+        rules; read ``pageInfo.hasNextPage`` and ``totalCount`` before treating the
+        page as the complete set. With filters set, ``totalCount`` counts only the
+        matching rules.
+
+        Args:
+            action_ids: ``action_id`` values of rows, such as ``update_card_field``.
+            event_id: One of ``AUTOMATION_EVENT_IDS``.
+            search: Free-text match on automation name.
+            sort_by: One of ``AUTOMATION_SORT_BY``.
+            sort_order: One of ``AUTOMATION_SORT_ORDER``.
+
+        Raises:
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None`` or blank.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,
             pipe_id=pipe_id,
             first=first,
             after=after,
+            action_ids=action_ids,
+            event_id=event_id,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
     async def get_ai_automation(
@@ -3243,12 +3267,16 @@ class PipefyClient:
     ) -> dict[str, Any]:
         """Get AI agent usage stats for an org within a date range.
 
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``agents.pageInfo.hasNextPage`` is true, a total by tag from these
+        rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_agents_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort
@@ -3265,12 +3293,20 @@ class PipefyClient:
     ) -> dict[str, Any]:
         """Get automation usage stats for an org within a date range.
 
+        Each row lists its ``tags``, which are the tags of the automation's pipe.
+        The ``tagsUuids`` filter key is not supported. To filter or group by tag,
+        read the ``tags`` on each row.
+
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``automations.pageInfo.hasNextPage`` is true, a total by tag from
+        these rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_automations_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort
