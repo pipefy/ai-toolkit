@@ -2569,6 +2569,40 @@ def test_html_interface_guidelines_passes_the_organization(
     )
 
 
+def test_html_interface_guidelines_refuses_an_unusable_organization_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    """The SDK's refusal of the organization reaches the shell as exit 2 and its text."""
+    oauth_env("html-interface-guidelines-invalid-organization")
+    mock_client = MagicMock()
+    mock_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=ValueError(
+            "organization identifier must be a UUID or numeric id, got: 'not-an-org'"
+        )
+    )
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        result = runner.invoke(
+            app,
+            [
+                "portal",
+                "html-interface",
+                "guidelines",
+                "--organization-uuid",
+                "not-an-org",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 2
+    assert "must be a UUID or numeric id" in result.stderr
+    assert result.stdout == ""
+    mock_client.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid="not-an-org", include_design_system=False
+    )
+
+
 def test_html_interface_guidelines_permission_denied_shows_guidance_exit_2(
     runner, clean_pipefy_env, saved_cwd, oauth_env
 ):
