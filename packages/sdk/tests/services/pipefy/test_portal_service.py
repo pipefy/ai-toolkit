@@ -22,6 +22,7 @@ from _shared.fixture_ids import (
 )
 from _shared.mock_clients import mock_executor
 from gql import gql
+from graphql import print_ast
 from pydantic import ValidationError
 
 from pipefy_sdk.exceptions import (
@@ -1003,6 +1004,24 @@ async def test_get_interface_html_guidelines_rejects_an_invalid_organization_id(
         await service.get_interface_html_guidelines(organization_uuid="not-an-org")
 
     public_executor.execute_query.assert_not_called()
+    interfaces_executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("organization", ["", 0])
+async def test_get_interface_html_guidelines_does_not_read_a_falsy_organization_as_none(
+    organization: str | int,
+) -> None:
+    """An organization that was given but is empty or zero fails; it never means the default rules."""
+    service, public_executor, interfaces_executor = _make_interfaces_service(
+        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+    )
+    public_executor.execute_query = AsyncMock(return_value={"organization": None})
+
+    with pytest.raises(ValueError):
+        await service.get_interface_html_guidelines(organization_uuid=organization)
+
     interfaces_executor.execute_query.assert_not_called()
 
 
@@ -2676,6 +2695,21 @@ def test_get_interface_html_guidelines_hands_the_organization_variable_to_the_fi
     assert declared == {"includeDesignSystem", "organizationUuid"}
     assert {a.name.value: a.value.name.value for a in field.arguments} == {
         "organizationUuid": "organizationUuid"
+    }
+
+
+def test_get_interface_html_guidelines_declares_the_organization_as_a_nullable_id():
+    """A call without an organization sends null, so a non-null or other type breaks it."""
+    definition = GET_INTERFACE_HTML_GUIDELINES_QUERY.document.definitions[0]
+
+    declared_types = {
+        v.variable.name.value: print_ast(v.type)
+        for v in definition.variable_definitions
+    }
+
+    assert declared_types == {
+        "includeDesignSystem": "Boolean!",
+        "organizationUuid": "ID",
     }
 
 
