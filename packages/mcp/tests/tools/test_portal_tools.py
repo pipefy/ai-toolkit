@@ -12,6 +12,7 @@ from _mcp_compat import (
     create_connected_server_and_client_session as create_client_session,
 )
 from _shared.fixture_ids import EXAMPLE_NUMERIC_ORG_ID, EXAMPLE_PIPE_REPO_ID
+from _shared.organization_refusals import sdk_organization_refusal
 from gql.transport.exceptions import TransportError
 from pipefy_sdk import PipefyClient, PipefyGraphQLError
 from pipefy_sdk.exceptions import (
@@ -542,23 +543,16 @@ async def test_get_interface_html_guidelines_refuses_a_blank_or_non_positive_org
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "organization, sdk_message",
-    [
-        (
-            "not-an-org",
-            "organization identifier must be a UUID or numeric id, got: 'not-an-org'",
-        ),
-        ("999", "Organization not found or has no uuid for id: 999"),
-    ],
+    "organization",
+    ["not-an-org", "999"],
     ids=["neither uuid nor number", "number that matches no organization"],
 )
 async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organization(
-    portal_session, mock_portal_client, extract_payload, organization, sdk_message
+    portal_session, mock_portal_client, extract_payload, organization
 ):
     """The SDK refuses these before any request; the tool hands its text to the agent."""
-    mock_portal_client.get_interface_html_guidelines = AsyncMock(
-        side_effect=ValueError(sdk_message)
-    )
+    refusal = await sdk_organization_refusal(organization)
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(side_effect=refusal)
 
     async with portal_session as session:
         result = await session.call_tool(
@@ -567,7 +561,7 @@ async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organiz
 
     payload = extract_payload(result)
     assert payload["success"] is False
-    assert sdk_message in str(payload["error"])
+    assert str(refusal) in str(payload["error"])
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
         organization_uuid=organization, include_design_system=False
     )

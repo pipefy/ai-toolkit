@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import Callable
@@ -9,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from _shared.fixture_ids import EXAMPLE_PIPE_REPO_ID
+from _shared.organization_refusals import sdk_organization_refusal
 from pipefy_sdk import PipefyGraphQLError
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
@@ -2575,11 +2577,8 @@ def test_html_interface_guidelines_refuses_an_unusable_organization_exit_2(
     """The SDK's refusal of the organization reaches the shell as exit 2 and its text."""
     oauth_env("html-interface-guidelines-invalid-organization")
     mock_client = MagicMock()
-    mock_client.get_interface_html_guidelines = AsyncMock(
-        side_effect=ValueError(
-            "organization identifier must be a UUID or numeric id, got: 'not-an-org'"
-        )
-    )
+    refusal = asyncio.run(sdk_organization_refusal("not-an-org"))
+    mock_client.get_interface_html_guidelines = AsyncMock(side_effect=refusal)
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",
         return_value=mock_client,
@@ -2596,7 +2595,7 @@ def test_html_interface_guidelines_refuses_an_unusable_organization_exit_2(
             ],
         )
     assert result.exit_code == 2
-    assert "must be a UUID or numeric id" in result.stderr
+    assert str(refusal) in result.stderr
     assert result.stdout == ""
     mock_client.get_interface_html_guidelines.assert_awaited_once_with(
         organization_uuid="not-an-org", include_design_system=False
