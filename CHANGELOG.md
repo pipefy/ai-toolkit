@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI `get_pipe`, phase field labels**: each field in `phases[].fields` also returns its `label` and `type`, next to the `id` (slug) and the `internal_id`. A slug keeps the name a field was created with, so a renamed field could not be matched from `get_pipe` without one `get_phase_fields` call per phase. `pipefy pipe get` prints them too.
+
 ## [0.6.0-beta.1] - 2026-12-11
 
 ### Added

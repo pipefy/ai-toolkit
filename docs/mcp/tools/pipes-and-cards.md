@@ -114,6 +114,7 @@ MCP tool results use the standard envelope; inventory fields live under the `pip
 | `pipe.phases[].name` | Phase display name |
 | `pipe.phases[].index` | Float sort key; `phases[]` is in ascending key order (see `create_phase`) |
 | `pipe.phases[].cards_count` | Native card count for that workflow phase |
+| `pipe.phases[].fields` | That phase's fields, each with `id` (slug), `internal_id`, `label` and `type`. A slug keeps the name the field was created with, so match a field by its `label` |
 
 CLI `pipefy pipe get <pipe_id> --json` returns the same GraphQL shape.
 
