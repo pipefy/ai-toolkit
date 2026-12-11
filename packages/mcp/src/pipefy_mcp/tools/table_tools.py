@@ -143,8 +143,9 @@ class TableTools:
 
             Returns:
                 On success, a structured payload with ``success``, ``message``, and ``data``
-                (GraphQL ``table`` object: ``id``, ``name``, ``description``, ``table_fields``,
-                ``authorization``). On validation or GraphQL errors, ``success: False`` with an
+                (GraphQL ``table`` object: ``id``, ``uuid``, ``name``, ``description``,
+                ``table_fields``, ``authorization``). The tag tools take ``uuid`` as
+                ``resource_uuid``. On validation or GraphQL errors, ``success: False`` with an
                 ``error`` message.
             """
             client = get_pipefy_client(ctx)
@@ -173,6 +174,7 @@ class TableTools:
             """Load several database tables by ID (same shape as get_table per table).
 
             IDs are **database table** ids, not table-**relation** ids (see ``get_table_relations``).
+            Each table has its ``uuid``, which the tag tools take as ``resource_uuid``.
 
             Args:
                 table_ids: Non-empty list of table IDs.

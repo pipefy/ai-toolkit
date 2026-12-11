@@ -34,6 +34,7 @@ from pipefy_cli.commands.report_org import report_org_app
 from pipefy_cli.commands.report_pipe import report_pipe_app
 from pipefy_cli.commands.service_account import service_account_app
 from pipefy_cli.commands.table import table_app
+from pipefy_cli.commands.tag import tag_app
 from pipefy_cli.commands.usage import usage_app
 from pipefy_cli.commands.webhook import webhook_app
 from pipefy_cli.settings import resolve_cli_settings
@@ -135,6 +136,7 @@ app.add_typer(introspect_app, name="introspect")
 app.add_typer(kb_app, name="kb")
 app.add_typer(export_app, name="export")
 app.add_typer(org_app, name="org")
+app.add_typer(tag_app, name="tag")
 app.add_typer(report_org_app, name="report-org")
 app.add_typer(report_pipe_app, name="report-pipe")
 app.add_typer(usage_app, name="usage")

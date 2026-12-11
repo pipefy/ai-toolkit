@@ -1098,13 +1098,15 @@ class PipeConfigTools:
 
             Args:
                 field_id: Field slug (from create_phase_field or get_phase_fields).
-                    Discover via: ``get_phase_fields(phase_id)[].id`` (or ``uuid`` for disambiguation).
+                    Discover via: ``get_phase_fields(phase_id)[].id`` (or ``uuid`` for disambiguation),
+                    or ``get_start_form_fields(pipe_id)[].id`` for a start-form field.
                 label: Field label (required by the Pipefy API even if unchanged — pass the current value).
                 description: New description, if changing.
                 required: Whether the field is required, if changing.
                 options: Field options list (e.g. ["Alta", "Média", "Baixa"] for select fields).
                 uuid: Field UUID for disambiguation when the slug exists on multiple phases.
-                    Discover via: ``get_phase_fields(phase_id)[].uuid``.
+                    Discover via: ``get_phase_fields(phase_id)[].uuid``, or
+                    ``get_start_form_fields(pipe_id)[].uuid`` for a start-form field.
                 phase_id: When set (without ``uuid``), narrows slug resolution to that phase's fields.
                 pipe_id: When set (without ``uuid``), resolves a slug across the whole pipe (start form + phases).
                 extra_input: Additional UpdatePhaseFieldInput fields, if any.
@@ -1232,7 +1234,8 @@ class PipeConfigTools:
 
             Args:
                 field_id: Field slug or uuid (from create_phase_field or get_phase_fields).
-                    Discover via: ``get_phase_fields(phase_id)[].id`` or ``.uuid``.
+                    Discover via: ``get_phase_fields(phase_id)[].id`` or ``.uuid``, or
+                    ``get_start_form_fields(pipe_id)[].id`` or ``.uuid`` for a start-form field.
                 confirm: Set to True with the preview token to execute the deletion (step 2).
                 confirmation_token: Token from the preview response.
                 pipe_uuid: Pipe UUID for disambiguation when the slug is not unique across phases.
