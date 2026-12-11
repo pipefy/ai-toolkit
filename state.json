@@ -23,7 +23,7 @@
       "tag": "v0.5.9-beta.1"
     },
     "v0.6.0-beta.1": {
-      "build_started": false,
+      "build_started": true,
       "candidate": "eb85582beef0cf19501d061506ea2ee588317418",
       "expected_main": "42a863ab38cc4147dc6bfe230a80f13f712edbd1",
       "kind": "normal",
