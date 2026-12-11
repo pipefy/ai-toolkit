@@ -550,7 +550,7 @@ async def test_get_interface_html_guidelines_refuses_a_blank_or_non_positive_org
 async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organization(
     portal_session, mock_portal_client, extract_payload, organization
 ):
-    """The SDK refuses these before any request; the tool hands its text to the agent."""
+    """The SDK refuses these before any guidelines request; the tool hands its text to the agent."""
     refusal = await sdk_organization_refusal(organization)
     mock_portal_client.get_interface_html_guidelines = AsyncMock(side_effect=refusal)
 
