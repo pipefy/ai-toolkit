@@ -920,8 +920,8 @@ def test_get_interface_repo_fields_selects_the_field_uuid():
 async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_default() -> (
     None
 ):
-    """The rules are org-independent, so the only variable is whether to fetch the catalog."""
-    service, _public, interfaces_executor = _make_interfaces_service(
+    """Without an organization the catalog is skipped and no organization is sent."""
+    service, public_executor, interfaces_executor = _make_interfaces_service(
         {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
     )
 
@@ -929,7 +929,8 @@ async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_def
 
     query_used, variables = interfaces_executor.execute_query.call_args[0]
     assert query_used is GET_INTERFACE_HTML_GUIDELINES_QUERY
-    assert variables == {"includeDesignSystem": False}
+    assert variables == {"includeDesignSystem": False, "organizationUuid": None}
+    public_executor.execute_query.assert_not_called()
 
 
 @pytest.mark.unit
@@ -944,7 +945,65 @@ async def test_get_interface_html_guidelines_asks_for_the_design_system_on_reque
     await service.get_interface_html_guidelines(include_design_system=True)
 
     _query_used, variables = interfaces_executor.execute_query.call_args[0]
-    assert variables == {"includeDesignSystem": True}
+    assert variables == {"includeDesignSystem": True, "organizationUuid": None}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_interface_html_guidelines_sends_the_organization_uuid() -> None:
+    service, public_executor, interfaces_executor = _make_interfaces_service(
+        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+    )
+
+    await service.get_interface_html_guidelines(organization_uuid=EXAMPLE_ORG_UUID)
+
+    _query_used, variables = interfaces_executor.execute_query.call_args[0]
+    assert variables == {
+        "includeDesignSystem": False,
+        "organizationUuid": EXAMPLE_ORG_UUID,
+    }
+    public_executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_interface_html_guidelines_resolves_a_numeric_organization_id() -> (
+    None
+):
+    service, public_executor, interfaces_executor = _make_interfaces_service(
+        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+    )
+    public_executor.execute_query = AsyncMock(
+        return_value={"organization": {"uuid": EXAMPLE_ORG_UUID}}
+    )
+
+    await service.get_interface_html_guidelines(
+        organization_uuid=int(EXAMPLE_NUMERIC_ORG_ID)
+    )
+
+    public_executor.execute_query.assert_called_once_with(
+        RESOLVE_ORGANIZATION_UUID_QUERY,
+        {"id": EXAMPLE_NUMERIC_ORG_ID},
+    )
+    _query_used, variables = interfaces_executor.execute_query.call_args[0]
+    assert variables["organizationUuid"] == EXAMPLE_ORG_UUID
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_interface_html_guidelines_rejects_an_invalid_organization_id() -> (
+    None
+):
+    """An identifier that is neither a uuid nor a number fails before any call."""
+    service, public_executor, interfaces_executor = _make_interfaces_service(
+        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+    )
+
+    with pytest.raises(ValueError, match="must be a UUID or numeric id"):
+        await service.get_interface_html_guidelines(organization_uuid="not-an-org")
+
+    public_executor.execute_query.assert_not_called()
+    interfaces_executor.execute_query.assert_not_called()
 
 
 _portal_queries_module = importlib.import_module("pipefy_sdk.queries.portal_queries")
@@ -2609,6 +2668,17 @@ def _selected_field(selections, name):
     return next(field for field in selections if field.name.value == name)
 
 
+def test_get_interface_html_guidelines_hands_the_organization_variable_to_the_field():
+    definition = GET_INTERFACE_HTML_GUIDELINES_QUERY.document.definitions[0]
+    declared = {v.variable.name.value for v in definition.variable_definitions}
+    field = definition.selection_set.selections[0]
+
+    assert declared == {"includeDesignSystem", "organizationUuid"}
+    assert {a.name.value: a.value.name.value for a in field.arguments} == {
+        "organizationUuid": "organizationUuid"
+    }
+
+
 def test_get_interface_html_guidelines_selects_every_guideline_field():
     """A forgotten or misspelled field here would still pass a mocked-response test."""
     guidelines = GET_INTERFACE_HTML_GUIDELINES_QUERY.document.definitions[
@@ -2627,6 +2697,7 @@ def test_get_interface_html_guidelines_selects_every_guideline_field():
         "customElements",
         "dataPfyVocabulary",
         "designSystem",
+        "embedRule",
         "errorCodes",
         "filters",
         "forbiddenAttributes",
@@ -2650,6 +2721,14 @@ def test_get_interface_html_guidelines_selects_every_guideline_field():
     assert _selection_names(error_codes.selection_set.selections) == {
         "code",
         "description",
+    }
+
+    embed_rule = _selected_field(guidelines.selection_set.selections, "embedRule")
+    assert _selection_names(embed_rule.selection_set.selections) == {
+        "attributes",
+        "instructions",
+        "tag",
+        "urlRule",
     }
 
     custom_elements = _selected_field(

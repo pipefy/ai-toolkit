@@ -1038,16 +1038,31 @@ class PortalService:
         return _with_uuid_alias({"id": element_id, "measures": parsed.root})
 
     async def get_interface_html_guidelines(
-        self, *, include_design_system: bool = False
+        self,
+        *,
+        organization_uuid: str | int | None = None,
+        include_design_system: bool = False,
     ) -> dict[str, Any]:
         """Fetch the HTML/CSS rules and data-source filter format for ``customCode`` content.
 
-        The rules are the same for every organization, so the only variable is
-        whether to select ``designSystem``, which is most of the response.
+        With ``organization_uuid`` (a uuid or a numeric organization id) the
+        rules are that organization's, embeds included where it allows them;
+        without it they are the default rules. ``include_design_system`` selects
+        ``designSystem``, which is most of the response.
         """
+        resolved_org_uuid = (
+            None
+            if organization_uuid is None
+            else await resolve_organization_uuid(
+                self._public_executor.execute_query, organization_uuid
+            )
+        )
         data = await self.execute_interfaces_query(
             GET_INTERFACE_HTML_GUIDELINES_QUERY,
-            {"includeDesignSystem": include_design_system},
+            {
+                "includeDesignSystem": include_design_system,
+                "organizationUuid": resolved_org_uuid,
+            },
         )
         return data["interfaceHtmlGuidelines"]
 

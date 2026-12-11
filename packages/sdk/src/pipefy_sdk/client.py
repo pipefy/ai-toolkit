@@ -2670,7 +2670,10 @@ class PipefyClient:
         )
 
     async def get_interface_html_guidelines(
-        self, *, include_design_system: bool = False
+        self,
+        *,
+        organization_uuid: str | int | None = None,
+        include_design_system: bool = False,
     ) -> dict[str, Any]:
         """Fetch the rules, data-binding vocabulary and design system for ``customCode`` HTML.
 
@@ -2681,16 +2684,23 @@ class PipefyClient:
         (custom elements a page may use beyond ``allowedTags``; returned even
         without ``include_design_system``), the filter-tree format (a worked
         example plus the operators each field type supports), and content-size
-        and nesting limits. The rules are the same for every organization.
+        and nesting limits. With ``organization_uuid`` the rules are that
+        organization's: they may allow more than the defaults, for example
+        ``<iframe>`` embeds, in which case ``allowedTags`` lists ``iframe`` and
+        ``embedRule`` says how to write one. Without it, or for an organization
+        that allows nothing extra, they are the default rules.
 
         Args:
+            organization_uuid: Organization UUID or numeric organization id
+                whose rules to fetch. ``None`` fetches the default rules.
             include_design_system: Also select ``designSystem``, a component
                 catalog (tokens, icons and components with usage examples) to
                 style generated content consistently. It is most of the
                 response, so the query skips it unless asked.
         """
         return await self._portal_service.get_interface_html_guidelines(
-            include_design_system=include_design_system
+            organization_uuid=organization_uuid,
+            include_design_system=include_design_system,
         )
 
     async def create_interface(
