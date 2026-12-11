@@ -400,7 +400,7 @@ async def test_get_interface_html_guidelines_returns_the_guidelines_unchanged(
 
     assert result.is_error is False
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=False
+        organization_uuid=None, include_design_system=False
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -451,7 +451,7 @@ async def test_get_interface_html_guidelines_round_trips_a_sample_design_system(
 
     assert result.is_error is False
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=True
+        organization_uuid=None, include_design_system=True
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -477,11 +477,60 @@ async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_def
         result = await session.call_tool("get_interface_html_guidelines", {})
 
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=False
+        organization_uuid=None, include_design_system=False
     )
     payload = extract_payload(result)
     assert payload["success"] is True
     assert "designSystem" not in payload["data"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [
+        ("org-uuid-1", "org-uuid-1"),
+        ("  org-uuid-1  ", "org-uuid-1"),
+        (123, "123"),
+    ],
+    ids=["uuid", "padded uuid", "numeric id"],
+)
+async def test_get_interface_html_guidelines_passes_the_organization(
+    portal_session, mock_portal_client, extract_payload, given, sent
+):
+    guidelines = {**_HTML_GUIDELINES, "embedRule": {"tag": "iframe"}}
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        return_value=guidelines
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines",
+            {"organization_uuid": given, "include_design_system": False},
+        )
+
+    assert result.is_error is False
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid=sent, include_design_system=False
+    )
+    assert extract_payload(result)["data"]["embedRule"] == {"tag": "iframe"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("organization", ["", "   ", 0, -5, True])
+async def test_get_interface_html_guidelines_refuses_an_invalid_organization(
+    portal_session, mock_portal_client, extract_payload, organization
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock()
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": organization}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "organization_uuid" in str(payload["error"])
+    mock_portal_client.get_interface_html_guidelines.assert_not_awaited()
 
 
 @pytest.mark.anyio

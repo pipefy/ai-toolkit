@@ -156,6 +156,7 @@ class PortalTools:
         )
         async def get_interface_html_guidelines(
             ctx: Context,
+            organization_uuid: PipefyId | None = None,
             include_design_system: bool = False,
         ) -> dict[str, Any]:
             """Fetch the rules, data-binding vocabulary and design system for customCode HTML.
@@ -168,22 +169,35 @@ class PortalTools:
             takes), ``customElements`` (custom elements a page may use beyond
             ``allowedTags``; returned even without ``include_design_system``),
             the filter-tree format (a worked example plus the operators each
-            field type supports), and content-size and nesting limits. The
-            rules are the same for every organization. The response includes
-            both ``result`` (pretty-printed JSON string) and ``data`` (parsed
-            dict) for convenience.
+            field type supports), and content-size and nesting limits. Pass
+            ``organization_uuid`` with the organization the page belongs to:
+            its rules may allow more than the defaults, for example
+            ``<iframe>`` embeds. When ``allowedTags`` lists ``iframe``, follow
+            ``embedRule`` to write one. The response includes both ``result``
+            (pretty-printed JSON string) and ``data`` (parsed dict) for
+            convenience.
 
             Args:
+                organization_uuid: Organization UUID, or numeric organization id
+                    (string or unquoted integer via MCP clients), whose rules to
+                    fetch. Omit it for the default rules.
                 include_design_system: Also return ``designSystem``, a component
                     catalog (tokens, icons and components with usage examples) to
                     style generated content consistently. It is most of the
                     response, so request it only when styling a page.
             """
             client = get_pipefy_client(ctx)
+            if organization_uuid is not None:
+                organization_uuid, err = validate_tool_id(
+                    organization_uuid, "organization_uuid"
+                )
+                if err is not None:
+                    return err
             await ctx.debug("get_interface_html_guidelines")
             try:
                 guidelines = await client.get_interface_html_guidelines(
-                    include_design_system=include_design_system
+                    organization_uuid=organization_uuid,
+                    include_design_system=include_design_system,
                 )
             except Exception as exc:  # noqa: BLE001
                 return build_error_payload(

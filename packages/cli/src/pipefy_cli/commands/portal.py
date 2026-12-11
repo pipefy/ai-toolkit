@@ -1212,6 +1212,11 @@ def html_interface_list(
 @html_interface_app.command("guidelines")
 def html_interface_guidelines(
     ctx: typer.Context,
+    organization_uuid: str | None = typer.Option(
+        None,
+        "--organization-uuid",
+        help="Organization UUID, or numeric organization id.",
+    ),
     include_design_system: bool = typer.Option(
         False,
         "--include-design-system",
@@ -1227,14 +1232,16 @@ def html_interface_guidelines(
 ) -> None:
     """Fetch the HTML/CSS authoring rules and data-source filter format.
 
-    The rules are the same for every organization; this takes no required
-    argument.
+    With --organization-uuid the rules are that organization's: they may allow
+    more than the defaults, for example iframe embeds, and then the result
+    carries an embedRule. Without it they are the default rules.
     """
 
     async def factory(client: PipefyClient):
         try:
             return await client.get_interface_html_guidelines(
-                include_design_system=include_design_system
+                organization_uuid=organization_uuid,
+                include_design_system=include_design_system,
             )
         except Exception as exc:
             _reraise_mapped_html_interface_error(exc)

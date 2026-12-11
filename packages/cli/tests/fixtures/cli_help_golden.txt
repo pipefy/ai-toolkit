@@ -3251,15 +3251,20 @@ Usage: pipefy portal html-interface guidelines [OPTIONS]
 
  Fetch the HTML/CSS authoring rules and data-source filter format.
 
- The rules are the same for every organization; this takes no required
- argument.
+ With --organization-uuid the rules are that organization's: they may allow
+ more than the defaults, for example iframe embeds, and then the result carries
+ an embedRule. Without it they are the default rules.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --include-design-system            Also return the designSystem component    │
-│                                    catalog. It is most of the response;      │
-│                                    request it only when styling a page.      │
-│ --json                   -j        Print machine-readable JSON to stdout.    │
-│ --help                             Show this message and exit.               │
+│ --organization-uuid              TEXT  Organization UUID, or numeric         │
+│                                        organization id.                      │
+│ --include-design-system                Also return the designSystem          │
+│                                        component catalog. It is most of the  │
+│                                        response; request it only when        │
+│                                        styling a page.                       │
+│ --json                   -j            Print machine-readable JSON to        │
+│                                        stdout.                               │
+│ --help                                 Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP portal/html-interface/list
