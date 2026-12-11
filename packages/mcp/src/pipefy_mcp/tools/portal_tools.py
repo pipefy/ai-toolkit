@@ -704,7 +704,11 @@ class PortalTools:
         ) -> dict[str, Any]:
             """Write and publish the HTML of an HTML interface's ``customCode`` element.
 
-            Call ``get_interface_html_guidelines`` first: it returns the allowed
+            Call ``get_interface_html_guidelines`` first, with ``organization_uuid``
+            set to the organization the page belongs to: that organization's
+            rules can allow more than the defaults, for example ``<iframe>``
+            embeds when ``allowedTags`` lists ``iframe`` (then follow
+            ``embedRule``). It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
@@ -765,7 +769,11 @@ class PortalTools:
         ) -> dict[str, Any]:
             """Create an HTML interface and write its first page in one call.
 
-            Call ``get_interface_html_guidelines`` first: it returns the allowed
+            Call ``get_interface_html_guidelines`` first, with ``organization_uuid``
+            set to the organization the page belongs to: that organization's
+            rules can allow more than the defaults, for example ``<iframe>``
+            embeds when ``allowedTags`` lists ``iframe`` (then follow
+            ``embedRule``). It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree

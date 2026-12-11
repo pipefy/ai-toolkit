@@ -31,7 +31,7 @@ If the user asks for a "page" and it is unclear whether they mean a standalone H
 ## Prerequisites
 
 - **HTML interfaces enabled on the organization.** Pipefy enables them per organization; organization admins cannot turn them on. If a call fails because the feature is not enabled, stop and tell the user to ask Pipefy to enable HTML interfaces for their organization. No tool can enable them.
-- **Organization id.** `list_interface_repos` accepts only the numeric organization id; `create_html_interface` and `list_interfaces` accept the numeric id or the uuid. Users usually give the uuid or the name, so look up the numeric id with `list_organizations` (its `id`) and use it everywhere.
+- **Organization id.** `list_interface_repos` accepts only the numeric organization id; `create_html_interface`, `list_interfaces` and `get_interface_html_guidelines` accept the numeric id or the uuid. Users usually give the uuid or the name, so look up the numeric id with `list_organizations` (its `id`) and use it everywhere.
 - **Admin access to the pipes and tables** the page shows. `list_interface_repos` lists only published pipes and tables the caller administers.
 
 ## Operations
