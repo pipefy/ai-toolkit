@@ -534,6 +534,39 @@ async def test_get_interface_html_guidelines_refuses_an_invalid_organization(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "organization, sdk_message",
+    [
+        (
+            "not-an-org",
+            "organization identifier must be a UUID or numeric id, got: 'not-an-org'",
+        ),
+        ("999", "Organization not found or has no uuid for id: 999"),
+    ],
+    ids=["neither uuid nor number", "number that matches no organization"],
+)
+async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organization(
+    portal_session, mock_portal_client, extract_payload, organization, sdk_message
+):
+    """The SDK refuses these before any request; the tool hands its text to the agent."""
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=ValueError(sdk_message)
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": organization}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert sdk_message in str(payload["error"])
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid=organization, include_design_system=False
+    )
+
+
+@pytest.mark.anyio
 async def test_get_interface_html_guidelines_transport_error_returns_error_envelope(
     portal_session, mock_portal_client, extract_payload
 ):
