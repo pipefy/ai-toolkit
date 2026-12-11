@@ -1049,6 +1049,11 @@ class PortalService:
         rules are that organization's, embeds included where it allows them;
         without it they are the default rules. ``include_design_system`` selects
         ``designSystem``, which is most of the response.
+
+        Raises:
+            ValueError: ``organization_uuid`` is given but empty, is neither a
+                uuid nor a numeric id, or is a numeric id that matches no
+                organization. No guidelines request is sent.
         """
         resolved_org_uuid = (
             None

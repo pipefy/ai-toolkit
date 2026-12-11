@@ -2697,6 +2697,11 @@ class PipefyClient:
                 catalog (tokens, icons and components with usage examples) to
                 style generated content consistently. It is most of the
                 response, so the query skips it unless asked.
+
+        Raises:
+            ValueError: ``organization_uuid`` is given but empty, is neither a
+                uuid nor a numeric id, or is a numeric id that matches no
+                organization. No guidelines request is sent.
         """
         return await self._portal_service.get_interface_html_guidelines(
             organization_uuid=organization_uuid,
