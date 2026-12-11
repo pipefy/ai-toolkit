@@ -64,6 +64,7 @@ Usage: pipefy [OPTIONS] COMMAND [ARGS]...
 │                   text/document/data lookup CRUD, access probe).             │
 │ export            Bulk exports (automation jobs).                            │
 │ org               Organization operations.                                   │
+│ tag               Organization tags on pipes and database tables.            │
 │ report-org        Organization reports.                                      │
 │ report-pipe       Pipe reports.                                              │
 │ usage             AI and automation usage metrics.                           │
@@ -1115,18 +1116,41 @@ Usage: pipefy automation list [OPTIONS]
  The API caps a page at 50 rules. ``--json`` prints the whole page (``nodes``,
  ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
  each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
- ``event_params`` and ``condition`` are nested and read from ``--json``.
+ ``event_params`` and ``condition`` are nested and read from ``--json``. With a
+ filter set, ``totalCount`` counts only the rules that match it. A call needs
+ ``--organization`` or ``--pipe``.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --organization,--org          TEXT     Optional organization id filter.      │
-│ --pipe                        TEXT     Optional pipe id filter.              │
-│ --first                       INTEGER  Page size, 1 to 50 (the API cap).     │
-│                                        Defaults to the cap.                  │
-│ --after                       TEXT     pageInfo.endCursor from the previous  │
-│                                        page.                                 │
-│ --json                -j               Print machine-readable JSON to        │
-│                                        stdout.                               │
-│ --help                                 Show this message and exit.           │
+│ --organization,--org                    TEXT     Organization to list. Give  │
+│                                                  it or --pipe.               │
+│ --pipe                                  TEXT     Pipe to list. Give it or    │
+│                                                  --organization.             │
+│ --first                                 INTEGER  Page size, 1 to 50 (the API │
+│                                                  cap). Defaults to the cap.  │
+│ --after                                 TEXT     pageInfo.endCursor from the │
+│                                                  previous page.              │
+│ --action                                TEXT     Action ID to filter by      │
+│                                                  (repeat for multiple).      │
+│ --event                                 TEXT     Filter by trigger event:    │
+│                                                  card_moved | field_updated  │
+│                                                  | card_created | scheduler  │
+│                                                  | sla_based |               │
+│                                                  card_left_phase |           │
+│                                                  card_inbox_received_email | │
+│                                                  all_children_in_phase |     │
+│                                                  http_response_received |    │
+│                                                  manually_triggered.         │
+│ --active                  --inactive             Filter enabled (--active)   │
+│                                                  or disabled (--inactive)    │
+│                                                  automations.                │
+│ --search                                TEXT     Free-text match on          │
+│                                                  automation name.            │
+│ --sort-by                               TEXT     Sort field: created_at |    │
+│                                                  name | updated_at.          │
+│ --sort-order                            TEXT     Sort direction: asc | desc. │
+│ --json                -j                         Print machine-readable JSON │
+│                                                  to stdout.                  │
+│ --help                                           Show this message and exit. │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP automation/logs
@@ -1274,6 +1298,12 @@ Usage: pipefy automation usage [OPTIONS]
 
  Automation usage for an org in a date range (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID or numeric id       │
 │                                        (resolved like MCP).                  │
@@ -1284,9 +1314,16 @@ Usage: pipefy automation usage [OPTIONS]
 │ *  --to                          TEXT  Range end (ISO8601), maps to          │
 │                                        filter_date.to.                       │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams).  │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON object (SortCriteria).  │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j            Print machine-readable JSON to        │
 │                                        stdout.                               │
 │    --help                              Show this message and exit.           │
@@ -4375,6 +4412,170 @@ Usage: pipefy table update [OPTIONS] TABLE_ID
 │ --help                       Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
+### HELP tag
+Usage: pipefy tag [OPTIONS] COMMAND [ARGS]...
+
+ Organization tags on pipes and database tables.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ list       List the tags of an organization by category (``get_tags``).      │
+│ resource   List every organization tag with ``onResource`` for one resource  │
+│            (``get_resource_tags``).                                          │
+│ create     Create a tag (``create_tag``). The CLI has no command to delete a │
+│            tag.                                                              │
+│ update     Change a tag (``update_tag``). The command sends only the options │
+│            you give.                                                         │
+│ add        Add tags to a resource (``update_resource_tags`` with ``ADD``).   │
+│            Other tags stay.                                                  │
+│ remove     Remove tags from a resource (``update_resource_tags`` with        │
+│            ``REMOVE``).                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/add
+Usage: pipefy tag add [OPTIONS]
+
+ Add tags to a resource (``update_resource_tags`` with ``ADD``). Other tags
+ stay.
+
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │
+│                              database table.                                 │
+│                              [required]                                      │
+│ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
+│                              A pipe UUID is the `uuid` field of `pipefy pipe │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
+│                              [required]                                      │
+│ *  --tag               TEXT  Tag UUID to add. Repeat for more tags.          │
+│                              [required]                                      │
+│    --json      -j                                                            │
+│    --help                    Show this message and exit.                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/create
+Usage: pipefy tag create [OPTIONS]
+
+ Create a tag (``create_tag``). The CLI has no command to delete a tag.
+
+ When the API saves the tag in a category other than ``--category``, the
+ command exits 1 and prints the tag UUID and that category. Do not create the
+ tag again: change its category with ``pipefy tag update``. With ``--json``,
+ stdout holds ``success: false`` and an ``error`` object with ``code``
+ ``TAG_CATEGORY_MISMATCH``, ``message`` and ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization,--o…                            TEXT  Organization UUID or │
+│                                                         numeric organization │
+│                                                         id.                  │
+│                                                         [required]           │
+│ *  --name               -n                        TEXT  Tag name. [required] │
+│    --description                                  TEXT                       │
+│    --category                                     TEXT  Tag category UUID    │
+│                                                         (from `pipefy tag    │
+│                                                         list`). Omit it to   │
+│                                                         use the default      │
+│                                                         category of the      │
+│                                                         organization.        │
+│    --visible-to-membe…      --no-visible-to-m…                               │
+│    --json               -j                                                   │
+│    --help                                               Show this message    │
+│                                                         and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/list
+Usage: pipefy tag list [OPTIONS]
+
+ List the tags of an organization by category (``get_tags``).
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization,--org          TEXT  Organization UUID or numeric          │
+│                                        organization id.                      │
+│                                        [required]                            │
+│    --search                      TEXT  Text to filter by.                    │
+│    --json                -j                                                  │
+│    --help                              Show this message and exit.           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/remove
+Usage: pipefy tag remove [OPTIONS]
+
+ Remove tags from a resource (``update_resource_tags`` with ``REMOVE``).
+
+ Other tags stay, and the removed tags still exist in the organization.
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │
+│                              database table.                                 │
+│                              [required]                                      │
+│ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
+│                              A pipe UUID is the `uuid` field of `pipefy pipe │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
+│                              [required]                                      │
+│ *  --tag               TEXT  Tag UUID to remove. Repeat for more tags.       │
+│                              [required]                                      │
+│    --json      -j                                                            │
+│    --help                    Show this message and exit.                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/resource
+Usage: pipefy tag resource [OPTIONS]
+
+ List every organization tag with ``onResource`` for one resource
+ (``get_resource_tags``).
+
+ The tags on the resource are the ones with ``onResource: true``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT     Resource type: 'pipe', or 'database' for a   │
+│                                 database table.                              │
+│                                 [required]                                   │
+│ *  --resource          TEXT     UUID of the pipe or table, not its numeric   │
+│                                 id. A pipe UUID is the `uuid` field of       │
+│                                 `pipefy pipe get`. A table UUID is the       │
+│                                 `uuid` field of `pipefy table get`.          │
+│                                 [required]                                   │
+│    --search            TEXT     Text to filter by.                           │
+│    --first             INTEGER  Categories per page, 1 to 500. [default: 50] │
+│    --after             TEXT     Cursor of the next page.                     │
+│    --json      -j                                                            │
+│    --help                       Show this message and exit.                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/update
+Usage: pipefy tag update [OPTIONS]
+
+ Change a tag (``update_tag``). The command sends only the options you give.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --tag                                          TEXT  Tag UUID (from       │
+│                                                         `pipefy tag list`).  │
+│                                                         [required]           │
+│    --name               -n                        TEXT                       │
+│    --description                                  TEXT                       │
+│    --category                                     TEXT  Tag category UUID    │
+│                                                         (from `pipefy tag    │
+│                                                         list`). Omit it to   │
+│                                                         keep the current     │
+│                                                         category.            │
+│    --visible-to-membe…      --no-visible-to-m…                               │
+│    --json               -j                                                   │
+│    --help                                               Show this message    │
+│                                                         and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
 ### HELP usage
 Usage: pipefy usage [OPTIONS] COMMAND [ARGS]...
 
@@ -4396,6 +4597,11 @@ Usage: pipefy usage agents [OPTIONS]
 
  AI agent usage for an org (``get_agents_usage``).
 
+ Prints the first page of rows and takes no cursor. When
+ ``agents.pageInfo.hasNextPage`` is true, a total by tag from these rows is
+ incomplete. To read each page, run the ``agentsUsageDetails`` query with
+ ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  Organization UUID (or numeric id      │
 │                                        resolvable by SDK).                   │
@@ -4404,10 +4610,13 @@ Usage: pipefy usage agents [OPTIONS]
 │                                        [required]                            │
 │ *  --to                          TEXT  ISO8601 end (filter_date.to).         │
 │                                        [required]                            │
-│    --filters                     TEXT  Optional JSON object (FilterParams    │
-│                                        shape).                               │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list.                         │
 │    --search                      TEXT  Optional free-text search.            │
-│    --sort                        TEXT  Optional JSON sort criteria object.   │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4417,13 +4626,26 @@ Usage: pipefy usage automations [OPTIONS]
 
  Automation usage for an org (``get_automations_usage``).
 
+ Each row lists its tags, which are the tags of the automation's pipe. Prints
+ the first page of rows and takes no cursor. When
+ ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+ is incomplete. To read each page, run the ``automationsUsageDetails`` query
+ with ``pipefy graphql exec``.
+
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --organization,--org          TEXT  [required]                            │
 │ *  --from                        TEXT  [required]                            │
 │ *  --to                          TEXT  [required]                            │
-│    --filters                     TEXT                                        │
+│    --filters                     TEXT  Optional JSON object (FilterParams)   │
+│                                        with the keys action, event, pipes    │
+│                                        (pipe UUIDs), and status. Each key    │
+│                                        takes a list. The tagsUuids filter    │
+│                                        key is not supported. To filter or    │
+│                                        group by tag, read the tags on each   │
+│                                        row.                                  │
 │    --search                      TEXT                                        │
-│    --sort                        TEXT                                        │
+│    --sort                        TEXT  Optional JSON object (SortCriteria)   │
+│                                        with the keys by and order.           │
 │    --json                -j                                                  │
 │    --help                              Show this message and exit.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4482,7 +4704,7 @@ Usage: pipefy usage execution-metrics [OPTIONS]
 │    --search                                TEXT     Free-text match on       │
 │                                                     automation name.         │
 │    --sort-by                               TEXT     Sort field: created_at | │
-│                                                     name.                    │
+│                                                     name | updated_at.       │
 │    --sort-order                            TEXT     Sort direction: asc |    │
 │                                                     desc.                    │
 │    --period                                TEXT     FIFTEEN_MINUTES |        │

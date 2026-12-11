@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import get_args
 
@@ -735,6 +736,196 @@ def test_interface_actions_dump_round_trips_the_api_keys_without_unset_options()
         )
         == actions
     )
+
+
+_FIELD_UUID = "00000000-0000-4000-8000-0000000000f1"
+_DEFAULT_VALUES = [
+    {
+        "fieldId": _FIELD_UUID,
+        "fieldType": "short_text",
+        "value": "{{current_user.email}}",
+    },
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f2",
+        "fieldType": "select",
+        "value": "High",
+    },
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f3",
+        "fieldType": "checklist_vertical",
+        "value": ["Sales", "Ops"],
+    },
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f4",
+        "fieldType": "connector",
+        "value": ["1234567"],
+    },
+]
+
+
+@pytest.mark.unit
+def test_open_start_form_default_values_round_trip_as_written() -> None:
+    action = {**_OPEN_START_FORM, "defaultValues": _DEFAULT_VALUES}
+
+    parsed = InterfaceActions.model_validate([action])
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True) == [action]
+
+
+@pytest.mark.unit
+def test_open_start_form_reads_snake_case_default_values() -> None:
+    parsed = InterfaceActions.model_validate(
+        [
+            {
+                "action_id": "new-request",
+                "kind": "openStartForm",
+                "repo_id": EXAMPLE_PIPE_REPO_ID,
+                "default_values": [
+                    {"field_id": _FIELD_UUID, "field_type": "select", "value": "High"}
+                ],
+            }
+        ]
+    )
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True)[0]["defaultValues"] == [
+        {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"}
+    ]
+
+
+@pytest.mark.unit
+def test_open_start_form_null_default_values_are_left_out() -> None:
+    parsed = InterfaceActions.model_validate(
+        [{**_OPEN_START_FORM, "defaultValues": None}]
+    )
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True) == [_OPEN_START_FORM]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [0, "", False, []], ids=repr)
+def test_open_start_form_leaves_empty_values_to_the_api(value: object) -> None:
+    entry = {"fieldId": _FIELD_UUID, "fieldType": "short_text", "value": value}
+
+    parsed = InterfaceActions.model_validate(
+        [{**_OPEN_START_FORM, "defaultValues": [entry]}]
+    )
+
+    assert parsed.model_dump(by_alias=True, exclude_none=True)[0]["defaultValues"] == [
+        entry
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("default_values", "location"),
+    [
+        ({"fieldId": _FIELD_UUID}, "defaultValues"),
+        (["High"], "defaultValues.0"),
+        ([{"fieldType": "select", "value": "High"}], "defaultValues.0.fieldId"),
+        (
+            [{"fieldId": " ", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": "priority", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": _FIELD_UUID.upper(), "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": f" {_FIELD_UUID}", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": f"{_FIELD_UUID}0", "fieldType": "select", "value": "High"}],
+            "defaultValues.0.fieldId",
+        ),
+        (
+            [{"fieldId": _FIELD_UUID, "fieldType": " ", "value": "High"}],
+            "defaultValues.0.fieldType",
+        ),
+        ([{"fieldId": _FIELD_UUID, "fieldType": "select"}], "defaultValues.0.value"),
+        (
+            [{"fieldId": _FIELD_UUID, "fieldType": "select", "value": None}],
+            "defaultValues.0.value",
+        ),
+        (
+            [
+                {
+                    "fieldId": _FIELD_UUID,
+                    "fieldType": "date",
+                    "value": datetime.date(2026, 12, 8),
+                }
+            ],
+            "defaultValues.0.value",
+        ),
+        (
+            [
+                {
+                    "fieldId": _FIELD_UUID,
+                    "fieldType": "select",
+                    "value": "High",
+                    "label": "Priority",
+                }
+            ],
+            "defaultValues.0.label",
+        ),
+    ],
+    ids=[
+        "not a list",
+        "item not an object",
+        "no field id",
+        "blank field id",
+        "slug field id",
+        "upper case field id",
+        "padded field id",
+        "field id longer than a uuid",
+        "blank field type",
+        "no value",
+        "null value",
+        "value not json",
+        "extra key",
+    ],
+)
+def test_open_start_form_rejects_malformed_default_values(
+    default_values: object, location: str
+) -> None:
+    with pytest.raises(ValidationError) as caught:
+        InterfaceActions.model_validate(
+            [{**_OPEN_START_FORM, "defaultValues": default_values}]
+        )
+
+    locations = [
+        ".".join(str(part) for part in error["loc"]) for error in caught.value.errors()
+    ]
+    assert f"0.openStartForm.{location}" in locations
+
+
+@pytest.mark.unit
+def test_open_start_form_names_a_repeated_field_id() -> None:
+    entry = {"fieldId": _FIELD_UUID, "fieldType": "select", "value": "High"}
+
+    with pytest.raises(ValidationError) as caught:
+        InterfaceActions.model_validate(
+            [{**_OPEN_START_FORM, "defaultValues": [entry, {**entry, "value": "Low"}]}]
+        )
+
+    assert f"Each default value needs its own fieldId; repeated: {_FIELD_UUID}." in str(
+        caught.value
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "action",
+    [_OPEN_RECORD, _TRIGGER_AUTOMATION],
+    ids=["openRecord", "triggerAutomation"],
+)
+def test_default_values_are_only_for_open_start_form(action: dict) -> None:
+    with pytest.raises(ValidationError, match="defaultValues"):
+        InterfaceActions.model_validate([{**action, "defaultValues": _DEFAULT_VALUES}])
 
 
 @pytest.mark.unit

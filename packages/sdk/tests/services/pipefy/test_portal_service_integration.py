@@ -546,6 +546,15 @@ async def _numeric_organization_id(org_identifier: str) -> str:
     return next(o["id"] for o in data["organizations"] if o["uuid"] == org_identifier)
 
 
+async def _start_form_phase_id(pipe_id: str) -> str:
+    """The pipe's ``startFormPhaseId``: its start form fields carry it as ``phaseId``."""
+    public = build_executors(live_pipefy_settings(), live_resolved_auth()).public
+    data = await public.execute_query(
+        gql("query ($id: ID!) { pipe(id: $id) { startFormPhaseId } }"), {"id": pipe_id}
+    )
+    return str(data["pipe"]["startFormPhaseId"])
+
+
 async def _first_custom_code_element(
     service: PortalService, interface_uuid: str
 ) -> tuple[str, dict]:
@@ -782,6 +791,101 @@ async def test_live_set_interface_actions_round_trip_keeps_metadata_and_sources(
         _stored_sources({"pages": [{"elements": [stored]}]}, element["id"]) == sources
     )
     assert stored["editable"] is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_open_start_form_default_values_read_back_as_written(
+    live_portal_service: PortalService,
+) -> None:
+    """An openStartForm with defaultValues is stored and read back whole.
+
+    Fails if the API refuses them, so it needs an API that accepts
+    ``defaultValues``. Writes only the disposable interface, and puts its element's actions, sources and ``editable`` back.
+    """
+    interface_uuid = _require_disposable_html_interface_uuid()
+    page_id, element = await _first_custom_code_element(
+        live_portal_service, interface_uuid
+    )
+    repo = await _first_bindable_repo(live_portal_service, interface_uuid)
+    if repo["type"] != "Pipe":
+        pytest.skip("The first bindable repo is not a pipe, so it has no start form.")
+    start_form_phase_id = await _start_form_phase_id(repo["id"])
+    fields = await live_portal_service.get_interface_repo_fields(
+        repo["uuid"], interface_uuid=interface_uuid
+    )
+    text_field = next(
+        (
+            field
+            for field in fields
+            if not field["archived"]
+            and field["type"] == "short_text"
+            and str(field["phaseId"]) == start_form_phase_id
+        ),
+        None,
+    )
+    if text_field is None:
+        pytest.skip(
+            "The first bindable pipe has no short_text field on its start form to pre-fill."
+        )
+    original_metadata = (
+        element["metadata"] if isinstance(element["metadata"], dict) else {}
+    )
+    original_actions = original_metadata.get("actions") or []
+    sources = [
+        {
+            "id": "live-prefill-records",
+            "name": "Live prefill records",
+            "repoId": repo["uuid"],
+            "fieldKeys": ["title"],
+            "filters": None,
+        }
+    ]
+    actions = [
+        {
+            "actionId": "live-prefilled-new",
+            "kind": "openStartForm",
+            "repoId": repo["uuid"],
+            "defaultValues": [
+                {
+                    "fieldId": text_field["uuid"],
+                    "fieldType": "short_text",
+                    "value": "{{current_user.email}}",
+                }
+            ],
+        }
+    ]
+
+    async def set_actions(wanted: list) -> dict:
+        return await live_portal_service.set_interface_actions(
+            page_id,
+            element["id"],
+            wanted,
+            interface_uuid=interface_uuid,
+            editable=element["editable"],
+        )
+
+    try:
+        if original_actions:
+            await set_actions([])
+        await live_portal_service.set_interface_sources(
+            page_id, element["id"], sources, interface_uuid=interface_uuid
+        )
+        await set_actions(actions)
+        after = await live_portal_service.get_html_interface(interface_uuid)
+    finally:
+        await set_actions([])
+        await live_portal_service.set_interface_sources(
+            page_id,
+            element["id"],
+            element["dataSources"],
+            interface_uuid=interface_uuid,
+        )
+        if original_actions:
+            await set_actions(original_actions)
+
+    stored = _stored_element(after, element["id"])
+    assert stored["metadata"]["actions"] == actions
 
 
 async def _put_back_measures_element(

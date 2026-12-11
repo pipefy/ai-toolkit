@@ -72,16 +72,8 @@ def test_get_pipe_query_selects_index_on_phases():
 
 
 @pytest.mark.unit
-def test_get_pipe_query_selects_field_uuids():
-    assert "uuid" in selected_field_names(GET_PIPE_QUERY, "pipe", "start_form_fields")
+def test_get_pipe_query_selects_phase_field_uuids():
     assert "uuid" in selected_field_names(GET_PIPE_QUERY, "pipe", "phases", "fields")
-
-
-@pytest.mark.unit
-def test_get_start_form_fields_query_selects_field_uuid():
-    assert "uuid" in selected_field_names(
-        GET_START_FORM_FIELDS_QUERY, "pipe", "start_form_fields"
-    )
 
 
 @pytest.mark.unit
@@ -136,6 +128,55 @@ async def test_get_pipe_members_returns_members():
     assert result == {"pipe": {"members": mock_members}}, (
         "Expected pipe members response"
     )
+
+
+def _start_form_field_names(query) -> set[str]:
+    pipe = query.document.definitions[0].selection_set.selections[0]
+    fields = next(
+        s for s in pipe.selection_set.selections if s.name.value == "start_form_fields"
+    )
+    return {s.name.value for s in fields.selection_set.selections}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("query", [GET_PIPE_QUERY, GET_START_FORM_FIELDS_QUERY])
+def test_start_form_field_queries_select_the_three_field_ids(query):
+    """The slug, the internal id and the uuid, so a caller needs no get_phase_fields for the uuid."""
+    assert {"id", "internal_id", "uuid"} <= _start_form_field_names(query)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_start_form_fields_returns_the_field_uuid():
+    field = {
+        "id": "priority",
+        "internal_id": "421234567",
+        "uuid": "550e8400-e29b-41d4-a716-446655440000",
+        "label": "Priority",
+        "type": "select",
+        "required": False,
+        "options": ["Low", "High"],
+    }
+    service, executor = _make_service({"pipe": {"start_form_fields": [field]}})
+
+    result = await service.get_start_form_fields(301234568)
+
+    executor.execute_query.assert_awaited_once_with(
+        GET_START_FORM_FIELDS_QUERY, {"pipe_id": "301234568"}
+    )
+    assert result == {
+        "start_form_fields": [
+            {
+                "id": "priority",
+                "internal_id": "421234567",
+                "uuid": "550e8400-e29b-41d4-a716-446655440000",
+                "label": "Priority",
+                "type": "select",
+                "required": False,
+                "options": ["Low", "High"],
+            }
+        ]
+    }
 
 
 @pytest.mark.unit
