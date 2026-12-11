@@ -42,6 +42,52 @@ Empty lists (`totalCount: 0`) are valid: the pipe or automation may have no rece
 2. `get_ai_credit_usage` also accepts org UUID **or** numeric org id; `period` is `current_month`, `last_month`, or `last_3_months`.  
 3. **`get_automations_usage` `usage`** is an **execution count** (runs), not AI credits. **`get_agents_usage` `usage`** aligns with AI credit consumption for agents — compare with `get_ai_credit_usage` for the dashboard view, not with automation run totals.
 
+**Usage totals by tag across pages**  
+`get_agents_usage` and `get_automations_usage` return the first page of rows and take no cursor. When `pageInfo.hasNextPage` is true, a total by tag from these rows is incomplete. `totalCount` gives the number of rows that match. To read each page, run the query below through `execute_graphql` (CLI: `pipefy graphql exec`). It sends `first` and `after` on the `automations` connection.
+
+```graphql
+query AutomationsUsagePage(
+  $organizationUuid: ID!
+  $filterDate: DateRange!
+  $filters: FilterParams
+  $search: String
+  $sort: SortCriteria
+  $first: Int
+  $after: String
+) {
+  automationsUsageDetails(
+    organizationUuid: $organizationUuid
+    filterDate: $filterDate
+    filters: $filters
+    search: $search
+    sort: $sort
+  ) {
+    automations(first: $first, after: $after) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes { id name usage tags { uuid name category { uuid name } } }
+    }
+  }
+}
+```
+
+Variables for the first page of a tool call that has no filter:
+
+```json
+{
+  "organizationUuid": "<organization-uuid>",
+  "filterDate": { "from": "2026-01-01T00:00:00Z", "to": "2026-01-31T23:59:59Z" },
+  "first": 50,
+  "after": null
+}
+```
+
+1. The query must count the same rows as the tool call that it continues. Send the organization, the date range, and each `filters`, `search`, and `sort` value of that call. Do not add a filter that the call did not have. If the user asked for a filter, send it on each page. `organizationUuid` takes the organization UUID. The numeric id is not valid in this query.
+2. Send `after: null` for the first page. That page holds the same rows as the tool result, so count only the rows of the query. Count each page one time. For each subsequent page, send the `pageInfo.endCursor` of the page before it as `after`.
+3. Stop when `pageInfo.hasNextPage` is false. Then add the `usage` of the rows by tag.
+
+For AI agents, the tool is `get_agents_usage`. In the query, replace `automationsUsageDetails` with `agentsUsageDetails` and `automations` with `agents`. A toolset without `execute_graphql` reads only the first page.
+
 **Per-automation execution metrics (rolling window)**  
 1. Call `get_automation_execution_metrics(organization_id=…)` with the numeric org id. Omit `automation_ids` to fetch every automation in the org (optionally narrowed by `repo_id`, `action_ids`, `event_id`, `active`, `search`).  
 2. `period` is one of `FIFTEEN_MINUTES`, `SIXTY_MINUTES` (default), `TWELVE_HOURS`, `TWENTY_FOUR_HOURS`.  
@@ -74,8 +120,8 @@ Empty lists (`totalCount: 0`) are valid: the pipe or automation may have no rece
 
 | Tool | Read-only | Role |
 |------|-----------|------|
-| `get_agents_usage` | Yes | AI agent usage stats for an org within a date range. `filter_date_from` / `filter_date_to` (ISO8601). Optional `filters`, `search`, `sort`. Returns total **AI credits** consumed and per-agent breakdown. Takes org **UUID or numeric** (see Identifiers). |
-| `get_automations_usage` | Yes | Automation usage stats for an org. Same date-range and filter inputs as `get_agents_usage`. Returns total **execution count** and per-automation breakdown (not the same unit as AI credits). Takes org **UUID or numeric**. |
+| `get_agents_usage` | Yes | AI agent usage stats for an org within a date range. `filter_date_from` / `filter_date_to` (ISO8601). Optional `filters`, `search`, and `sort`. The `filters` keys are `action`, `event`, `pipes` (pipe UUIDs), and `status`, each a list. The `sort` keys are `by` and `order`. Returns total **AI credits** consumed and per-agent breakdown. Each row lists its `tags` (`uuid`, `name`, `category`). Returns the first page of rows and takes no cursor (see *Usage totals by tag across pages*). Takes org **UUID or numeric** (see Identifiers). |
+| `get_automations_usage` | Yes | Automation usage stats for an org. Same date-range, filter, and sort inputs as `get_agents_usage`. The `tagsUuids` filter key is not supported. The schema accepts it, but in tests the API failed with a server error or ignored it. Returns total **execution count** and per-automation breakdown (not the same unit as AI credits). Each row lists its `tags`, which are the tags of the automation's pipe. To filter or group by tag, read the `tags` on each row. Returns the first page of rows and takes no cursor (see *Usage totals by tag across pages*). Takes org **UUID or numeric**. |
 | `get_ai_credit_usage` | Yes | AI credit dashboard for an org: credit limit, total consumption, per-resource breakdown (AI Agents vs Assistants), addon status. `organization_uuid` may be the org UUID or the **numeric organization id** (string). `period`: `current_month`, `last_month`, or `last_3_months`. |
 | `get_automation_execution_metrics` | Yes | Per-automation rolling-window metrics (`totalRuns`, `successRate`, `failureRate`, `averageDuration`, `lastRun`). Uses numeric `organization_id`; optional `automation_ids` / filters / sort; paginated (`first` ≤ 50, `after`). Partial success returns `partial_errors` for denied ids. |
 

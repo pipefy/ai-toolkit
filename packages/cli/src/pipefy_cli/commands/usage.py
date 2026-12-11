@@ -4,22 +4,27 @@ from __future__ import annotations
 
 import typer
 from pipefy_sdk import (
-    AUTOMATION_EVENT_IDS,
     AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE,
     AUTOMATION_EXECUTION_METRICS_PERIODS,
-    AUTOMATION_SORT_BY,
-    AUTOMATION_SORT_ORDER,
     PipefyClient,
 )
 
+from pipefy_cli.commands._automation_filter_help import (
+    ACTION_FILTER_HELP,
+    ACTIVE_FILTER_HELP,
+    AUTOMATIONS_USAGE_FILTERS_HELP,
+    EVENT_FILTER_HELP,
+    SEARCH_FILTER_HELP,
+    SORT_BY_HELP,
+    SORT_ORDER_HELP,
+    USAGE_FILTERS_HELP,
+    USAGE_SORT_HELP,
+)
 from pipefy_cli.commands._common import parse_json_object, run_cli_command
 
 usage_app = typer.Typer(help="AI and automation usage metrics.", no_args_is_help=True)
 
 _EXECUTION_METRICS_PERIOD_HELP = " | ".join(AUTOMATION_EXECUTION_METRICS_PERIODS)
-_EXECUTION_METRICS_EVENT_HELP = " | ".join(AUTOMATION_EVENT_IDS)
-_EXECUTION_METRICS_SORT_BY_HELP = " | ".join(AUTOMATION_SORT_BY)
-_EXECUTION_METRICS_SORT_ORDER_HELP = " | ".join(AUTOMATION_SORT_ORDER)
 
 
 def _parse_date_range(from_iso: str, to_iso: str) -> dict[str, str]:
@@ -39,18 +44,20 @@ def usage_agents(
         ..., "--from", help="ISO8601 start (filter_date.from)."
     ),
     date_to: str = typer.Option(..., "--to", help="ISO8601 end (filter_date.to)."),
-    filters: str | None = typer.Option(
-        None, "--filters", help="Optional JSON object (FilterParams shape)."
-    ),
+    filters: str | None = typer.Option(None, "--filters", help=USAGE_FILTERS_HELP),
     search: str | None = typer.Option(
         None, "--search", help="Optional free-text search."
     ),
-    sort: str | None = typer.Option(
-        None, "--sort", help="Optional JSON sort criteria object."
-    ),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """AI agent usage for an org (``get_agents_usage``)."""
+    """AI agent usage for an org (``get_agents_usage``).
+
+    Prints the first page of rows and takes no cursor. When
+    ``agents.pageInfo.hasNextPage`` is true, a total by tag from these rows is
+    incomplete. To read each page, run the ``agentsUsageDetails`` query with
+    ``pipefy graphql exec``.
+    """
     filt = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")
 
@@ -72,12 +79,21 @@ def usage_automations(
     organization: str = typer.Option(..., "--organization", "--org"),
     date_from: str = typer.Option(..., "--from"),
     date_to: str = typer.Option(..., "--to"),
-    filters: str | None = typer.Option(None, "--filters"),
+    filters: str | None = typer.Option(
+        None, "--filters", help=AUTOMATIONS_USAGE_FILTERS_HELP
+    ),
     search: str | None = typer.Option(None, "--search"),
-    sort: str | None = typer.Option(None, "--sort"),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(False, "--json", "-j"),
 ) -> None:
-    """Automation usage for an org (``get_automations_usage``)."""
+    """Automation usage for an org (``get_automations_usage``).
+
+    Each row lists its tags, which are the tags of the automation's pipe.
+    Prints the first page of rows and takes no cursor. When
+    ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+    is incomplete. To read each page, run the ``automationsUsageDetails`` query
+    with ``pipefy graphql exec``.
+    """
     filt = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")
 
@@ -111,32 +127,14 @@ def usage_execution_metrics(
     repo: str | None = typer.Option(
         None, "--repo", help="Optional pipe/repo ID to scope the query."
     ),
-    action_ids: list[str] = typer.Option(
-        [],
-        "--action",
-        help="Action ID to filter by (repeat for multiple).",
-    ),
-    event: str | None = typer.Option(
-        None,
-        "--event",
-        help=f"Filter by trigger event: {_EXECUTION_METRICS_EVENT_HELP}.",
-    ),
+    action_ids: list[str] = typer.Option([], "--action", help=ACTION_FILTER_HELP),
+    event: str | None = typer.Option(None, "--event", help=EVENT_FILTER_HELP),
     active: bool | None = typer.Option(
-        None,
-        "--active/--inactive",
-        help="Filter enabled (--active) or disabled (--inactive) automations.",
+        None, "--active/--inactive", help=ACTIVE_FILTER_HELP
     ),
-    search: str | None = typer.Option(
-        None, "--search", help="Free-text match on automation name."
-    ),
-    sort_by: str | None = typer.Option(
-        None, "--sort-by", help=f"Sort field: {_EXECUTION_METRICS_SORT_BY_HELP}."
-    ),
-    sort_order: str | None = typer.Option(
-        None,
-        "--sort-order",
-        help=f"Sort direction: {_EXECUTION_METRICS_SORT_ORDER_HELP}.",
-    ),
+    search: str | None = typer.Option(None, "--search", help=SEARCH_FILTER_HELP),
+    sort_by: str | None = typer.Option(None, "--sort-by", help=SORT_BY_HELP),
+    sort_order: str | None = typer.Option(None, "--sort-order", help=SORT_ORDER_HELP),
     period: str = typer.Option(
         "SIXTY_MINUTES",
         "--period",

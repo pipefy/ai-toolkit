@@ -39,3 +39,13 @@ Do not hide a required field. MCP rejects `hide` / `hidden` on `required=true`; 
 ## Destructive deletes
 
 Deletes return a preview first, including `confirmation_token`. This is expected, not a failed deletion. Show the preview to the user and obtain approval, then repeat with `confirm=true` and that token.
+
+## Tags
+
+The hosted server at `mcp.pipefy.com` has only the tag reads, `get_tags` and `get_resource_tags`. It does not have `create_tag`, `update_tag`, or `update_resource_tags`. To write tags, use a local MCP server or the CLI.
+
+```
+update_resource_tags resource_type="pipe" resource_uuid="<pipe_uuid>" operation="REMOVE" tag_uuids=["<tag_uuid>"]
+```
+
+The tag tools have no preview step. When the API answers `success: false` or a non-empty `errors` list, `update_resource_tags` returns a tool error with code `RESOURCE_TAGS_NOT_UPDATED`. `error.details` holds the API's `errors` and `tags`. The API can apply part of the list, so read `get_resource_tags` again before you retry. `get_resource_tags` pages over tag categories: read `pagination.has_more` and pass `after=end_cursor` for the next page.
