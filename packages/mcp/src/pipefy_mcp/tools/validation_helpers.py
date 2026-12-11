@@ -144,6 +144,17 @@ def validate_optional_tool_id_list(
     return cleaned, None
 
 
+def invalid_choice_error(
+    label: str, value: str | None, allowed: tuple[str, ...]
+) -> dict[str, Any] | None:
+    """Return the error payload when ``value`` is set and not one of ``allowed``."""
+    if value is None or value in allowed:
+        return None
+    return tool_error(
+        f"Invalid '{label}': received {value!r}, expected one of {list(allowed)}."
+    )
+
+
 def mutation_error_if_not_optional_dict(
     value: Any,
     *,
@@ -210,6 +221,7 @@ __all__ = [
     "UUID_RE",
     "build_graphql_input",
     "format_validation_error_message",
+    "invalid_choice_error",
     "mutation_error_if_not_optional_dict",
     "valid_repo_id",
     "validate_optional_tool_id",

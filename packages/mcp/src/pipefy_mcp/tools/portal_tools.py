@@ -393,7 +393,25 @@ class PortalTools:
 
             - ``openStartForm``: ``repoId``, the ``repoId`` of one of the
               element's sources. Example: ``{"actionId": "new-request", "kind":
-              "openStartForm", "repoId": "<repo uuid>"}``.
+              "openStartForm", "repoId": "<repo uuid>"}``. Optional
+              ``defaultValues`` fills start form fields when the form opens: a
+              list of ``{"fieldId", "fieldType", "value"}`` for start form
+              fields (``phaseId`` equal to ``get_pipe``'s ``startFormPhaseId``,
+              ``archived`` false), where ``fieldId`` is the field's uuid in
+              lower case (not its slug) and ``fieldType`` its type, as
+              ``get_interface_repo_fields`` returns them. ``value`` is one
+              ``{{...}}`` marker for ``short_text``, ``long_text``, ``email``
+              and ``number`` (the API refuses a fixed value there), one of the
+              field's options for select and radio fields, a list of options
+              for a checklist, and a list of card or record ids (strings of
+              digits) for a connector. The API refuses a field that is not on
+              the start form, a ``fieldType`` that is not the field's and an
+              option the field does not offer; ``dataPfyVocabulary`` in
+              ``get_interface_html_guidelines`` lists the field types and
+              markers it accepts once it describes ``defaultValues``. Example:
+              ``{"actionId": "new-request", "kind": "openStartForm", "repoId":
+              "<repo uuid>", "defaultValues": [{"fieldId": "<field uuid>",
+              "fieldType": "select", "value": "High"}]}``.
             - ``openRecord``: ``sourceId``, the ``id`` of one of the element's
               sources; optional ``display`` (``modal``, the default, or
               ``page``), ``fieldKeys`` (keys from that source's ``fieldKeys``

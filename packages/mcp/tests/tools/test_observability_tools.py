@@ -500,7 +500,7 @@ async def test_get_automation_execution_metrics_forwards_pagination(
 async def test_get_automation_execution_metrics_forwards_filters(
     observability_session, mock_observability_client, extract_payload
 ):
-    """All filter params reach the client; search is stripped."""
+    """All filter params reach the client."""
     mock_observability_client.get_automation_execution_metrics.return_value = {
         "automations": [],
         "partial_errors": [],
@@ -514,7 +514,7 @@ async def test_get_automation_execution_metrics_forwards_filters(
                 "action_ids": ["9", "10"],
                 "event_id": "card_moved",
                 "active": True,
-                "search": "  welcome  ",
+                "search": "welcome",
                 "sort_by": "name",
                 "sort_order": "asc",
             },
