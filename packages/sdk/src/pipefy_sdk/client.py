@@ -2687,8 +2687,10 @@ class PipefyClient:
         and nesting limits. With ``organization_uuid`` the rules are that
         organization's: they may allow more than the defaults, for example
         ``<iframe>`` embeds, in which case ``allowedTags`` lists ``iframe`` and
-        ``embedRule`` says how to write one. Without it, or for an organization
-        that allows nothing extra, they are the default rules.
+        ``embedRule`` says how to write one. Without it, for an organization
+        that allows nothing extra, and for a uuid that names no organization or
+        one the caller cannot see (no error, ``embedRule`` null), they are the
+        default rules.
 
         Args:
             organization_uuid: Organization UUID or numeric organization id

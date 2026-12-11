@@ -1234,7 +1234,10 @@ def html_interface_guidelines(
 
     With --organization-uuid the rules are that organization's: they may allow
     more than the defaults, for example iframe embeds, and then the result
-    carries an embedRule. Without it they are the default rules.
+    carries an embedRule. Without it they are the default rules. An
+    organization that does not exist, or that the caller cannot see, gets the
+    default rules with embedRule null and no error, so if embeds were expected
+    but allowedTags does not list iframe, check the organization id.
     """
 
     async def factory(client: PipefyClient):
