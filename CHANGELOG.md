@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI `get_interface_html_guidelines`, organization**: an optional `organization_uuid` (a UUID or a numeric organization id) returns that organization's rules, and `pipefy portal html-interface guidelines` takes it as `--organization-uuid`. An organization can allow more than the defaults, for example `<iframe>` embeds: then `allowedTags` lists `iframe` and the new `embedRule` (`tag`, `attributes`, `urlRule`, `instructions`) says how to write one. Without an organization, or for one that allows nothing extra, the result is the default rules and `embedRule` is null. The call sends `organizationUuid`, which needs an API that supports it: against an API without it, the whole call fails, with or without an organization. The `pipefy-html-interfaces` skill passes the organization and says embeds are allowed only when `allowedTags` lists `iframe`.
+
 ## [0.6.0-beta.1] - 2026-12-11
 
 ### Added

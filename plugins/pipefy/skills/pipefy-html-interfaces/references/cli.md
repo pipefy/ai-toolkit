@@ -21,8 +21,8 @@ All commands sit under `pipefy portal html-interface`, except deleting a duplica
 | `delete_portal` (duplicate cleanup) | `pipefy portal delete` |
 
 ```bash
-pipefy portal html-interface guidelines
-pipefy portal html-interface guidelines --include-design-system
+pipefy portal html-interface guidelines --organization-uuid <org_id>
+pipefy portal html-interface guidelines --organization-uuid <org_id> --include-design-system
 ```
 
 ```bash
