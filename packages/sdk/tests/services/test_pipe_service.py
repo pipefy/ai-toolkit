@@ -71,6 +71,18 @@ def test_get_pipe_query_selects_index_on_phases():
 
 
 @pytest.mark.unit
+def test_get_pipe_query_selects_label_and_type_on_phase_fields():
+    """A field's slug keeps its first name after a rename, so callers need the label."""
+    pipe = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
+    phases = next(s for s in pipe.selection_set.selections if s.name.value == "phases")
+    fields = next(
+        s for s in phases.selection_set.selections if s.name.value == "fields"
+    )
+    names = {s.name.value for s in fields.selection_set.selections}
+    assert {"id", "internal_id", "label", "type"} <= names
+
+
+@pytest.mark.unit
 @pytest.mark.asyncio
 async def test_get_pipe_returns_phases_with_cards_count():
     pipe_id = 10
