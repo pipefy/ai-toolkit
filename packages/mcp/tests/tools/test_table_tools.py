@@ -71,8 +71,9 @@ def table_session(table_mcp_server, request):
 
 @pytest.mark.anyio
 async def test_get_table_success(table_session, mock_table_client, extract_payload):
+    table_uuid = "11111111-2222-4333-8444-555555555555"
     mock_table_client.get_table.return_value = {
-        "table": {"id": "1", "name": "Catalog"},
+        "table": {"id": "1", "uuid": table_uuid, "name": "Catalog"},
     }
 
     async with table_session as session:
@@ -83,6 +84,7 @@ async def test_get_table_success(table_session, mock_table_client, extract_paylo
     payload = extract_payload(result)
     assert payload["success"] is True
     assert payload["data"]["table"]["name"] == "Catalog"
+    assert payload["data"]["table"]["uuid"] == table_uuid
 
 
 @pytest.mark.anyio

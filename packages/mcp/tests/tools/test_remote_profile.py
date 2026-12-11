@@ -23,6 +23,10 @@ REMOTE_SEED = frozenset(
         "search_pipes",
         "get_organization",
         "list_organizations",
+        # Tag reads: request-scoped bearer, API-governed (the API denies a
+        # caller with no role on the resource). The tag writes stay local-only.
+        "get_tags",
+        "get_resource_tags",
         "get_pipe",
         "get_card",
         "get_cards",

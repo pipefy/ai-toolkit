@@ -13,6 +13,16 @@ from pipefy_sdk import (
 )
 from pydantic import ValidationError
 
+from pipefy_cli.commands._automation_filter_help import (
+    ACTION_FILTER_HELP,
+    ACTIVE_FILTER_HELP,
+    AUTOMATIONS_USAGE_FILTERS_HELP,
+    EVENT_FILTER_HELP,
+    SEARCH_FILTER_HELP,
+    SORT_BY_HELP,
+    SORT_ORDER_HELP,
+    USAGE_SORT_HELP,
+)
 from pipefy_cli.commands._common import (
     ID_POSITIONAL_CONTEXT_SETTINGS,
     confirm_destructive,
@@ -55,9 +65,11 @@ def automation_list(
         None,
         "--organization",
         "--org",
-        help="Optional organization id filter.",
+        help="Organization to list. Give it or --pipe.",
     ),
-    pipe: str | None = typer.Option(None, "--pipe", help="Optional pipe id filter."),
+    pipe: str | None = typer.Option(
+        None, "--pipe", help="Pipe to list. Give it or --organization."
+    ),
     first: int | None = typer.Option(
         None,
         "--first",
@@ -69,6 +81,14 @@ def automation_list(
     after: str | None = typer.Option(
         None, "--after", help="pageInfo.endCursor from the previous page."
     ),
+    action_ids: list[str] = typer.Option([], "--action", help=ACTION_FILTER_HELP),
+    event: str | None = typer.Option(None, "--event", help=EVENT_FILTER_HELP),
+    active: bool | None = typer.Option(
+        None, "--active/--inactive", help=ACTIVE_FILTER_HELP
+    ),
+    search: str | None = typer.Option(None, "--search", help=SEARCH_FILTER_HELP),
+    sort_by: str | None = typer.Option(None, "--sort-by", help=SORT_BY_HELP),
+    sort_order: str | None = typer.Option(None, "--sort-order", help=SORT_ORDER_HELP),
     json_out: bool = typer.Option(
         False,
         "--json",
@@ -82,9 +102,16 @@ def automation_list(
     ``totalCount``, and ``pageInfo``). Without ``--json``, the scalar columns of
     each row print as a table with ``totalCount`` and ``hasNextPage`` beside it;
     ``event_params`` and ``condition`` are nested and read from ``--json``.
+    With a filter set, ``totalCount`` counts only the rules that match it.
+    A call needs ``--organization`` or ``--pipe``.
     """
 
     first = validate_cards_page_size(first, max_size=AUTOMATIONS_LIST_MAX_PAGE_SIZE)
+    if organization is None and pipe is None:
+        raise typer.BadParameter(
+            "Provide --organization or --pipe: received neither, expected one "
+            "of the two."
+        )
     cursor = after.strip() if after and after.strip() else None
 
     async def factory(client: PipefyClient):
@@ -93,6 +120,12 @@ def automation_list(
             pipe_id=pipe,
             first=first,
             after=cursor,
+            action_ids=action_ids or None,
+            event_id=event,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
     page = run_pipefy_client_coroutine(ctx, factory, value_error_exit_code=2)
@@ -575,14 +608,12 @@ def automation_usage(
         help="Range end (ISO8601), maps to filter_date.to.",
     ),
     filters: str | None = typer.Option(
-        None, "--filters", help="Optional JSON object (FilterParams)."
+        None, "--filters", help=AUTOMATIONS_USAGE_FILTERS_HELP
     ),
     search: str | None = typer.Option(
         None, "--search", help="Optional free-text search."
     ),
-    sort: str | None = typer.Option(
-        None, "--sort", help="Optional JSON object (SortCriteria)."
-    ),
+    sort: str | None = typer.Option(None, "--sort", help=USAGE_SORT_HELP),
     json_out: bool = typer.Option(
         False,
         "--json",
@@ -590,7 +621,14 @@ def automation_usage(
         help="Print machine-readable JSON to stdout.",
     ),
 ) -> None:
-    """Automation usage for an org in a date range (``get_automations_usage``)."""
+    """Automation usage for an org in a date range (``get_automations_usage``).
+
+    Each row lists its tags, which are the tags of the automation's pipe.
+    Prints the first page of rows and takes no cursor. When
+    ``automations.pageInfo.hasNextPage`` is true, a total by tag from these rows
+    is incomplete. To read each page, run the ``automationsUsageDetails`` query
+    with ``pipefy graphql exec``.
+    """
     filter_date = {"from": date_from, "to": date_to}
     filters_obj = parse_json_object(filters, "--filters")
     sort_obj = parse_json_object(sort, "--sort")

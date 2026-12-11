@@ -787,8 +787,9 @@ class PipeTools:
             ``pageInfo`` and ``edges`` in camelCase. ``where`` is a filter node
             (``attribute`` or ``field`` plus one operator) or ``and``/``or`` lists of
             nodes. ``field`` (in ``where`` and ``order_by``) must be the custom field
-            uuid from ``get_phase_fields`` or, for a start-form field,
-            ``get_start_form_fields``. CREATOR takes a user id and CREATOR_EMAIL an email.
+            uuid from ``get_phase_fields``; for a start-form field,
+            ``get_start_form_fields`` (or ``get_pipe`` → ``start_form_fields``)
+            returns it too. CREATOR takes a user id and CREATOR_EMAIL an email.
             On ASSIGNEES and LABELS, ``in`` matches any and ``contains`` matches all.
             ``like`` and ``ilike`` both ignore case and match each word of the value as
             a substring, in any order; ``%`` and ``_`` are literal characters, not
@@ -941,7 +942,8 @@ class PipeTools:
                 dict: GraphQL response containing a ``pipe`` object with ``id``, ``name``,
                 ``phases`` (workflow phases in ascending ``index`` order; each
                 includes ``index`` and ``cards_count``),
-                ``labels``, ``start_form_fields``, and related metadata from the API.
+                ``labels``, ``start_form_fields`` (each with ``id`` slug, ``internal_id`` and
+                ``uuid``), and related metadata from the API.
             """
             client = get_pipefy_client(ctx)
             await ctx.debug(f"get_pipe: pipe_id={pipe_id}")
@@ -1251,6 +1253,7 @@ class PipeTools:
             Returns:
                 dict: Contains 'start_form_fields' array with field properties:
                       - id: Field identifier (slug) used when creating cards
+                      - internal_id: Stable numeric-style ID (use for mutations such as field conditions)
                       - uuid: Field UUID (the form ``get_records`` filters take)
                       - label: Display name of the field
                       - type: Field type (short_text, select, date, etc.)

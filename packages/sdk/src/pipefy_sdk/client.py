@@ -74,6 +74,12 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalPageLayoutRow,
 )
+from pipefy_sdk.organization_tags import (
+    NewTag,
+    ResourceTagsChange,
+    TaggedResource,
+    TagUpdate,
+)
 from pipefy_sdk.phase_transition import (
     PhaseRef,
     PhaseTransitionError,
@@ -128,6 +134,13 @@ from pipefy_sdk.services.service_account_service import ServiceAccountService
 from pipefy_sdk.services.table_service import (
     SEARCH_TABLES_FIRST_DEFAULT,
     TableService,
+)
+from pipefy_sdk.services.tag_graphql import (
+    ResourceTagsPage,
+    ResourceTagsUpdate,
+    TagCategoryWithTags,
+    TagGraphQL,
+    TagRecord,
 )
 from pipefy_sdk.services.types import (
     ActiveLlmProviderPayload,
@@ -382,6 +395,7 @@ class PipefyClient:
         self._observability_service = ObservabilityService(executor=ex.public)
         self._report_service = ReportService(executor=ex.public)
         self._organization_service = OrganizationService(executor=ex.public)
+        self._tag_graphql = TagGraphQL(executor=ex.public)
         self._user_service = UserService(executor=ex.public)
         self._attachment_service = AttachmentService(
             executor=ex.public,
@@ -1075,17 +1089,41 @@ class PipefyClient:
         *,
         first: int | None = None,
         after: str | None = None,
+        action_ids: list[str] | None = None,
+        event_id: str | None = None,
+        active: bool | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str | None = None,
     ) -> AutomationListPage:
         """List one page of traditional automation rules for an organization and/or pipe.
 
-        The API caps a page at 50 rules; read ``pageInfo.hasNextPage`` and ``totalCount``
-        before treating the page as the complete set.
+        A call needs ``organization_id`` or ``pipe_id``. The API caps a page at 50
+        rules; read ``pageInfo.hasNextPage`` and ``totalCount`` before treating the
+        page as the complete set. With filters set, ``totalCount`` counts only the
+        matching rules.
+
+        Args:
+            action_ids: ``action_id`` values of rows, such as ``update_card_field``.
+            event_id: One of ``AUTOMATION_EVENT_IDS``.
+            search: Free-text match on automation name.
+            sort_by: One of ``AUTOMATION_SORT_BY``.
+            sort_order: One of ``AUTOMATION_SORT_ORDER``.
+
+        Raises:
+            ValueError: ``organization_id`` and ``pipe_id`` are both ``None`` or blank.
         """
         return await self._automation_service.get_automations(
             organization_id=organization_id,
             pipe_id=pipe_id,
             first=first,
             after=after,
+            action_ids=action_ids,
+            event_id=event_id,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
     async def get_ai_automation(
@@ -2314,6 +2352,60 @@ class PipefyClient:
         """List the organizations the caller can access (no id required)."""
         return await self._organization_service.list_organizations()
 
+    async def get_tags(
+        self, organization_uuid: str | int, *, search: str | None = None
+    ) -> list[TagCategoryWithTags]:
+        """List the tag categories of an organization, each with its tags.
+
+        Args:
+            organization_uuid: Organization UUID or numeric organization id.
+            search: Text to filter tags by.
+        """
+        return await self._tag_graphql.get_tags(organization_uuid, search=search)
+
+    async def get_resource_tags(
+        self,
+        resource: TaggedResource,
+        *,
+        search: str | None = None,
+        first: int | None = None,
+        after: str | None = None,
+    ) -> ResourceTagsPage:
+        """List every organization tag by category, with ``onResource`` for the resource."""
+        return await self._tag_graphql.get_resource_tags(
+            resource, search=search, first=first, after=after
+        )
+
+    async def create_tag(
+        self, organization_uuid: str | int, new_tag: NewTag
+    ) -> TagRecord:
+        """Create a tag in an organization.
+
+        Args:
+            organization_uuid: Organization UUID or numeric organization id.
+
+        Raises:
+            TagCategoryMismatchError: The API created the tag in a category
+                other than ``new_tag.tag_category_uuid``. The tag exists, so do
+                not create it again.
+        """
+        return await self._tag_graphql.create_tag(organization_uuid, new_tag)
+
+    async def update_tag(self, update: TagUpdate) -> TagRecord:
+        """Change the name, description, category, or visibility of a tag."""
+        return await self._tag_graphql.update_tag(update)
+
+    async def update_resource_tags(
+        self, change: ResourceTagsChange
+    ) -> ResourceTagsUpdate:
+        """Add tags to a pipe or database table, or remove them. Other tags stay.
+
+        Raises:
+            ResourceTagsNotUpdatedError: The API reports ``success: false`` or
+                returns errors.
+        """
+        return await self._tag_graphql.update_resource_tags(change)
+
     async def get_advanced_automations_token(self, pipe_id: str | int) -> str:
         """Mint a short-lived advanced-automations (iPaaS) access token for a pipe.
 
@@ -3171,12 +3263,16 @@ class PipefyClient:
     ) -> dict[str, Any]:
         """Get AI agent usage stats for an org within a date range.
 
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``agents.pageInfo.hasNextPage`` is true, a total by tag from these
+        rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_agents_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort
@@ -3193,12 +3289,20 @@ class PipefyClient:
     ) -> dict[str, Any]:
         """Get automation usage stats for an org within a date range.
 
+        Each row lists its ``tags``, which are the tags of the automation's pipe.
+        The ``tagsUuids`` filter key is not supported. To filter or group by tag,
+        read the ``tags`` on each row.
+
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``automations.pageInfo.hasNextPage`` is true, a total by tag from
+        these rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         return await self._observability_service.get_automations_usage(
             organization_uuid, filter_date, filters=filters, search=search, sort=sort

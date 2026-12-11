@@ -6,7 +6,7 @@ Destructive operations use `--yes` (no token), only after showing affected data 
 
 | Operation | CLI |
 | ------------ | ----- |
-| `get_tables` | `pipefy table list` |
+| `get_tables` | `pipefy table list --ids ID1,ID2 --json` |
 | `search_tables` | `pipefy table list --name <table_name>` |
 | `get_table` | `pipefy table get <id>` |
 | `create_table` | `pipefy table create` |
@@ -32,6 +32,20 @@ Destructive operations use `--yes` (no token), only after showing affected data 
 | `update_table_record` | `pipefy record update <id> --fields ...` |
 | `set_table_record_field_value` | `pipefy record update <id> --field-id <slug> --value <json>` |
 | `delete_table_record` | `pipefy record delete <id>` |
+
+## Tag commands
+
+| Operation | CLI |
+| ------------ | ----- |
+| `get_tags` | `pipefy tag list --org <id>` |
+| `get_resource_tags` | `pipefy tag resource --type database --resource <table_uuid>` |
+| `create_tag` | `pipefy tag create --org <id> --name <name>` |
+| `update_tag` | `pipefy tag update --tag <tag_uuid>` |
+| `update_resource_tags` | `pipefy tag add` or `pipefy tag remove` |
+
+```bash
+pipefy tag add --type database --resource <table_uuid> --tag <tag_uuid> --json
+```
 
 ## Attachment commands
 

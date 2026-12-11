@@ -2,7 +2,8 @@
 name: pipefy-pipes-and-cards
 description: >
   Use this skill when the user wants to read, create, update, or delete
-  pipes, phases, phase fields, labels, cards, comments, or field conditions.
+  pipes, phases, phase fields, labels, cards, comments, or field conditions,
+  or to tag a pipe.
   Use the
   seed-pipe-across-phases workflow when populating empty phases for demos or QA.
 tags: [pipefy, pipes, cards, phases, fields, labels, comments, field-conditions]
@@ -174,7 +175,7 @@ Before `move_card_to_phase`, call `get_phase_allowed_move_targets`. Required emp
 ### Count and filter cards
 
 `get_records` answers "how many" in one call: set `first=1` and read `records.totalCount`, not the length of a page. A count per group (per assignee, per label) is one call per group.
-In `where` and `order_by`, `field` must be the custom field uuid from `get_phase_fields`, or from `get_start_form_fields` for a start-form field. The toolkit rejects a slug before the call.
+In `where` and `order_by`, `field` must be the custom field uuid from `get_phase_fields` (for a start-form field, `get_start_form_fields` or `get_pipe` → `start_form_fields` returns it too); a slug is rejected.
 Dates are ISO 8601: date-time attributes such as `CREATED_AT` and `FINISHED_AT` take an offset, but a `date` custom field takes the bare date (`"2026-07-03"`), because a non-UTC offset makes `eq` return 0 and shifts a `between` window. `between` takes `{"min": ..., "max": ...}`.
 `like` and `ilike` both ignore case and match each word of the value as a substring, in any order: `%` and `_` are literal, so `ilike: "acme"`, not `"%acme%"`. To find a card by id, use `where={"attribute": "ID", "eq": "<id>"}`.
 With `where` or `search_term`, pages stop at 10,000 cards.
@@ -204,6 +205,28 @@ Read `pageInfo.hasNextPage` and `pageInfo.endCursor` from the response; set `aft
 | `delete_label` | No | **Destructive; review and approve first.** |
 
 These tools manage label definitions on the pipe. Applying a pipe label to a card is `update_card(label_ids=[...])`, which **replaces** the card's whole label list: include every id that should remain; do not send only the new one. `get_card` does not return labels — read current ids via `execute_graphql` (`card(id: ...) { labels { id } }`), merge, then write. `field_updates` with `operation` ADD/REMOVE is for list-valued **fields**, not for card-attribute labels. When the user wants a label applied **automatically** ("mark it late when it goes past the due date"), stop and read `pipefy-automations` (applying a label has no automation action): no automation action does it, and driving `update_card` over a set of cards makes the agent the runtime instead of the process.
+
+---
+
+## Tag operations
+
+Organization tags mark a whole pipe or database table. A label marks a card. Each tag belongs to a tag category of the organization.
+
+| Operation | Read-only | Purpose |
+| ------------ | ----------- | --------- |
+| `get_tags` | Yes | List the tags of an organization by category, with the UUID of each tag. |
+| `get_resource_tags` | Yes | List every tag of the organization for one pipe. The tags on the pipe have `onResource: true`. |
+| `create_tag` | No | Create a tag in the organization. |
+| `update_tag` | No | Change the name, description, category, or member visibility of a tag. |
+| `update_resource_tags` | No | Add tags to a pipe or remove tags from it, with `operation` ADD or REMOVE. |
+
+Address a pipe with `resource_type="pipe"` and its UUID: the `uuid` field of `get_pipe`, not the numeric `id`. Tag UUIDs come from `get_tags`.
+
+Operation: `update_resource_tags(resource_type="pipe", resource_uuid="<pipe_uuid>", operation="ADD", tag_uuids=["<tag_uuid>"])`
+
+`update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the pipe. REMOVE takes the tag off the pipe, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the pipe. To see the tags on the pipe, read `get_resource_tags` again.
+
+No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails with code `TAG_CATEGORY_MISMATCH`, the API created the tag in another category. Do not create the tag again: change its category with `update_tag`. The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin.
 
 ---
 
