@@ -106,6 +106,15 @@ AUDIT: list[tuple[str, str, list[str]]] = [
         ["get_phase_fields", "get_automation_events"],
     ),
     ("add_phase_move_targets", "pipe_config_tools.py", ["get_pipe"]),
+    ("get_tags", "tag_tools.py", ["list_organizations"]),
+    ("get_resource_tags", "tag_tools.py", ["get_pipe", "get_table"]),
+    ("create_tag", "tag_tools.py", ["get_tags"]),
+    ("update_tag", "tag_tools.py", ["get_tags"]),
+    (
+        "update_resource_tags",
+        "tag_tools.py",
+        ["get_pipe", "get_table", "get_tags"],
+    ),
     ("create_webhook", "webhook_tools.py", ["search_pipes"]),
     ("update_webhook", "webhook_tools.py", ["get_webhooks"]),
 ]

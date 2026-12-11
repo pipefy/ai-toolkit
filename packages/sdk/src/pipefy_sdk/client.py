@@ -74,6 +74,12 @@ from pipefy_sdk.models.portal import (
     PortalColor,
     PortalPageLayoutRow,
 )
+from pipefy_sdk.organization_tags import (
+    NewTag,
+    ResourceTagsChange,
+    TaggedResource,
+    TagUpdate,
+)
 from pipefy_sdk.phase_transition import (
     PhaseRef,
     PhaseTransitionError,
@@ -128,6 +134,13 @@ from pipefy_sdk.services.service_account_service import ServiceAccountService
 from pipefy_sdk.services.table_service import (
     SEARCH_TABLES_FIRST_DEFAULT,
     TableService,
+)
+from pipefy_sdk.services.tag_graphql import (
+    ResourceTagsPage,
+    ResourceTagsUpdate,
+    TagCategoryWithTags,
+    TagGraphQL,
+    TagRecord,
 )
 from pipefy_sdk.services.types import (
     ActiveLlmProviderPayload,
@@ -382,6 +395,7 @@ class PipefyClient:
         self._observability_service = ObservabilityService(executor=ex.public)
         self._report_service = ReportService(executor=ex.public)
         self._organization_service = OrganizationService(executor=ex.public)
+        self._tag_graphql = TagGraphQL(executor=ex.public)
         self._user_service = UserService(executor=ex.public)
         self._attachment_service = AttachmentService(
             executor=ex.public,
@@ -2341,6 +2355,60 @@ class PipefyClient:
     async def list_organizations(self) -> list[dict[str, Any]]:
         """List the organizations the caller can access (no id required)."""
         return await self._organization_service.list_organizations()
+
+    async def get_tags(
+        self, organization_uuid: str | int, *, search: str | None = None
+    ) -> list[TagCategoryWithTags]:
+        """List the tag categories of an organization, each with its tags.
+
+        Args:
+            organization_uuid: Organization UUID or numeric organization id.
+            search: Text to filter tags by.
+        """
+        return await self._tag_graphql.get_tags(organization_uuid, search=search)
+
+    async def get_resource_tags(
+        self,
+        resource: TaggedResource,
+        *,
+        search: str | None = None,
+        first: int | None = None,
+        after: str | None = None,
+    ) -> ResourceTagsPage:
+        """List every organization tag by category, with ``onResource`` for the resource."""
+        return await self._tag_graphql.get_resource_tags(
+            resource, search=search, first=first, after=after
+        )
+
+    async def create_tag(
+        self, organization_uuid: str | int, new_tag: NewTag
+    ) -> TagRecord:
+        """Create a tag in an organization.
+
+        Args:
+            organization_uuid: Organization UUID or numeric organization id.
+
+        Raises:
+            TagCategoryMismatchError: The API created the tag in a category
+                other than ``new_tag.tag_category_uuid``. The tag exists, so do
+                not create it again.
+        """
+        return await self._tag_graphql.create_tag(organization_uuid, new_tag)
+
+    async def update_tag(self, update: TagUpdate) -> TagRecord:
+        """Change the name, description, category, or visibility of a tag."""
+        return await self._tag_graphql.update_tag(update)
+
+    async def update_resource_tags(
+        self, change: ResourceTagsChange
+    ) -> ResourceTagsUpdate:
+        """Add tags to a pipe or database table, or remove them. Other tags stay.
+
+        Raises:
+            ResourceTagsNotUpdatedError: The API reports ``success: false`` or
+                returns errors.
+        """
+        return await self._tag_graphql.update_resource_tags(change)
 
     async def get_advanced_automations_token(self, pipe_id: str | int) -> str:
         """Mint a short-lived advanced-automations (iPaaS) access token for a pipe.

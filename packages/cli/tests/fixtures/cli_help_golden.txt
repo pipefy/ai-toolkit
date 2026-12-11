@@ -64,6 +64,7 @@ Usage: pipefy [OPTIONS] COMMAND [ARGS]...
 │                   text/document/data lookup CRUD, access probe).             │
 │ export            Bulk exports (automation jobs).                            │
 │ org               Organization operations.                                   │
+│ tag               Organization tags on pipes and database tables.            │
 │ report-org        Organization reports.                                      │
 │ report-pipe       Pipe reports.                                              │
 │ usage             AI and automation usage metrics.                           │
@@ -4384,6 +4385,170 @@ Usage: pipefy table update [OPTIONS] TABLE_ID
 │ --extra                TEXT  JSON object merged into UpdateTableInput.       │
 │ --json         -j                                                            │
 │ --help                       Show this message and exit.                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag
+Usage: pipefy tag [OPTIONS] COMMAND [ARGS]...
+
+ Organization tags on pipes and database tables.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ list       List the tags of an organization by category (``get_tags``).      │
+│ resource   List every organization tag with ``onResource`` for one resource  │
+│            (``get_resource_tags``).                                          │
+│ create     Create a tag (``create_tag``). The CLI has no command to delete a │
+│            tag.                                                              │
+│ update     Change a tag (``update_tag``). The command sends only the options │
+│            you give.                                                         │
+│ add        Add tags to a resource (``update_resource_tags`` with ``ADD``).   │
+│            Other tags stay.                                                  │
+│ remove     Remove tags from a resource (``update_resource_tags`` with        │
+│            ``REMOVE``).                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/add
+Usage: pipefy tag add [OPTIONS]
+
+ Add tags to a resource (``update_resource_tags`` with ``ADD``). Other tags
+ stay.
+
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │
+│                              database table.                                 │
+│                              [required]                                      │
+│ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
+│                              A pipe UUID is the `uuid` field of `pipefy pipe │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
+│                              [required]                                      │
+│ *  --tag               TEXT  Tag UUID to add. Repeat for more tags.          │
+│                              [required]                                      │
+│    --json      -j                                                            │
+│    --help                    Show this message and exit.                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/create
+Usage: pipefy tag create [OPTIONS]
+
+ Create a tag (``create_tag``). The CLI has no command to delete a tag.
+
+ When the API saves the tag in a category other than ``--category``, the
+ command exits 1 and prints the tag UUID and that category. Do not create the
+ tag again: change its category with ``pipefy tag update``. With ``--json``,
+ stdout holds ``success: false`` and an ``error`` object with ``code``
+ ``TAG_CATEGORY_MISMATCH``, ``message`` and ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization,--o…                            TEXT  Organization UUID or │
+│                                                         numeric organization │
+│                                                         id.                  │
+│                                                         [required]           │
+│ *  --name               -n                        TEXT  Tag name. [required] │
+│    --description                                  TEXT                       │
+│    --category                                     TEXT  Tag category UUID    │
+│                                                         (from `pipefy tag    │
+│                                                         list`). Omit it to   │
+│                                                         use the default      │
+│                                                         category of the      │
+│                                                         organization.        │
+│    --visible-to-membe…      --no-visible-to-m…                               │
+│    --json               -j                                                   │
+│    --help                                               Show this message    │
+│                                                         and exit.            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/list
+Usage: pipefy tag list [OPTIONS]
+
+ List the tags of an organization by category (``get_tags``).
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --organization,--org          TEXT  Organization UUID or numeric          │
+│                                        organization id.                      │
+│                                        [required]                            │
+│    --search                      TEXT  Text to filter by.                    │
+│    --json                -j                                                  │
+│    --help                              Show this message and exit.           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/remove
+Usage: pipefy tag remove [OPTIONS]
+
+ Remove tags from a resource (``update_resource_tags`` with ``REMOVE``).
+
+ Other tags stay, and the removed tags still exist in the organization.
+ When the API does not apply every tag, the command prints the API errors and
+ exits 1. With ``--json``, stdout holds ``success: false`` and an ``error``
+ object with ``code`` ``RESOURCE_TAGS_NOT_UPDATED``, ``message`` and
+ ``details``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT  Resource type: 'pipe', or 'database' for a      │
+│                              database table.                                 │
+│                              [required]                                      │
+│ *  --resource          TEXT  UUID of the pipe or table, not its numeric id.  │
+│                              A pipe UUID is the `uuid` field of `pipefy pipe │
+│                              get`. A table UUID is the `uuid` field of       │
+│                              `pipefy table get`.                             │
+│                              [required]                                      │
+│ *  --tag               TEXT  Tag UUID to remove. Repeat for more tags.       │
+│                              [required]                                      │
+│    --json      -j                                                            │
+│    --help                    Show this message and exit.                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/resource
+Usage: pipefy tag resource [OPTIONS]
+
+ List every organization tag with ``onResource`` for one resource
+ (``get_resource_tags``).
+
+ The tags on the resource are the ones with ``onResource: true``.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --type              TEXT     Resource type: 'pipe', or 'database' for a   │
+│                                 database table.                              │
+│                                 [required]                                   │
+│ *  --resource          TEXT     UUID of the pipe or table, not its numeric   │
+│                                 id. A pipe UUID is the `uuid` field of       │
+│                                 `pipefy pipe get`. A table UUID is the       │
+│                                 `uuid` field of `pipefy table get`.          │
+│                                 [required]                                   │
+│    --search            TEXT     Text to filter by.                           │
+│    --first             INTEGER  Categories per page, 1 to 500. [default: 50] │
+│    --after             TEXT     Cursor of the next page.                     │
+│    --json      -j                                                            │
+│    --help                       Show this message and exit.                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+### HELP tag/update
+Usage: pipefy tag update [OPTIONS]
+
+ Change a tag (``update_tag``). The command sends only the options you give.
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --tag                                          TEXT  Tag UUID (from       │
+│                                                         `pipefy tag list`).  │
+│                                                         [required]           │
+│    --name               -n                        TEXT                       │
+│    --description                                  TEXT                       │
+│    --category                                     TEXT  Tag category UUID    │
+│                                                         (from `pipefy tag    │
+│                                                         list`). Omit it to   │
+│                                                         keep the current     │
+│                                                         category.            │
+│    --visible-to-membe…      --no-visible-to-m…                               │
+│    --json               -j                                                   │
+│    --help                                               Show this message    │
+│                                                         and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 ### HELP usage
