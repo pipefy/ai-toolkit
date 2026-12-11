@@ -1254,7 +1254,7 @@ class PipeTools:
                 dict: Contains 'start_form_fields' array with field properties:
                       - id: Field identifier (slug) used when creating cards
                       - internal_id: Stable numeric-style ID (use for mutations such as field conditions)
-                      - uuid: Field UUID
+                      - uuid: Field UUID (the form ``get_records`` filters take)
                       - label: Display name of the field
                       - type: Field type (short_text, select, date, etc.)
                       - required: Whether the field is mandatory

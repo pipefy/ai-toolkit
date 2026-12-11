@@ -18,6 +18,7 @@ GET_PIPE_QUERY = gql(
                 fields {
                     id
                     internal_id
+                    uuid
                 }
             }
             labels {

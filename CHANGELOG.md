@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI tables and pipes**: `search_tables`, `get_table`, and `get_tables` return the table's numeric `internal_id`, and `get_table` and `get_tables` return the `uuid` of each table field. `get_pipe` returns the `uuid` of each phase field. A data lookup on a database table takes the numeric `internal_id` as its source, and record filters take field uuids. Before, no read returned a table's `internal_id`.
+
 ## [0.6.0-beta.1] - 2026-12-11
 
 ### Added
