@@ -10,7 +10,7 @@ dependencies = [
     "keyring>=24",
     # pipefy_auth.keyring_file relies on keyrings.alt internals (_write_config_value, _generate_assoc, escape).
     "keyrings.alt>=5,<6",
-    "pipefy-infra==0.5.9-beta.1",
+    "pipefy-infra==0.6.0-beta.1",
     # RS256 validation of inbound bearers (resource-server role); [crypto] pulls cryptography.
     "pyjwt[crypto]>=2.8",
     "pydantic>=2.13.4,<3",

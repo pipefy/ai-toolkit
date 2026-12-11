@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "0.5.9-beta.1"
+__version__ = "0.6.0-beta.1"
 
 from pipefy_sdk.automation_simulation import (
     SIMULATION_DEFAULT_WAIT_SECONDS,
@@ -74,6 +74,16 @@ from pipefy_sdk.models import (
     infer_content_type,
 )
 from pipefy_sdk.models.form import create_form_model
+from pipefy_sdk.organization_tags import (
+    NewTag,
+    ResourceTagsChange,
+    ResourceTagsNotUpdatedError,
+    TagCategoryMismatchError,
+    TaggedResource,
+    TagUpdate,
+    parse_tag_operation,
+    parse_tag_resource_type,
+)
 from pipefy_sdk.phase_transition import (
     PhaseRef,
     PhaseTransitionError,
@@ -101,6 +111,10 @@ from pipefy_sdk.services.observability_service import (
 from pipefy_sdk.services.table_service import (
     UPDATE_TABLE_RECORD_ALLOWED_FIELD_KEYS,
     UPDATE_TABLE_RECORD_FIELDS_ERROR_MESSAGE,
+)
+from pipefy_sdk.services.tag_graphql import (
+    RESOURCE_TAGS_DEFAULT_PAGE_SIZE,
+    RESOURCE_TAGS_MAX_PAGE_SIZE,
 )
 from pipefy_sdk.services.types import (
     ActiveLlmProviderPayload,
@@ -225,11 +239,19 @@ __all__ = [
     "PipePhaseSetupError",
     "RecordAttribute",
     "RequiredField",
+    "NewTag",
+    "ResourceTagsChange",
+    "ResourceTagsNotUpdatedError",
+    "TagCategoryMismatchError",
     "RecordFilter",
     "RECORDS_MAX_PAGE_SIZE",
+    "RESOURCE_TAGS_DEFAULT_PAGE_SIZE",
+    "RESOURCE_TAGS_MAX_PAGE_SIZE",
     "RecordOrder",
     "RecordRange",
     "TableRecordTarget",
+    "TaggedResource",
+    "TagUpdate",
     "UpdateAiAgentInput",
     "UpdateAiAutomationInput",
     "UpdateCommentInput",
@@ -242,5 +264,7 @@ __all__ = [
     "skipped_field_ids",
     "parse_record_filter",
     "parse_record_order",
+    "parse_tag_operation",
+    "parse_tag_resource_type",
     "stream_bytes",
 ]

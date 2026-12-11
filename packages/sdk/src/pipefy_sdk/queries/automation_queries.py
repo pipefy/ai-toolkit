@@ -9,17 +9,55 @@ GET_AUTOMATION_QUERY = gql(
     query automation($id: ID!) {
         automation(id: $id) {
             id
+            uuid
             name
+            url
             active
             event_id
             action_id
             actionEnabled
             disabledReason
+            runsOnlyInProduction
             created_at
+            updatedAt
+            createdBy {
+                id
+                name
+            }
+            updatedBy {
+                id
+                name
+            }
             event_repo {
                 id
                 name
             }
+            action_repo_v2 {
+                __typename
+                ... on Pipe {
+                    id
+                    name
+                }
+                ... on Table {
+                    id
+                    name
+                }
+            }
+            scheduler_frequency
+            schedulerCron {
+                minute
+                hour
+                dayOfMonth
+                month
+                dayOfWeek
+            }
+            searchFor {
+                id
+                field
+                operation
+                value
+            }
+            responseSchema
             event_params {
                 fromPhaseId
                 inPhaseId
@@ -151,8 +189,26 @@ GET_PIPE_ORGANIZATION_ID_QUERY = gql(
 
 GET_AUTOMATIONS_BY_ORG_QUERY = gql(
     """
-    query automationsForOrganization($organizationId: ID!, $first: Int, $after: String) {
-        automations(organizationId: $organizationId, first: $first, after: $after) {
+    query automationsForOrganization(
+        $organizationId: ID!
+        $first: Int
+        $after: String
+        $actionIds: [ID!]
+        $eventId: AutomationsEvents
+        $active: Boolean
+        $search: String
+        $sort: AutomationSortCriteria
+    ) {
+        automations(
+            organizationId: $organizationId
+            first: $first
+            after: $after
+            actionIds: $actionIds
+            eventId: $eventId
+            active: $active
+            search: $search
+            sort: $sort
+        ) {
             totalCount
             pageInfo {
                 hasNextPage
@@ -197,8 +253,28 @@ GET_AUTOMATIONS_BY_ORG_QUERY = gql(
 
 GET_AUTOMATIONS_FOR_ORG_AND_REPO_QUERY = gql(
     """
-    query automationsForOrgAndRepo($organizationId: ID!, $repoId: ID!, $first: Int, $after: String) {
-        automations(organizationId: $organizationId, repoId: $repoId, first: $first, after: $after) {
+    query automationsForOrgAndRepo(
+        $organizationId: ID!
+        $repoId: ID!
+        $first: Int
+        $after: String
+        $actionIds: [ID!]
+        $eventId: AutomationsEvents
+        $active: Boolean
+        $search: String
+        $sort: AutomationSortCriteria
+    ) {
+        automations(
+            organizationId: $organizationId
+            repoId: $repoId
+            first: $first
+            after: $after
+            actionIds: $actionIds
+            eventId: $eventId
+            active: $active
+            search: $search
+            sort: $sort
+        ) {
             totalCount
             pageInfo {
                 hasNextPage
