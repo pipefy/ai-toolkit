@@ -10,8 +10,10 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    JsonValue,
     RootModel,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -415,6 +417,9 @@ MAX_CUSTOM_CODE_ACTIONS = 50
 # which the API's actionId rule rejects.
 _ACTION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 _AUTOMATION_ID_PATTERN = r"^[0-9]+$"
+# NOTE: lower case only, as the API returns field ids: it matches them exactly
+# and refuses one written in another case.
+_UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class _InterfaceAction(BaseModel):
@@ -423,11 +428,56 @@ class _InterfaceAction(BaseModel):
     action_id: str = Field(alias="actionId", pattern=_ACTION_ID_PATTERN)
 
 
+class StartFormDefaultValue(BaseModel):
+    """A start form field that an ``openStartForm`` action fills when the form opens.
+
+    ``field_id`` is the field's uuid and ``field_type`` its type. ``value`` is a
+    ``{{...}}`` marker for text, email and number fields, an option for select
+    and radio fields, a list of options for a checklist and card ids for a
+    connector. Only the shape is checked here (``field_id`` must be a lower case
+    uuid, not a slug): the API owns the rules on fields, types, options and
+    markers, so it is the one to refuse them.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    field_id: str = Field(alias="fieldId", pattern=_UUID_PATTERN)
+    field_type: NonBlankStr = Field(alias="fieldType")
+    value: JsonValue
+
+    @field_validator("value")
+    @classmethod
+    def value_is_set(cls, value: JsonValue) -> JsonValue:
+        if value is None:
+            msg = "value cannot be null."
+            raise ValueError(msg)
+        return value
+
+
 class OpenStartFormAction(_InterfaceAction):
-    """Opens the start form of ``repo_id``, the repo of one of the element's sources."""
+    """Opens the start form of ``repo_id``, the repo of one of the element's sources.
+
+    ``default_values``, optional, fills start form fields when the form opens,
+    each field at most once.
+    """
 
     kind: Literal["openStartForm"]
     repo_id: NonBlankStr = Field(alias="repoId")
+    default_values: list[StartFormDefaultValue] | None = Field(
+        default=None, alias="defaultValues"
+    )
+
+    @field_validator("default_values")
+    @classmethod
+    def field_ids_are_unique(
+        cls, default_values: list[StartFormDefaultValue] | None
+    ) -> list[StartFormDefaultValue] | None:
+        ids = [entry.field_id for entry in default_values or []]
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            msg = f"Each default value needs its own fieldId; repeated: {', '.join(repeated)}."
+            raise ValueError(msg)
+        return default_values
 
 
 class OpenRecordAction(_InterfaceAction):
@@ -571,6 +621,7 @@ __all__ = [
     "PortalElementType",
     "PortalPageLayoutRow",
     "PortalVisibility",
+    "StartFormDefaultValue",
     "TriggerAutomationAction",
     "UpdatePortalElementInput",
     "UpdatePortalInput",

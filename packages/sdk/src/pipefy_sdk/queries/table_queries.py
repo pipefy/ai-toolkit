@@ -9,6 +9,7 @@ GET_TABLE_QUERY = gql(
     query GetTable($id: ID!) {
         table(id: $id) {
             id
+            uuid
             name
             description
             table_fields {
@@ -29,6 +30,7 @@ GET_TABLES_QUERY = gql(
     query GetTables($ids: [ID!]!) {
         tables(ids: $ids) {
             id
+            uuid
             name
             description
             table_fields {

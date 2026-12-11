@@ -3909,6 +3909,20 @@ _CLI_ACTIONS = [
 ]
 
 
+_CLI_PREFILLED_START_FORM = {
+    "actionId": "new-request",
+    "kind": "openStartForm",
+    "repoId": "repo-uuid-1",
+    "defaultValues": [
+        {
+            "fieldId": "00000000-0000-4000-8000-0000000000f1",
+            "fieldType": "checklist_vertical",
+            "value": ["Sales", "Ops"],
+        }
+    ],
+}
+
+
 def _invoke_set_actions(runner, mock_client, *extra: str):
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",
@@ -3964,6 +3978,30 @@ def test_html_interface_set_actions_forwards_parsed_actions_and_editable(
     )
 
 
+def test_html_interface_set_actions_forwards_open_start_form_default_values(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-set-actions")
+    mock_client = MagicMock()
+    mock_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-1", "actions": [_CLI_PREFILLED_START_FORM]}
+    )
+
+    result = _invoke_set_actions(
+        runner,
+        mock_client,
+        "--actions",
+        json.dumps([_CLI_PREFILLED_START_FORM]),
+        "--json",
+    )
+
+    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    [sent] = mock_client.set_interface_actions.await_args.args[2]
+    assert (
+        sent.model_dump(by_alias=True, exclude_none=True) == _CLI_PREFILLED_START_FORM
+    )
+
+
 @pytest.mark.parametrize(
     ("actions", "fragment"),
     [
@@ -3973,8 +4011,29 @@ def test_html_interface_set_actions_forwards_parsed_actions_and_editable(
             json.dumps([_CLI_ACTIONS[0], {**_CLI_ACTIONS[1], "actionId": "details"}]),
             "own actionId",
         ),
+        (
+            json.dumps(
+                [
+                    {
+                        **_CLI_PREFILLED_START_FORM,
+                        "defaultValues": [
+                            {
+                                "fieldId": "00000000-0000-4000-8000-0000000000f1",
+                                "fieldType": "select",
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "defaultValues.0.value",
+        ),
     ],
-    ids=["not an array", "unknown kind", "repeated action id"],
+    ids=[
+        "not an array",
+        "unknown kind",
+        "repeated action id",
+        "default value without value",
+    ],
 )
 def test_html_interface_set_actions_rejects_invalid_actions_exit_2(
     runner, clean_pipefy_env, saved_cwd, oauth_env, actions, fragment

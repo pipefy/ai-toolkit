@@ -31,6 +31,24 @@ def test_table_list_search_json(runner, clean_pipefy_env, saved_cwd, oauth_env):
     mock_client.search_tables.assert_awaited_once_with("Assets", first=20)
 
 
+def test_table_get_json_has_the_table_uuid(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("tbl-get")
+    table_uuid = "11111111-2222-4333-8444-555555555555"
+    payload = {"table": {"id": "42", "uuid": table_uuid, "name": "Assets"}}
+    mock_client = MagicMock()
+    mock_client.get_table = AsyncMock(return_value=payload)
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        result = runner.invoke(app, ["table", "get", "42", "--json"])
+    assert result.exit_code == 0
+    mock_client.get_table.assert_awaited_once_with("42")
+    assert json.loads(result.stdout)["table"]["uuid"] == table_uuid
+
+
 def test_table_list_with_ids_json(runner, clean_pipefy_env, saved_cwd, oauth_env):
     oauth_env("tbl-ids")
     payload = {"tables": []}

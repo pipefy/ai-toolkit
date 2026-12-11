@@ -555,9 +555,20 @@ async def test_pipefy_client_facade_delegates_to_services_without_modifying_args
     assert await client.get_automation("aid") == {"ok": "get_automation"}
     automation_service.get_automation.assert_awaited_once_with("aid")
 
-    assert await client.get_automations(pipe_id="pid") == {"ok": "get_automations"}
+    assert await client.get_automations(
+        pipe_id="pid", event_id="scheduler", sort_by="name"
+    ) == {"ok": "get_automations"}
     automation_service.get_automations.assert_awaited_once_with(
-        organization_id=None, pipe_id="pid", first=None, after=None
+        organization_id=None,
+        pipe_id="pid",
+        first=None,
+        after=None,
+        action_ids=None,
+        event_id="scheduler",
+        active=None,
+        search=None,
+        sort_by="name",
+        sort_order=None,
     )
 
     assert await client.get_automation_actions("p1") == {"ok": "get_automation_actions"}

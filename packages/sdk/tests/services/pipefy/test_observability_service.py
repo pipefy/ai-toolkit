@@ -552,6 +552,54 @@ async def test_get_automations_usage_resolves_numeric_organization_id():
     assert result["automationsUsage"]["totalExecutions"] == 42
 
 
+_SYNTHETIC_PIPE_UUID = "00000000-0000-4000-8000-0000000000b1"
+
+
+def _child_field(node, name):
+    return next(
+        child for child in node.selection_set.selections if child.name.value == name
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "rows"),
+    [("get_automations_usage", "automations"), ("get_agents_usage", "agents")],
+)
+async def test_usage_rows_read_tags(method, rows):
+    service, executor = _make_service({})
+    filter_date = {"from": "2026-03-01T00:00:00Z", "to": "2026-03-31T23:59:59Z"}
+    await getattr(service, method)(EXAMPLE_ORG_UUID, filter_date)
+
+    query, _ = executor.execute_query.call_args[0]
+    details = query.document.definitions[0].selection_set.selections[0]
+    nodes = _child_field(_child_field(details, rows), "nodes")
+    tags = _child_field(nodes, "tags")
+    assert {child.name.value for child in tags.selection_set.selections} == {
+        "uuid",
+        "name",
+        "category",
+    }
+    category = _child_field(tags, "category")
+    assert {child.name.value for child in category.selection_set.selections} == {
+        "uuid",
+        "name",
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_usage_sends_pipe_filter_unchanged():
+    service, executor = _make_service({})
+    filters = {"pipes": [_SYNTHETIC_PIPE_UUID], "status": ["active"]}
+    filter_date = {"from": "2026-03-01T00:00:00Z", "to": "2026-03-31T23:59:59Z"}
+    await service.get_automations_usage(EXAMPLE_ORG_UUID, filter_date, filters=filters)
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables["filters"] == filters
+
+
 def _denied_error(automation_id: str) -> dict:
     return {
         "message": "Permission denied",
@@ -785,6 +833,22 @@ async def test_get_automation_execution_metrics_omits_unset_filters():
     _, variables = executor.execute.call_args[0]
     for absent in ("actionIds", "eventId", "active", "search", "sort"):
         assert absent not in variables
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automation_execution_metrics_treats_empty_action_ids_and_blank_search_as_unset():
+    partial_result = GraphQLResult(
+        data={"automations": {"edges": []}},
+        errors=[],
+    )
+    service, executor = _make_partial_service(partial_result)
+
+    await service.get_automation_execution_metrics("3", action_ids=[], search="  ")
+
+    _, variables = executor.execute.call_args[0]
+    assert "actionIds" not in variables
+    assert "search" not in variables
 
 
 @pytest.mark.unit

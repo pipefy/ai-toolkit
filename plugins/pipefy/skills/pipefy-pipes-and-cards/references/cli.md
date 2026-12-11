@@ -96,6 +96,16 @@ CLI:
 | `update_field_condition` | `pipefy field-condition update` |
 | `delete_field_condition` | `pipefy field-condition delete` |
 
+| Operation | CLI |
+|---|---|
+| `get_tags` | `pipefy tag list --org <id>` |
+| `get_resource_tags` | `pipefy tag resource --type pipe --resource <pipe_uuid>` |
+| `create_tag` | `pipefy tag create --org <id> --name <name>` |
+| `update_tag` | `pipefy tag update --tag <tag_uuid>` |
+| `update_resource_tags` | `pipefy tag add` or `pipefy tag remove` |
+
+CLI: `pipefy tag add --type pipe --resource <pipe_uuid> --tag <tag_uuid> --json`
+
 ## Controls and argument shapes
 
 Destructive delete commands use `--yes`.

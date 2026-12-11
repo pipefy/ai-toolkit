@@ -885,7 +885,7 @@ class PortalService:
             actions: The element's complete action list; ``[]`` removes them all.
                 Each action has ``actionId`` (the value of the HTML's
                 ``data-pfy-action``) and ``kind``: ``openStartForm`` with
-                ``repoId``, ``openRecord`` with ``sourceId`` and optional
+                ``repoId`` and optional ``defaultValues``, ``openRecord`` with ``sourceId`` and optional
                 ``display``, ``fieldKeys`` and ``pageId``,
                 ``triggerAutomation`` with ``sourceId``, ``automationIds`` and
                 optional ``label``, or ``openCard`` with no other key.
