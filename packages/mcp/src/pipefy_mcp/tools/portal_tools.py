@@ -173,12 +173,13 @@ class PortalTools:
             ``organization_uuid`` with the organization the page belongs to:
             its rules may allow more than the defaults, for example
             ``<iframe>`` embeds. When ``allowedTags`` lists ``iframe``, follow
-            ``embedRule`` to write one. An organization that does not exist, or
-            that the caller cannot see, gets the default rules with embedRule
-            null and no error, so if embeds were expected but allowedTags does
-            not list iframe, check the organization id. The response includes
-            both ``result`` (pretty-printed JSON string) and ``data`` (parsed
-            dict) for convenience.
+            ``embedRule`` to write one. A uuid that names no organization, or
+            one the caller cannot see, gets the default rules with embedRule
+            null and no error. A numeric id that is not one of the caller's
+            organizations is refused with an error. So if embeds were expected
+            but allowedTags does not list iframe, check the organization id.
+            The response includes both ``result`` (pretty-printed JSON string)
+            and ``data`` (parsed dict) for convenience.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id

@@ -1049,13 +1049,18 @@ class PortalService:
         rules are that organization's, embeds included where it allows them;
         without it, or for a uuid that names no organization or one the caller
         cannot see (no error, ``embedRule`` null), they are the default
-        rules. ``include_design_system`` selects ``designSystem``, which is most
-        of the response.
+        rules. A numeric id that is not one of the caller's organizations
+        raises instead. ``include_design_system`` selects ``designSystem``,
+        which is most of the response.
 
         Raises:
             ValueError: ``organization_uuid`` is given but empty, is neither a
-                uuid nor a numeric id, or is a numeric id that matches no
-                organization. No guidelines request is sent.
+                uuid nor a numeric id, or is a numeric id with no organization
+                uuid behind it. No guidelines request is sent.
+            PipefyGraphQLError: Looking up a numeric id fails, for example with
+                a permission error when the id is not one of the caller's
+                organizations. The error is not mapped, and no guidelines
+                request is sent.
         """
         resolved_org_uuid = (
             None

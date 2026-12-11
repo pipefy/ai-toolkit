@@ -2690,7 +2690,8 @@ class PipefyClient:
         ``embedRule`` says how to write one. Without it, for an organization
         that allows nothing extra, and for a uuid that names no organization or
         one the caller cannot see (no error, ``embedRule`` null), they are the
-        default rules.
+        default rules. A numeric id that is not one of the caller's
+        organizations raises instead.
 
         Args:
             organization_uuid: Organization UUID or numeric organization id
@@ -2702,8 +2703,12 @@ class PipefyClient:
 
         Raises:
             ValueError: ``organization_uuid`` is given but empty, is neither a
-                uuid nor a numeric id, or is a numeric id that matches no
-                organization. No guidelines request is sent.
+                uuid nor a numeric id, or is a numeric id with no organization
+                uuid behind it. No guidelines request is sent.
+            PipefyGraphQLError: Looking up a numeric id fails, for example with
+                a permission error when the id is not one of the caller's
+                organizations. The error is not mapped, and no guidelines
+                request is sent.
         """
         return await self._portal_service.get_interface_html_guidelines(
             organization_uuid=organization_uuid,
