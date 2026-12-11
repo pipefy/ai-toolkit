@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -1237,7 +1237,7 @@ dev = [
 
 [[package]]
 name = "pipefy-workspace"
-version = "0.5.8b1"
+version = "0.6.0b1"
 source = { virtual = "." }
 
 [package.dev-dependencies]

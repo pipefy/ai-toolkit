@@ -7,14 +7,12 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
-    AUTOMATION_EVENT_IDS,
     AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE,
     AUTOMATION_EXECUTION_METRICS_PERIODS,
-    AUTOMATION_SORT_BY,
-    AUTOMATION_SORT_ORDER,
     PipefyId,
 )
 
+from pipefy_mcp.tools.automation_list_filters import parse_automation_list_filters
 from pipefy_mcp.tools.graphql_error_helpers import extract_error_strings
 from pipefy_mcp.tools.observability_tool_helpers import (
     build_observability_error_payload,
@@ -25,6 +23,7 @@ from pipefy_mcp.tools.observability_tool_helpers import (
 from pipefy_mcp.tools.remote_profile import REMOTE
 from pipefy_mcp.tools.tool_context import get_pipefy_client
 from pipefy_mcp.tools.validation_helpers import (
+    invalid_choice_error,
     validate_optional_tool_id,
     validate_optional_tool_id_list,
     validate_tool_id,
@@ -269,15 +268,17 @@ class ObservabilityTools:
             sort: dict[str, Any] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipe/status filtering.
+            """Get AI agent usage stats for an org within a date range. Returns total AI credits consumed and per-agent breakdown. Each row lists its `tags` (`uuid`, `name`, `category`). `filter_date_from` and `filter_date_to` are ISO8601 datetime strings. Optional `filters` for action/event/pipes/status filtering.
+
+            The tool returns the first page of rows and takes no cursor. When `agents.pageInfo.hasNextPage` is true, a total by tag from these rows is incomplete. To read each page, run the `agentsUsageDetails` query through `execute_graphql` with `first` and `after` on its `agents` connection. Send the same filters on each page and send `pageInfo.endCursor` as `after`.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id.
                 filter_date_from: Start of date range (ISO8601).
                 filter_date_to: End of date range (ISO8601).
-                filters: Optional FilterParams dict (action, event, pipe, status keys).
+                filters: Optional FilterParams dict with the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`. Each key takes a list.
                 search: Free-text search.
-                sort: SortCriteria dict (field + direction).
+                sort: Optional SortCriteria dict with the keys `by` and `order` (asc or desc).
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)
@@ -324,15 +325,19 @@ class ObservabilityTools:
             sort: dict[str, Any] | None = None,
             debug: bool = False,
         ) -> dict[str, Any]:
-            """Get automation usage stats for an org within a date range. Returns total execution count and per-automation breakdown. Same input shape as `get_agents_usage`.
+            """Get automation usage stats for an org within a date range. Returns total execution count and per-automation breakdown. Each row lists its `tags` (`uuid`, `name`, `category`), which are the tags of the automation's pipe. Same input shape as `get_agents_usage`.
+
+            The `tagsUuids` filter key is not supported. To filter or group by tag, read the `tags` on each row.
+
+            The tool returns the first page of rows and takes no cursor. When `automations.pageInfo.hasNextPage` is true, a total by tag from these rows is incomplete. To read each page, run the `automationsUsageDetails` query through `execute_graphql` with `first` and `after` on its `automations` connection. Send the same filters on each page and send `pageInfo.endCursor` as `after`.
 
             Args:
                 organization_uuid: Organization UUID, or numeric organization id.
                 filter_date_from: Start of date range (ISO8601).
                 filter_date_to: End of date range (ISO8601).
-                filters: Optional FilterParams dict (action, event, pipe, status keys).
+                filters: Optional FilterParams dict with the keys `action`, `event`, `pipes` (pipe UUIDs), and `status`. Each key takes a list.
                 search: Free-text search.
-                sort: SortCriteria dict (field + direction).
+                sort: Optional SortCriteria dict with the keys `by` and `order` (asc or desc).
                 debug: When True, append GraphQL codes and correlation_id to errors.
             """
             client = get_pipefy_client(ctx)
@@ -435,11 +440,11 @@ class ObservabilityTools:
                 organization_id: Organization ID (numeric org id, same as in the Pipefy URL).
                 automation_ids: Automation IDs to fetch. Omit to fetch every automation in the organization (optionally narrowed by the filters below); when provided, must be non-empty.
                 repo_id: Optional pipe/repo ID to scope the query.
-                action_ids: Optional action IDs to filter by; when provided, must be non-empty.
+                action_ids: Optional action IDs to filter by, such as ``update_card_field`` (the ``action_id`` value of a row); when provided, must be non-empty.
                 event_id: Optional trigger event: card_moved, field_updated, card_created, scheduler, sla_based, card_left_phase, card_inbox_received_email, all_children_in_phase, http_response_received, manually_triggered.
                 active: Optional filter for enabled (true) or disabled (false) automations.
                 search: Optional free-text match on automation name.
-                sort_by: Optional sort field: created_at or name.
+                sort_by: Optional sort field: created_at, name, or updated_at.
                 sort_order: Optional sort direction: asc or desc.
                 period: One of FIFTEEN_MINUTES, SIXTY_MINUTES (default), TWELVE_HOURS, TWENTY_FOUR_HOURS.
                 first: Page size, 1 to 50 (default 50).
@@ -458,21 +463,21 @@ class ObservabilityTools:
             _, normalized_repo_id, err = validate_optional_tool_id(repo_id, "repo_id")
             if err is not None:
                 return err
-            normalized_action_ids, err = validate_optional_tool_id_list(
-                action_ids, "action_ids"
+            err = invalid_choice_error(
+                "period", period, AUTOMATION_EXECUTION_METRICS_PERIODS
             )
             if err is not None:
                 return err
-            for value, allowed, label in (
-                (period, AUTOMATION_EXECUTION_METRICS_PERIODS, "period"),
-                (event_id, AUTOMATION_EVENT_IDS, "event_id"),
-                (sort_by, AUTOMATION_SORT_BY, "sort_by"),
-                (sort_order, AUTOMATION_SORT_ORDER, "sort_order"),
-            ):
-                if value is not None and value not in allowed:
-                    return build_observability_error_payload(
-                        message=f"Invalid '{label}': must be one of {list(allowed)}.",
-                    )
+            filters, err = parse_automation_list_filters(
+                action_ids=action_ids,
+                event_id=event_id,
+                active=active,
+                search=search,
+                sort_by=sort_by,
+                sort_order=sort_order,
+            )
+            if err is not None:
+                return err
             if (
                 not _MIN_PAGE_SIZE
                 <= first
@@ -484,20 +489,12 @@ class ObservabilityTools:
                         f"{AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE}."
                     ),
                 )
-            normalized_search = search.strip() if search is not None else None
-            if not normalized_search:
-                normalized_search = None
             try:
                 raw = await client.get_automation_execution_metrics(
                     organization_id,
                     normalized_ids,
                     repo_id=normalized_repo_id,
-                    action_ids=normalized_action_ids,
-                    event_id=event_id,
-                    active=active,
-                    search=normalized_search,
-                    sort_by=sort_by,
-                    sort_order=sort_order,
+                    **filters,
                     period=period,
                     first=first,
                     after=after,

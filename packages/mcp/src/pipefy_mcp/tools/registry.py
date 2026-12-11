@@ -28,6 +28,7 @@ from pipefy_mcp.tools.remote_profile import is_remote_tool
 from pipefy_mcp.tools.report_tools import ReportTools
 from pipefy_mcp.tools.service_account_tools import ServiceAccountTools
 from pipefy_mcp.tools.table_tools import TableTools
+from pipefy_mcp.tools.tag_tools import TagTools
 from pipefy_mcp.tools.toolsets import POWER_GRAPHQL_TOOLS, resolve_selection
 from pipefy_mcp.tools.webhook_tools import WebhookTools
 
@@ -73,6 +74,7 @@ PIPEFY_TOOL_NAMES = frozenset(
         "create_table",
         "create_table_field",
         "create_table_record",
+        "create_tag",
         "create_webhook",
         "delete_ai_agent",
         "delete_ai_automation",
@@ -170,12 +172,14 @@ PIPEFY_TOOL_NAMES = frozenset(
         "get_pipe_report_filterable_fields",
         "get_pipe_reports",
         "get_records",
+        "get_resource_tags",
         "get_start_form_fields",
         "get_table",
         "get_table_record",
         "get_table_records",
         "get_tables",
         "get_table_relations",
+        "get_tags",
         "get_webhooks",
         "introspect_mutation",
         "introspect_query",
@@ -227,10 +231,12 @@ PIPEFY_TOOL_NAMES = frozenset(
         "update_portal_element",
         "update_portal_page",
         "update_portal_page_layout",
+        "update_resource_tags",
         "update_sub_portal_element",
         "update_table",
         "update_table_field",
         "update_table_record",
+        "update_tag",
         "update_webhook",
         "upload_attachment_to_card",
         "upload_attachment_to_table_record",
@@ -260,6 +266,7 @@ _TOOLSETS = (
     IntrospectionTools,
     IpaasTools,
     OrganizationTools,
+    TagTools,
     PortalTools,
     ObservabilityTools,
     AiAutomationTools,

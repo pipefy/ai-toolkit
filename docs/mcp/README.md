@@ -19,6 +19,7 @@ Material in this tree describes **`pipefy-mcp-server`**: the MCP process, tool b
 | [`tools/members-email-webhooks.md`](tools/members-email-webhooks.md) | Membership, inbox email, webhooks |
 | [`tools/service-accounts.md`](tools/service-accounts.md) | Create and delete organization service accounts (OAuth2 machine identities) |
 | [`tools/organization.md`](tools/organization.md) | Organization metadata |
+| [`tools/tags.md`](tools/tags.md) | Organization tags on pipes and database tables: read, create, update, add, and remove |
 | [`tools/portal.md`](tools/portal.md) | Portals, pages, elements, sub-portals |
 | [`tools/ipaas.md`](tools/ipaas.md) | iPaaS (Advanced Automations) tool discovery, invocation, and app connections |
 | [`tools/introspection.md`](tools/introspection.md) | Schema discovery and raw GraphQL |

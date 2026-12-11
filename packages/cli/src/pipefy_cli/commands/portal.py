@@ -14,6 +14,7 @@ from pipefy_sdk import (
 )
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
+    MeasureInUseError,
     PipefyError,
     PortalPermissionError,
 )
@@ -21,6 +22,7 @@ from pipefy_sdk.models.portal import (
     DeletePortalElementInput,
     InterfaceActions,
     InterfaceDataSources,
+    InterfaceMeasures,
     PortalColor,
     PortalPageLayoutRow,
     parse_portal_page_layout,
@@ -1032,6 +1034,11 @@ _HTML_INTERFACE_ACTION_SOURCE_ACCESS_DENIED = (
     "actions only when you can bind every pipe and table its sources read, as "
     "'portal html-interface repos' returns them for this interface."
 )
+_HTML_INTERFACE_MEASURE_SOURCE_ACCESS_DENIED = (
+    "Permission denied for a data source of this element: you can set its "
+    "measures only when you can bind every pipe and table its sources read, as "
+    "'portal html-interface repos' returns them for this interface."
+)
 _NOT_FOUND_ERROR_CODES = frozenset({"RECORD_NOT_FOUND", "RESOURCE_NOT_FOUND"})
 _GRID_INTERFACE_ERROR_MARKER = "use get_portal to read its elements"
 
@@ -1103,6 +1110,14 @@ def _html_interface_error_text(
     if isinstance(exc, HtmlValidationError):
         return _html_validation_error_text(exc)
 
+    if isinstance(exc, MeasureInUseError):
+        return (
+            "Measures removed or renamed while the page's HTML still uses them: "
+            f"{', '.join(exc.measure_ids)}. Remove their data-pfy-measure or "
+            "data-pfy-chart bindings with 'portal html-interface write', then set "
+            "the measures again."
+        )
+
     if not isinstance(exc, PipefyGraphQLError):
         return None
 
@@ -1160,11 +1175,7 @@ def _reraise_mapped_html_interface_error(
     )
     if text is None:
         raise exc
-    if text in (
-        _HTML_INTERFACE_PERMISSION_GUIDANCE,
-        _HTML_INTERFACE_SOURCE_ACCESS_DENIED,
-        _HTML_INTERFACE_ACTION_SOURCE_ACCESS_DENIED,
-    ):
+    if text in (_HTML_INTERFACE_PERMISSION_GUIDANCE, source_access_denied_message):
         raise PortalPermissionError(text) from exc
     if isinstance(exc, PipefyGraphQLError):
         raise PipefyGraphQLError([{"message": text}]) from exc
@@ -1624,6 +1635,67 @@ def html_interface_set_actions(
                 source_access_denied=True,
                 source_access_denied_message=(
                     _HTML_INTERFACE_ACTION_SOURCE_ACCESS_DENIED
+                ),
+            )
+
+    run_cli_command(ctx, json_out, factory)
+
+
+@html_interface_app.command("set-measures")
+def html_interface_set_measures(
+    ctx: typer.Context,
+    interface_uuid: str = typer.Option(
+        ..., "--interface-uuid", help="HTML interface holding the page."
+    ),
+    page_id: str = typer.Option(..., "--page-id", help="Page holding the element."),
+    element_id: str = typer.Option(
+        ..., "--element-id", help="The page's customCode element."
+    ),
+    measures: str = typer.Option(
+        ...,
+        "--measures",
+        help=(
+            "JSON array, the element's complete measure list (id, label, op and "
+            "the op's keys, optional filter); '[]' removes them all."
+        ),
+    ),
+    json_out: bool = typer.Option(
+        False,
+        "--json",
+        "-j",
+        help="Print machine-readable JSON to stdout.",
+    ),
+) -> None:
+    """Replace the measures of an HTML interface's customCode element."""
+
+    interface_uuid = _require_non_empty_portal_uuid(interface_uuid)
+    page_id = _require_non_empty_portal_uuid(page_id)
+    element_id = _require_non_empty_portal_uuid(element_id)
+    parsed = parse_json_value(measures, "--measures")
+    if not isinstance(parsed, list):
+        raise typer.BadParameter("--measures must be a JSON array.")
+    try:
+        validated = InterfaceMeasures.model_validate(parsed)
+    except ValidationError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+    async def factory(client: PipefyClient):
+        try:
+            return await client.set_interface_measures(
+                page_id,
+                element_id,
+                validated.root,
+                interface_uuid=interface_uuid,
+            )
+        except ValueError as exc:
+            raise _rewrite_grid_interface_error(exc) from exc
+        except Exception as exc:
+            _reraise_mapped_html_interface_error(
+                exc,
+                not_found_message=f"No HTML interface has uuid '{interface_uuid}'.",
+                source_access_denied=True,
+                source_access_denied_message=(
+                    _HTML_INTERFACE_MEASURE_SOURCE_ACCESS_DENIED
                 ),
             )
 

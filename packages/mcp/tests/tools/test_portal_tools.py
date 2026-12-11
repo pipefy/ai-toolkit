@@ -25,6 +25,7 @@ from pipefy_sdk.exceptions import (
 from pipefy_sdk.models.portal import (
     InterfaceDataSource,
     OpenRecordAction,
+    OpenStartFormAction,
     TriggerAutomationAction,
     parse_portal_page_layout,
 )
@@ -3732,6 +3733,24 @@ _ACTIONS = [
         "automationIds": ["301"],
     },
 ]
+_DEFAULT_VALUES = [
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f1",
+        "fieldType": "select",
+        "value": "High",
+    },
+    {
+        "fieldId": "00000000-0000-4000-8000-0000000000f2",
+        "fieldType": "connector",
+        "value": ["1234567"],
+    },
+]
+_PREFILLED_START_FORM = {
+    "actionId": "new-request",
+    "kind": "openStartForm",
+    "repoId": "repo-uuid-1",
+    "defaultValues": _DEFAULT_VALUES,
+}
 _SET_ACTIONS_ARGS = {
     "interface_uuid": "html-uuid-1",
     "page_id": "page-uuid-1",
@@ -3785,6 +3804,25 @@ async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
 
 
 @pytest.mark.anyio
+async def test_set_interface_actions_sends_open_start_form_default_values(
+    portal_session, mock_portal_client
+):
+    mock_portal_client.set_interface_actions = AsyncMock(
+        return_value={"id": "el-uuid-1", "actions": [_PREFILLED_START_FORM]}
+    )
+
+    async with portal_session as session:
+        await session.call_tool(
+            "set_interface_actions",
+            {**_SET_ACTIONS_ARGS, "actions": [_PREFILLED_START_FORM]},
+        )
+
+    [sent] = mock_portal_client.set_interface_actions.await_args.args[2]
+    assert isinstance(sent, OpenStartFormAction)
+    assert sent.model_dump(by_alias=True, exclude_none=True) == _PREFILLED_START_FORM
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     ("actions", "message"),
     [
@@ -3814,6 +3852,15 @@ async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
             [_ACTIONS[0], {**_ACTIONS[1], "actionId": "details"}],
             "actions: Each action needs its own actionId; repeated: details.",
         ),
+        (
+            [
+                {
+                    **_PREFILLED_START_FORM,
+                    "defaultValues": [{**_DEFAULT_VALUES[0], "value": None}],
+                }
+            ],
+            "actions[0].defaultValues[0].value: value cannot be null.",
+        ),
     ],
     ids=[
         "blank source id",
@@ -3821,6 +3868,7 @@ async def test_set_interface_actions_sends_parsed_actions_and_returns_them(
         "unknown kind",
         "page display without page id",
         "repeated action id",
+        "null default value",
     ],
 )
 async def test_set_interface_actions_rejects_invalid_actions_before_any_call(

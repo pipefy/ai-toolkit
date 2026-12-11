@@ -3319,6 +3319,36 @@ async def test_set_interface_actions_merges_actions_keeping_sources_and_editable
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_set_interface_actions_sends_open_start_form_default_values_in_metadata() -> (
+    None
+):
+    """An openStartForm's defaultValues reach the element metadata as written."""
+    prefilled = {
+        **_NEW_REQUEST_ACTION,
+        "defaultValues": [
+            {
+                "fieldId": _REQUEST_AMOUNT_FIELD_UUID,
+                "fieldType": "short_text",
+                "value": "{{current_user.email}}",
+            },
+            {
+                "fieldId": "6a850d1c-0000-4000-8000-000000000017",
+                "fieldType": "connector",
+                "value": ["1234567"],
+            },
+        ],
+    }
+    service, interfaces_executor = _set_sources_service(_interface_with_sources())
+
+    result = await _set_request_actions(service, [prefilled, _APPROVE_ACTION])
+
+    update = interfaces_executor.execute_query.await_args_list[1].args[1]["input"]
+    assert json.loads(update["metadata"])["actions"] == [prefilled, _APPROVE_ACTION]
+    assert result["actions"] == [prefilled, _APPROVE_ACTION]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 @pytest.mark.parametrize("editable", [False, True])
 async def test_set_interface_actions_sets_editable_when_passed(editable: bool) -> None:
     service, interfaces_executor = _set_sources_service(

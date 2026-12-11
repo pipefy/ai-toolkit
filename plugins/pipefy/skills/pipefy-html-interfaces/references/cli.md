@@ -2,7 +2,7 @@
 
 All commands sit under `pipefy portal html-interface`, except deleting a duplicate, which uses `pipefy portal delete`.
 
-`write` and `create` take the HTML document as `--content`/`--html`, or read it from a file with `--content-file`/`--html-file` (mutually exclusive, one required) — a real document is hard to quote in a shell. `create`'s `--color` defaults to `blue`. `--data-sources` on `create` and `set-sources` takes the JSON array inline, the same shape as the MCP `data_sources` argument. `set-actions` takes `--actions` the same way, the shape of the MCP `actions` argument, and `--editable` or `--no-editable` to set the flag; omit both to keep it.
+`write` and `create` take the HTML document as `--content`/`--html`, or read it from a file with `--content-file`/`--html-file` (mutually exclusive, one required) — a real document is hard to quote in a shell. `create`'s `--color` defaults to `blue`. `--data-sources` on `create` and `set-sources` takes the JSON array inline, the same shape as the MCP `data_sources` argument. `set-actions` takes `--actions` the same way, the shape of the MCP `actions` argument, and `--editable` or `--no-editable` to set the flag; omit both to keep it. `set-measures` takes `--measures` the same way, the shape of the MCP `measures` argument, and the measure rules (id format, operations and what each takes, filters) are in the description of the MCP tool `set_interface_measures`; it exits 1 with the API's text when the API refuses a measure, and a refusal for a measure the published HTML still binds names those measures.
 
 ## Command mapping
 
@@ -17,8 +17,8 @@ All commands sit under `pipefy portal html-interface`, except deleting a duplica
 | `set_interface_sources` | `pipefy portal html-interface set-sources` |
 | `write_interface_html` | `pipefy portal html-interface write` |
 | `set_interface_actions` | `pipefy portal html-interface set-actions` |
+| `set_interface_measures` | `pipefy portal html-interface set-measures` |
 | `delete_portal` (duplicate cleanup) | `pipefy portal delete` |
-| `set_interface_measures` | Not shipped yet (deferred in [docs/parity.md](https://github.com/pipefy/ai-toolkit/blob/main/docs/parity.md)): use the MCP tool |
 
 ```bash
 pipefy portal html-interface guidelines
@@ -52,6 +52,11 @@ pipefy portal html-interface set-sources --interface-uuid <interface_uuid> --pag
 ```bash
 pipefy portal html-interface set-actions --interface-uuid <interface_uuid> --page-id <page_id> --element-id <element_id> \
   --actions '[{"actionId": "approve", "kind": "triggerAutomation", "sourceId": "requests", "automationIds": ["<automation_id>"]}]' --editable
+```
+
+```bash
+pipefy portal html-interface set-measures --interface-uuid <interface_uuid> --page-id <page_id> --element-id <element_id> \
+  --measures '[{"id": "open-count", "label": "Open requests", "op": "count", "sourceId": "requests"}, {"id": "total", "label": "Total amount", "op": "sum", "sourceId": "requests", "field": "<field_uuid>"}, {"id": "per-request", "label": "Amount per request", "op": "ratio", "numerator": "total", "denominator": "open-count"}]'
 ```
 
 ```bash
