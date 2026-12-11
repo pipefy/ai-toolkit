@@ -8,6 +8,7 @@ from zipfile import BadZipFile
 import httpx
 from openpyxl.utils.exceptions import InvalidFileException
 
+from pipefy_sdk.automation_list_filters import automation_list_filter_variables
 from pipefy_sdk.graphql_executor import GraphQLExecutor, GraphQLResult
 from pipefy_sdk.queries.observability_queries import (
     CREATE_AUTOMATION_JOBS_EXPORT_MUTATION,
@@ -78,9 +79,9 @@ def _build_usage_variables(
     Args:
         organization_uuid: Organization UUID.
         filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-        filters: Optional FilterParams (action, event, pipe, status).
+        filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
         search: Free-text search.
-        sort: SortCriteria (field + direction).
+        sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
     """
     variables: dict[str, Any] = {
         "organizationUuid": organization_uuid,
@@ -93,22 +94,6 @@ def _build_usage_variables(
     if sort is not None:
         variables["sort"] = sort
     return variables
-
-
-def _build_sort_criteria(
-    sort_by: str | None, sort_order: str | None
-) -> dict[str, str] | None:
-    """Assemble an ``AutomationSortCriteria`` input, or ``None`` when unset.
-
-    Each field is included only when provided, so a caller may sort by field
-    alone, order alone, or both.
-    """
-    sort: dict[str, str] = {}
-    if sort_by is not None:
-        sort["by"] = sort_by
-    if sort_order is not None:
-        sort["order"] = sort_order
-    return sort or None
 
 
 def _build_execution_metrics_variables(
@@ -131,22 +116,19 @@ def _build_execution_metrics_variables(
         "organizationId": organization_id,
         "period": period,
         "first": first,
+        **automation_list_filter_variables(
+            action_ids=action_ids,
+            event_id=event_id,
+            active=active,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        ),
     }
     if automation_ids is not None:
         variables["automationIds"] = automation_ids
     if repo_id is not None:
         variables["repoId"] = repo_id
-    if action_ids is not None:
-        variables["actionIds"] = action_ids
-    if event_id is not None:
-        variables["eventId"] = event_id
-    if active is not None:
-        variables["active"] = active
-    if search is not None:
-        variables["search"] = search
-    sort = _build_sort_criteria(sort_by, sort_order)
-    if sort is not None:
-        variables["sort"] = sort
     if after is not None:
         variables["after"] = after
     return variables
@@ -357,13 +339,17 @@ class ObservabilityService:
     ) -> dict[str, Any]:
         """Get AI agent usage stats for an org within a date range.
 
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``agents.pageInfo.hasNextPage`` is true, a total by tag from these
+        rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         resolved = await resolve_organization_uuid(
             self._executor.execute_query, organization_uuid
@@ -388,13 +374,21 @@ class ObservabilityService:
     ) -> dict[str, Any]:
         """Get automation usage stats for an org within a date range.
 
+        Each row lists its ``tags``, which are the tags of the automation's pipe.
+        The ``tagsUuids`` filter key is not supported. To filter or group by tag,
+        read the ``tags`` on each row.
+
+        The response holds the first page of rows, and this method takes no cursor.
+        While ``automations.pageInfo.hasNextPage`` is true, a total by tag from
+        these rows is incomplete.
+
         Args:
             organization_uuid: Organization UUID, or numeric organization id (string).
                 Numeric ids are resolved to UUID via a short GraphQL query.
             filter_date: DateRange dict with ``from`` and ``to`` ISO8601 strings.
-            filters: Optional FilterParams (action, event, pipe, status).
+            filters: Optional ``FilterParams`` with the keys ``action``, ``event``, ``pipes`` (pipe UUIDs), and ``status``. Each key takes a list.
             search: Free-text search.
-            sort: SortCriteria (field + direction).
+            sort: Optional ``SortCriteria`` with the keys ``by`` and ``order``.
         """
         resolved = await resolve_organization_uuid(
             self._executor.execute_query, organization_uuid

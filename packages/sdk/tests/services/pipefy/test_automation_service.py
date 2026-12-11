@@ -341,12 +341,53 @@ async def test_get_automation_events_null_returns_empty():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_get_automations_both_none_returns_empty():
+async def test_get_automations_without_scope_raises():
     executor = mock_executor()
     service = AutomationService(executor=executor)
-    result = await service.get_automations()
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
+        await service.get_automations()
     executor.execute_query.assert_not_called()
-    assert result == _EMPTY_AUTOMATION_PAGE
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"organization_id": ""},
+        {"organization_id": "  "},
+        {"pipe_id": " "},
+        {"organization_id": "", "pipe_id": ""},
+    ],
+)
+async def test_get_automations_blank_scope_raises(scope):
+    executor = mock_executor()
+    service = AutomationService(executor=executor)
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
+        await service.get_automations(**scope)
+    executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"active": True},
+        {"active": False},
+        {"action_ids": ["move_single_card"]},
+        {"event_id": "scheduler"},
+        {"search": "nightly"},
+        {"sort_by": "name"},
+        {"sort_order": "desc"},
+    ],
+)
+async def test_get_automations_filter_without_scope_raises(filters):
+    executor = mock_executor()
+    service = AutomationService(executor=executor)
+    with pytest.raises(ValueError, match="expected organization_id or pipe_id"):
+        await service.get_automations(**filters)
+    executor.execute_query.assert_not_called()
 
 
 @pytest.mark.unit
@@ -943,3 +984,146 @@ def test_automation_listing_selects_trigger_and_condition(query):
         for field in condition_fields["expressions"].selection_set.selections
     }
     assert {"id", "structure_id", "field_address", "operation", "value"} <= expressions
+
+
+def _fields_of(selection_set):
+    """Map field name to node for one level of a GraphQL selection set."""
+    return {
+        node.name.value: node
+        for node in selection_set.selections
+        if getattr(node, "type_condition", None) is None
+    }
+
+
+def _fragments_of(selection_set):
+    """Map inline-fragment type condition to its field names."""
+    return {
+        node.type_condition.name.value: set(_fields_of(node.selection_set))
+        for node in selection_set.selections
+        if getattr(node, "type_condition", None) is not None
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automation_reads_fields_a_caller_needs_to_mirror_a_rule():
+    """A recurring rule must be auditable and copyable from one read."""
+    service, executor = _make_service({"automation": None})
+    await service.get_automation("101")
+
+    query, _ = executor.execute_query.call_args[0]
+    operation = query.document.definitions[0]
+    automation = _fields_of(operation.selection_set)["automation"]
+    fields = _fields_of(automation.selection_set)
+    assert {
+        "schedulerCron",
+        "scheduler_frequency",
+        "searchFor",
+        "responseSchema",
+        "action_repo_v2",
+        "uuid",
+        "url",
+        "updatedAt",
+        "createdBy",
+        "updatedBy",
+        "runsOnlyInProduction",
+    } <= fields.keys()
+    assert set(_fields_of(fields["schedulerCron"].selection_set)) == {
+        "minute",
+        "hour",
+        "dayOfMonth",
+        "month",
+        "dayOfWeek",
+    }
+    assert set(_fields_of(fields["searchFor"].selection_set)) == {
+        "id",
+        "field",
+        "operation",
+        "value",
+    }
+    repo = fields["action_repo_v2"].selection_set
+    assert "__typename" in _fields_of(repo)
+    assert _fragments_of(repo) == {"Pipe": {"id", "name"}, "Table": {"id", "name"}}
+    for user_field in ("createdBy", "updatedBy"):
+        assert set(_fields_of(fields[user_field].selection_set)) == {"id", "name"}
+    assert "related_cards" not in fields
+    assert "executionMetrics" not in fields
+
+
+_LISTING_FILTER_VARIABLE_TYPES = {
+    "actionIds": "[ID!]",
+    "eventId": "AutomationsEvents",
+    "active": "Boolean",
+    "search": "String",
+    "sort": "AutomationSortCriteria",
+}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pipe_id", [None, "901"])
+async def test_get_automations_sends_listing_filters(pipe_id):
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(
+        organization_id="101",
+        pipe_id=pipe_id,
+        action_ids=["7", "8"],
+        event_id="scheduler",
+        active=False,
+        search="nightly",
+        sort_by="updated_at",
+        sort_order="desc",
+    )
+
+    query, variables = executor.execute_query.call_args[0]
+    assert variables["actionIds"] == ["7", "8"]
+    assert variables["eventId"] == "scheduler"
+    assert variables["active"] is False
+    assert variables["search"] == "nightly"
+    assert variables["sort"] == {"by": "updated_at", "order": "desc"}
+    declared = {
+        definition.variable.name.value: print_ast(definition.type)
+        for definition in query.document.definitions[0].variable_definitions
+    }
+    assert _LISTING_FILTER_VARIABLE_TYPES.items() <= declared.items()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_omits_unset_listing_filters():
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", sort_order="asc")
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables == {"organizationId": "101", "sort": {"order": "asc"}}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("filters", [{"action_ids": []}, {"search": "   "}])
+async def test_get_automations_treats_empty_action_ids_and_blank_search_as_unset(
+    filters,
+):
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", **filters)
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables == {"organizationId": "101"}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_get_automations_sends_search_stripped():
+    service, executor = _make_service(
+        {"automations": {"nodes": [], "totalCount": 0, "pageInfo": {}}}
+    )
+    await service.get_automations(organization_id="101", search="  nightly  ")
+
+    _, variables = executor.execute_query.call_args[0]
+    assert variables["search"] == "nightly"
