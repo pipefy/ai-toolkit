@@ -1009,6 +1009,34 @@ async def test_get_interface_html_guidelines_rejects_an_invalid_organization_id(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_get_interface_html_guidelines_lets_a_failed_organization_lookup_propagate() -> (
+    None
+):
+    """A numeric id whose lookup fails never turns into a default-rules call."""
+    service, public_executor, interfaces_executor = _make_interfaces_service(
+        {"interfaceHtmlGuidelines": _HTML_GUIDELINES_GRAPHQL},
+    )
+    public_executor.execute_query = AsyncMock(
+        side_effect=PipefyGraphQLError(
+            [
+                {
+                    "message": "Permission denied",
+                    "extensions": {"code": "PERMISSION_DENIED"},
+                }
+            ]
+        )
+    )
+
+    with pytest.raises(PipefyGraphQLError, match="Permission denied"):
+        await service.get_interface_html_guidelines(
+            organization_uuid=EXAMPLE_NUMERIC_ORG_ID
+        )
+
+    interfaces_executor.execute_query.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 @pytest.mark.parametrize("organization", ["", 0])
 async def test_get_interface_html_guidelines_does_not_read_a_falsy_organization_as_none(
     organization: str | int,
