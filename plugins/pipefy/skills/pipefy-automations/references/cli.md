@@ -30,6 +30,8 @@ Destructive deletes require `--yes`; there is no confirmation token.
 `pipefy automation list` and `pipefy ai-automation list` expose `totalCount`
 and `pageInfo.hasNextPage`; use the next cursor until no page remains.
 
+`pipefy automation list` takes the filters `--action` (repeat for each action id), `--event`, `--active` or `--inactive`, `--search`, `--sort-by`, and `--sort-order`. A call needs `--organization` or `--pipe`. Without one of them, the command exits with a usage error. With a filter set, `totalCount` counts only the rules that match it.
+
 Use `--condition` on `pipefy automation create` and `pipefy automation update` for the shared condition payload.
 
 `pipefy automation simulation` takes `--timeout` (0 to 45, default 30) and one `--field-id` for each field id of the prompt.

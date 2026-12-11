@@ -547,6 +547,57 @@ async def test_update_phase_field_resolves_slug_via_phase_id():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_update_phase_field_resolves_start_form_slug_via_pipe_id():
+    """Pipe-wide resolver: a slug only the start form has takes its ``uuid`` from ``get_pipe``."""
+    pipe_svc = AsyncMock()
+    pipe_svc.get_pipe = AsyncMock(
+        return_value={
+            "pipe": {
+                "phases": [{"id": "ph1"}],
+                "start_form_fields": [
+                    {
+                        "id": "requester_email",
+                        "internal_id": "421234580",
+                        "uuid": "550e8400-e29b-41d4-a716-446655440180",
+                        "label": "Requester email",
+                        "type": "email",
+                    },
+                ],
+            },
+        },
+    )
+    pipe_svc.get_phase_fields = AsyncMock(return_value={"fields": []})
+    service, executor = _make_service_with_pipe(
+        {
+            "updatePhaseField": {
+                "phase_field": {
+                    "id": "requester_email",
+                    "label": "Requester email",
+                    "type": "email",
+                },
+            },
+        },
+        pipe_svc,
+    )
+    await service.update_phase_field(
+        UpdatePhaseFieldInput(
+            id="requester_email", label="Requester email", description="x"
+        ),
+        pipe_id="501",
+    )
+    _q, variables = executor.execute_query.call_args[0]
+    assert variables == {
+        "input": {
+            "id": "requester_email",
+            "uuid": "550e8400-e29b-41d4-a716-446655440180",
+            "label": "Requester email",
+            "description": "x",
+        }
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_update_phase_field_resolves_slug_via_pipe_id():
     """Pipe-wide resolver: unique slug across pipe injects the field's ``uuid``."""
     pipe_svc = AsyncMock()

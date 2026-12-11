@@ -52,14 +52,14 @@ Some requests use a build verb but ask for something else:
 | Advice and no change | `pipefy-process-design` |
 | Diagnose or improve a pipe that exists | `pipefy-process-intelligence` |
 | Impact, ROI, "is this change worth it?", internal justification | `pipefy-process-impact` (advice, do not build from there) |
-| Pipes, phases, fields, labels, cards, field conditions | `pipefy-pipes-and-cards` |
+| Pipes, phases, fields, labels, cards, field conditions, organization tags on a pipe | `pipefy-pipes-and-cards` |
 | Traditional or AI automations (if/then rules, prompt-driven rules) | `pipefy-automations` |
 | Conversational AI agents, their behaviors and knowledge bases | `pipefy-ai-agents` |
 | External integration with Slack, Gmail, Sheets, or another app | `pipefy-ipaas` |
 | Main portal: its grid-layout pages, elements, sub-portals | `pipefy-portal-setup` |
 | A standalone page or dashboard built as one HTML document (an HTML interface). When it is not clear if the user means this or a portal page, ask. | `pipefy-html-interfaces` |
 | Members, email templates, inbox email, webhooks | `pipefy-members-email-webhooks` |
-| Database tables, records, table fields | `pipefy-database-tables` |
+| Database tables, records, table fields, organization tags on a table | `pipefy-database-tables` |
 | Pipe, table, or card relations | `pipefy-relations` |
 | Upload a file to a card or a table record | `pipefy-attachments` |
 | Reports and exports | `pipefy-reports` |
