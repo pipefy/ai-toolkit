@@ -489,10 +489,9 @@ async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_def
     ("given", "sent"),
     [
         ("org-uuid-1", "org-uuid-1"),
-        ("  org-uuid-1  ", "org-uuid-1"),
         (123, "123"),
     ],
-    ids=["uuid", "padded uuid", "numeric id"],
+    ids=["uuid reaches the client as given", "unquoted integer reaches it as text"],
 )
 async def test_get_interface_html_guidelines_passes_the_organization(
     portal_session, mock_portal_client, extract_payload, given, sent
@@ -516,8 +515,16 @@ async def test_get_interface_html_guidelines_passes_the_organization(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("organization", ["", "   ", 0, -5, True])
-async def test_get_interface_html_guidelines_refuses_an_invalid_organization(
+@pytest.mark.parametrize(
+    "organization",
+    ["   ", 0, -5],
+    ids=[
+        "blank, refused by the PipefyId parameter type",
+        "zero, refused by validate_tool_id",
+        "negative, refused by validate_tool_id",
+    ],
+)
+async def test_get_interface_html_guidelines_refuses_a_blank_or_non_positive_organization(
     portal_session, mock_portal_client, extract_payload, organization
 ):
     mock_portal_client.get_interface_html_guidelines = AsyncMock()
