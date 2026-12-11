@@ -27,7 +27,13 @@
       "candidate": "eb85582beef0cf19501d061506ea2ee588317418",
       "expected_main": "42a863ab38cc4147dc6bfe230a80f13f712edbd1",
       "kind": "normal",
-      "manifest": {},
+      "manifest": {
+        "pipefy-0.6.0b1-py3-none-any.whl": "0294c1aa25a04b65c068d74bcffa1170e72819b72ed1e89c5dd7a02b3d11a749",
+        "pipefy_auth-0.6.0b1-py3-none-any.whl": "9690c73805df7f33588efcf8c935ed053bbf51d0803b915bb15e361f9c95030c",
+        "pipefy_cli-0.6.0b1-py3-none-any.whl": "268891806a68dbb3ecc2088576a9ff8e424f73c4d5cc78f7937e092c1adcec65",
+        "pipefy_infra-0.6.0b1-py3-none-any.whl": "7206e3e4cb48b9958b54e1f0628e89111ab5ef9e2a0b6d64e55941e73bac74c4",
+        "pipefy_mcp_server-0.6.0b1-py3-none-any.whl": "a175f39d22697daa5a30ff47e6d524436b89406f23c25858b047ed3986bfb40e"
+      },
       "phase": "candidate",
       "pr": 894,
       "previous_source": "055e974ea93c36c7ef583def555d7ed6774ff870",
