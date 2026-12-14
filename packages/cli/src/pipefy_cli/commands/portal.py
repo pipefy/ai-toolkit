@@ -1258,7 +1258,7 @@ def html_interface_guidelines(
                 ):
                     msg = (
                         f"Organization '{organization_uuid.strip()}' is not one of "
-                        "your organizations. Check the id with list_organizations, "
+                        "your organizations. Check the id with `pipefy org list`, "
                         "or omit --organization-uuid for the default rules."
                     )
                     raise ValueError(msg) from exc

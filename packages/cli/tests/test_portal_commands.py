@@ -2643,6 +2643,9 @@ def test_html_interface_guidelines_names_a_numeric_id_that_is_not_the_callers_ex
     )
     assert result.exit_code == 2
     assert "Organization '999' is not one of your organizations" in result.stderr
+    assert "Check the id with `pipefy org list`" in result.stderr
+    assert "or omit --organization-uuid for the default rules." in result.stderr
+    assert "list_organizations" not in result.stderr
     assert "create_portal" not in result.stderr
 
 
