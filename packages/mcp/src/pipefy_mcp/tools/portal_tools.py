@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
 from pipefy_mcp.tools.destructive_tool_guard import check_destructive_confirmation
+from pipefy_mcp.tools.graphql_error_helpers import extract_graphql_error_codes
 from pipefy_mcp.tools.introspection_tool_helpers import (
     build_error_payload,
     build_success_payload,
@@ -191,19 +192,28 @@ class PortalTools:
                     response, so request it only when styling a page.
             """
             client = get_pipefy_client(ctx)
-            if organization_uuid is not None:
-                organization_uuid, err = validate_tool_id(
-                    organization_uuid, "organization_uuid"
-                )
-                if err is not None:
-                    return err
-            await ctx.debug("get_interface_html_guidelines")
+            _ok, organization_uuid, err = validate_optional_tool_id(
+                organization_uuid, "organization_uuid"
+            )
+            if err is not None:
+                return err
+            await ctx.debug(
+                f"get_interface_html_guidelines: organization_uuid={organization_uuid}"
+            )
             try:
                 guidelines = await client.get_interface_html_guidelines(
                     organization_uuid=organization_uuid,
                     include_design_system=include_design_system,
                 )
             except Exception as exc:  # noqa: BLE001
+                if organization_uuid is not None and organization_uuid.isdigit():
+                    denied = "PERMISSION_DENIED" in extract_graphql_error_codes(exc)
+                    if denied or "permission denied" in str(exc).lower():
+                        return build_error_payload(
+                            f"Organization '{organization_uuid}' is not one of your "
+                            "organizations. Check the id with list_organizations, "
+                            "or omit organization_uuid for the default rules."
+                        )
                 return build_error_payload(
                     map_portal_error_to_message(exc, empty_fallback=_PORTAL_READ_FAILED)
                 )

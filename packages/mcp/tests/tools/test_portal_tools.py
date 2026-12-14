@@ -567,6 +567,52 @@ async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organiz
     )
 
 
+_PERMISSION_DENIED = PipefyGraphQLError(
+    [{"message": "Permission denied", "extensions": {"code": "PERMISSION_DENIED"}}]
+)
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_names_a_numeric_id_that_is_not_the_callers(
+    portal_session, mock_portal_client, extract_payload
+):
+    """The lookup of a numeric id fails with a permission error; the agent is told to check the id."""
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=_PERMISSION_DENIED
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": 999}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "Organization '999' is not one of your organizations" in str(
+        payload["error"]
+    )
+    assert "create_portal" not in str(payload["error"])
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_keeps_the_permission_advice_for_a_uuid(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=_PERMISSION_DENIED
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines",
+            {"organization_uuid": "6b1c4a52-0000-4000-8000-000000000001"},
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "create_portal" in str(payload["error"])
+
+
 @pytest.mark.anyio
 async def test_get_interface_html_guidelines_transport_error_returns_error_envelope(
     portal_session, mock_portal_client, extract_payload
