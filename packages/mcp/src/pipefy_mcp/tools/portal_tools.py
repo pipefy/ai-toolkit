@@ -722,7 +722,11 @@ class PortalTools:
             set to the organization the page belongs to: that organization's
             rules can allow more than the defaults, for example ``<iframe>``
             embeds when ``allowedTags`` lists ``iframe`` (then follow
-            ``embedRule``). It returns the allowed
+            ``embedRule``). The organization is the one used with
+            ``list_interfaces``; otherwise ask the user, or pick it with
+            ``list_organizations``. If the page already holds an ``<iframe>``,
+            do not remove it on the strength of the default rules: get the
+            organization's guidelines first. It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
@@ -787,7 +791,11 @@ class PortalTools:
             set to the organization the page belongs to: that organization's
             rules can allow more than the defaults, for example ``<iframe>``
             embeds when ``allowedTags`` lists ``iframe`` (then follow
-            ``embedRule``). It returns the allowed
+            ``embedRule``). The organization is the one used with
+            ``list_interfaces``; otherwise ask the user, or pick it with
+            ``list_organizations``. If the page already holds an ``<iframe>``,
+            do not remove it on the strength of the default rules: get the
+            organization's guidelines first. It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
