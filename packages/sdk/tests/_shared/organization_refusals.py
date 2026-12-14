@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from pipefy_sdk.utils.organization_identifiers import resolve_organization_uuid
 
 
@@ -18,9 +20,6 @@ async def sdk_organization_refusal(organization: str | int) -> ValueError:
     string that is neither a uuid nor a number fails before any lookup.
     """
     executor = AsyncMock(return_value={"organization": None})
-    try:
+    with pytest.raises(ValueError) as refusal:
         await resolve_organization_uuid(executor, organization)
-    except ValueError as exc:
-        return exc
-    msg = f"the SDK accepted organization {organization!r}"
-    raise AssertionError(msg)
+    return refusal.value
