@@ -1037,9 +1037,16 @@ async def test_get_interface_html_guidelines_lets_a_failed_organization_lookup_p
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-@pytest.mark.parametrize("organization", ["", 0])
+@pytest.mark.parametrize(
+    ("organization", "refusal", "lookups"),
+    [
+        ("", "must be non-empty", 0),
+        (0, "Organization not found", 1),
+    ],
+    ids=["empty: refused before any lookup", "zero: the lookup finds no organization"],
+)
 async def test_get_interface_html_guidelines_does_not_read_a_falsy_organization_as_none(
-    organization: str | int,
+    organization: str | int, refusal: str, lookups: int
 ) -> None:
     """An organization that was given but is empty or zero fails; it never means the default rules."""
     service, public_executor, interfaces_executor = _make_interfaces_service(
@@ -1047,9 +1054,10 @@ async def test_get_interface_html_guidelines_does_not_read_a_falsy_organization_
     )
     public_executor.execute_query = AsyncMock(return_value={"organization": None})
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=refusal):
         await service.get_interface_html_guidelines(organization_uuid=organization)
 
+    assert public_executor.execute_query.await_count == lookups
     interfaces_executor.execute_query.assert_not_called()
 
 
