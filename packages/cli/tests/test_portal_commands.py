@@ -2602,39 +2602,92 @@ def test_html_interface_guidelines_refuses_an_unusable_organization_exit_2(
     )
 
 
-def test_html_interface_guidelines_names_a_numeric_id_that_is_not_the_callers_exit_2(
-    runner, clean_pipefy_env, saved_cwd, oauth_env
-):
-    oauth_env("html-interface-guidelines-numeric-not-member")
+def _invoke_guidelines_with(runner, oauth_env, tag, error, organization):
+    oauth_env(tag)
     mock_client = MagicMock()
-    mock_client.get_interface_html_guidelines = AsyncMock(
-        side_effect=PipefyGraphQLError(
-            [
-                {
-                    "message": "Permission denied",
-                    "extensions": {"code": "PERMISSION_DENIED"},
-                }
-            ]
-        )
-    )
+    mock_client.get_interface_html_guidelines = AsyncMock(side_effect=error)
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",
         return_value=mock_client,
     ):
-        result = runner.invoke(
+        return runner.invoke(
             app,
             [
                 "portal",
                 "html-interface",
                 "guidelines",
                 "--organization-uuid",
-                "999",
+                organization,
                 "--json",
             ],
         )
+
+
+@pytest.mark.parametrize("organization", ["999", " 999 "], ids=["plain", "padded"])
+def test_html_interface_guidelines_names_a_numeric_id_that_is_not_the_callers_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env, organization
+):
+    result = _invoke_guidelines_with(
+        runner,
+        oauth_env,
+        "html-interface-guidelines-numeric-not-member",
+        PipefyGraphQLError(
+            [
+                {
+                    "message": "Permission denied",
+                    "extensions": {"code": "PERMISSION_DENIED"},
+                }
+            ]
+        ),
+        organization,
+    )
     assert result.exit_code == 2
     assert "Organization '999' is not one of your organizations" in result.stderr
     assert "create_portal" not in result.stderr
+
+
+def test_html_interface_guidelines_keeps_the_permission_advice_for_a_uuid_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    result = _invoke_guidelines_with(
+        runner,
+        oauth_env,
+        "html-interface-guidelines-uuid-denied",
+        PipefyGraphQLError(
+            [
+                {
+                    "message": "Permission denied",
+                    "extensions": {"code": "PERMISSION_DENIED"},
+                }
+            ]
+        ),
+        "6b1c4a52-0000-4000-8000-000000000001",
+    )
+    assert result.exit_code == 2
+    assert "create_portal" in result.stderr
+    assert "is not one of your organizations" not in result.stderr
+
+
+def test_html_interface_guidelines_keeps_another_error_for_a_numeric_id(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    result = _invoke_guidelines_with(
+        runner,
+        oauth_env,
+        "html-interface-guidelines-numeric-other-error",
+        PipefyGraphQLError(
+            [
+                {
+                    "message": "Something broke",
+                    "extensions": {"code": "INTERNAL_SERVER_ERROR"},
+                }
+            ]
+        ),
+        "999",
+    )
+    assert result.exit_code == 1
+    assert "Something broke" in result.stderr
+    assert "is not one of your organizations" not in result.stderr
 
 
 def test_html_interface_guidelines_permission_denied_shows_guidance_exit_2(

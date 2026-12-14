@@ -567,18 +567,50 @@ async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organiz
     )
 
 
-_PERMISSION_DENIED = PipefyGraphQLError(
-    [{"message": "Permission denied", "extensions": {"code": "PERMISSION_DENIED"}}]
-)
+def _graphql_error(message: str, code: str | None = None) -> PipefyGraphQLError:
+    extensions = {"code": code} if code else {}
+    return PipefyGraphQLError([{"message": message, "extensions": extensions}])
+
+
+_PERMISSION_DENIED = _graphql_error("Permission denied", "PERMISSION_DENIED")
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "denial",
+    [
+        _graphql_error("Permission denied", "PERMISSION_DENIED"),
+        _graphql_error("Not allowed", "PERMISSION_DENIED"),
+        _graphql_error("Permission denied"),
+    ],
+    ids=["code and text", "code only", "text only"],
+)
 async def test_get_interface_html_guidelines_names_a_numeric_id_that_is_not_the_callers(
-    portal_session, mock_portal_client, extract_payload
+    portal_session, mock_portal_client, extract_payload, denial
 ):
     """The lookup of a numeric id fails with a permission error; the agent is told to check the id."""
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(side_effect=denial)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": 999}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    message = str(payload["error"])
+    assert "Organization '999' is not one of your organizations" in message
+    assert "Check the id with list_organizations" in message
+    assert "or omit organization_uuid for the default rules." in message
+    assert "create_portal" not in message
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_keeps_another_error_for_a_numeric_id(
+    portal_session, mock_portal_client, extract_payload
+):
     mock_portal_client.get_interface_html_guidelines = AsyncMock(
-        side_effect=_PERMISSION_DENIED
+        side_effect=_graphql_error("Something broke", "INTERNAL_SERVER_ERROR")
     )
 
     async with portal_session as session:
@@ -588,10 +620,8 @@ async def test_get_interface_html_guidelines_names_a_numeric_id_that_is_not_the_
 
     payload = extract_payload(result)
     assert payload["success"] is False
-    assert "Organization '999' is not one of your organizations" in str(
-        payload["error"]
-    )
-    assert "create_portal" not in str(payload["error"])
+    assert "Something broke" in str(payload["error"])
+    assert "is not one of your organizations" not in str(payload["error"])
 
 
 @pytest.mark.anyio
