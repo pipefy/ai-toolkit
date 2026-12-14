@@ -959,6 +959,25 @@ async def test_sub_portal_mutation_routes_through_internal_api_client(mock_setti
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_get_interface_html_guidelines_forwards_the_organization(mock_settings):
+    client = PipefyClient(settings=mock_settings, auth=StaticBearerAuth("t"))
+    client._portal_service = MagicMock()
+    client._portal_service.get_interface_html_guidelines = AsyncMock(
+        return_value={"allowedTags": ["div", "iframe"]}
+    )
+
+    result = await client.get_interface_html_guidelines(
+        organization_uuid=123, include_design_system=True
+    )
+
+    assert result == {"allowedTags": ["div", "iframe"]}
+    client._portal_service.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid=123, include_design_system=True
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_update_portal_element_forwards_portal_uuid(mock_settings):
     """Every argument reaches PortalService as given; [] must not turn into a keep."""
     client = PipefyClient(settings=mock_settings, auth=StaticBearerAuth("t"))
