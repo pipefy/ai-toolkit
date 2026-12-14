@@ -2602,6 +2602,41 @@ def test_html_interface_guidelines_refuses_an_unusable_organization_exit_2(
     )
 
 
+def test_html_interface_guidelines_names_a_numeric_id_that_is_not_the_callers_exit_2(
+    runner, clean_pipefy_env, saved_cwd, oauth_env
+):
+    oauth_env("html-interface-guidelines-numeric-not-member")
+    mock_client = MagicMock()
+    mock_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=PipefyGraphQLError(
+            [
+                {
+                    "message": "Permission denied",
+                    "extensions": {"code": "PERMISSION_DENIED"},
+                }
+            ]
+        )
+    )
+    with patch(
+        "pipefy_cli.commands._common.get_authenticated_client",
+        return_value=mock_client,
+    ):
+        result = runner.invoke(
+            app,
+            [
+                "portal",
+                "html-interface",
+                "guidelines",
+                "--organization-uuid",
+                "999",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 2
+    assert "Organization '999' is not one of your organizations" in result.stderr
+    assert "create_portal" not in result.stderr
+
+
 def test_html_interface_guidelines_permission_denied_shows_guidance_exit_2(
     runner, clean_pipefy_env, saved_cwd, oauth_env
 ):

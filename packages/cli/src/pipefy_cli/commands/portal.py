@@ -8,9 +8,11 @@ from typing import Any, NoReturn
 import typer
 from pipefy_sdk import (
     CreatePortalElementInput,
+    GraphQLProblemKind,
     PipefyClient,
     PipefyGraphQLError,
     UpdatePortalElementInput,
+    classify_exception,
 )
 from pipefy_sdk.exceptions import (
     HtmlValidationError,
@@ -1248,6 +1250,18 @@ def html_interface_guidelines(
                 include_design_system=include_design_system,
             )
         except Exception as exc:
+            if organization_uuid is not None and organization_uuid.strip().isdigit():
+                problem = classify_exception(exc)
+                if (
+                    problem is not None
+                    and problem.kind is GraphQLProblemKind.PERMISSION_DENIED
+                ):
+                    msg = (
+                        f"Organization '{organization_uuid.strip()}' is not one of "
+                        "your organizations. Check the id with list_organizations, "
+                        "or omit --organization-uuid for the default rules."
+                    )
+                    raise ValueError(msg) from exc
             _reraise_mapped_html_interface_error(exc)
 
     run_cli_command(ctx, json_out, factory)
