@@ -238,7 +238,7 @@ Nested GraphQL/internal_api `success: false` → MCP top-level `{ success: false
 | `unpublish_sub_portal` | `pipefy portal sub-portal unpublish <portal-uuid> <element-id>` |
 | `delete_sub_portal_element` | `pipefy portal sub-portal detach <portal-uuid> <element-id> --yes` |
 | `delete_sub_portal` | `pipefy portal sub-portal delete <sub-portal-uuid> --yes` |
-| `get_interface_html_guidelines` | `pipefy portal html-interface guidelines [--organization-uuid ...] [--include-design-system]` |
+| `get_interface_html_guidelines` | `pipefy portal html-interface guidelines [--organization-uuid <id>] [--include-design-system]` |
 | `list_interfaces` | `pipefy portal html-interface list --organization-uuid <id> [--search-term <name>]` |
 | `get_interface_html` | `pipefy portal html-interface get <interface-uuid>` |
 | `write_interface_html` | `pipefy portal html-interface write --page-id <id> --element-id <id> --content <html>` (or `--content-file <path>`) |
