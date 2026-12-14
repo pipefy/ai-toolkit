@@ -941,7 +941,8 @@ class PipeTools:
             Returns:
                 dict: GraphQL response containing a ``pipe`` object with ``id``, ``name``,
                 ``phases`` (workflow phases in ascending ``index`` order; each
-                includes ``index`` and ``cards_count``),
+                includes ``index``, ``cards_count`` and ``fields``, each field with
+                ``id`` slug, ``internal_id``, ``label`` and ``type``),
                 ``labels``, ``start_form_fields`` (each with ``id`` slug, ``internal_id`` and
                 ``uuid``), and related metadata from the API.
             """
