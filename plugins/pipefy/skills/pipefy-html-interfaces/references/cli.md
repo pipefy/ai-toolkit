@@ -12,6 +12,7 @@ All commands sit under `pipefy portal html-interface`, except deleting a duplica
 | `list_interface_repos` | `pipefy portal html-interface repos` |
 | `get_interface_repo_fields` | `pipefy portal html-interface repo-fields` |
 | `list_interfaces` | `pipefy portal html-interface list` |
+| `list_organizations` | `pipefy org list` |
 | `get_interface_html` | `pipefy portal html-interface get` |
 | `create_html_interface` | `pipefy portal html-interface create` |
 | `set_interface_sources` | `pipefy portal html-interface set-sources` |
