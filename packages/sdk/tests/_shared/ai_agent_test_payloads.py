@@ -175,3 +175,73 @@ def mock_agent_with_behaviors():
         "needReview": False,
         "behaviors": [mock_api_behavior_response()],
     }
+
+
+_NULL_METADATA = {
+    "destinationPhaseId": None,
+    "pipeId": None,
+    "tableId": None,
+    "emailTemplateId": None,
+    "allowTemplateModifications": None,
+    "fieldsAttributes": None,
+    "emails": None,
+    "title": None,
+    "mcpServerId": None,
+    "toolName": None,
+    "toolInputs": None,
+}
+
+HUMAN_VALIDATION_METADATA = {
+    "emails": ["reviewer@example.com"],
+    "title": "Review this card",
+}
+
+MCP_TOOL_METADATA = {
+    "mcpServerId": "srv-1",
+    "toolName": "lookup_customer",
+    "toolInputs": [
+        {"fieldId": None, "name": "query", "source": "fixed_value", "value": "acme"},
+        {
+            "fieldId": "customer_email",
+            "name": "email",
+            "source": "card_field",
+            "value": None,
+        },
+    ],
+}
+
+
+def agent_behavior_as_read() -> dict:
+    """A behavior shaped like a ``get_ai_agent`` read, after one earlier update."""
+    return {
+        "id": "308123456",
+        "name": "Review then look up",
+        "active": True,
+        "eventId": "card_created",
+        "actionId": "ai_behavior",
+        "actionParams": {
+            "aiBehaviorParams": {
+                "instruction": (
+                    "Ask for a review, then look the customer up.\n"
+                    "%{action:00000000-0000-4000-8000-000000000001}\n"
+                    "%{action:00000000-0000-4000-8000-000000000002}"
+                ),
+                "actionsAttributes": [
+                    {
+                        "id": "action-1",
+                        "name": "Human review",
+                        "actionType": "human_validation",
+                        "referenceId": "00000000-0000-4000-8000-000000000001",
+                        "metadata": {**_NULL_METADATA, **HUMAN_VALIDATION_METADATA},
+                    },
+                    {
+                        "id": "action-2",
+                        "name": "Look up customer",
+                        "actionType": "mcp_tool",
+                        "referenceId": "00000000-0000-4000-8000-000000000002",
+                        "metadata": {**_NULL_METADATA, **MCP_TOOL_METADATA},
+                    },
+                ],
+            }
+        },
+    }

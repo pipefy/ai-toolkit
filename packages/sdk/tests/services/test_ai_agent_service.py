@@ -7,6 +7,9 @@ from unittest.mock import patch
 
 import pytest
 from _shared.ai_agent_test_payloads import (
+    HUMAN_VALIDATION_METADATA,
+    MCP_TOOL_METADATA,
+    agent_behavior_as_read,
     minimal_behavior_dict,
     mock_agent_with_behaviors,
 )
@@ -396,76 +399,6 @@ def test_inject_reference_ids_round_trip_keeps_one_placeholder_per_action(instru
     )
 
 
-_NULL_METADATA = {
-    "destinationPhaseId": None,
-    "pipeId": None,
-    "tableId": None,
-    "emailTemplateId": None,
-    "allowTemplateModifications": None,
-    "fieldsAttributes": None,
-    "emails": None,
-    "title": None,
-    "mcpServerId": None,
-    "toolName": None,
-    "toolInputs": None,
-}
-
-_HUMAN_VALIDATION_METADATA = {
-    "emails": ["reviewer@example.com"],
-    "title": "Review this card",
-}
-
-_MCP_TOOL_METADATA = {
-    "mcpServerId": "srv-1",
-    "toolName": "lookup_customer",
-    "toolInputs": [
-        {"fieldId": None, "name": "query", "source": "fixed_value", "value": "acme"},
-        {
-            "fieldId": "customer_email",
-            "name": "email",
-            "source": "card_field",
-            "value": None,
-        },
-    ],
-}
-
-
-def _agent_behavior_as_read() -> dict:
-    """A behavior shaped like a ``get_ai_agent`` read, after one earlier update."""
-    return {
-        "id": "308123456",
-        "name": "Review then look up",
-        "active": True,
-        "eventId": "card_created",
-        "actionId": "ai_behavior",
-        "actionParams": {
-            "aiBehaviorParams": {
-                "instruction": (
-                    "Ask for a review, then look the customer up.\n"
-                    "%{action:00000000-0000-4000-8000-000000000001}\n"
-                    "%{action:00000000-0000-4000-8000-000000000002}"
-                ),
-                "actionsAttributes": [
-                    {
-                        "id": "action-1",
-                        "name": "Human review",
-                        "actionType": "human_validation",
-                        "referenceId": "00000000-0000-4000-8000-000000000001",
-                        "metadata": {**_NULL_METADATA, **_HUMAN_VALIDATION_METADATA},
-                    },
-                    {
-                        "id": "action-2",
-                        "name": "Look up customer",
-                        "actionType": "mcp_tool",
-                        "referenceId": "00000000-0000-4000-8000-000000000002",
-                        "metadata": {**_NULL_METADATA, **_MCP_TOOL_METADATA},
-                    },
-                ],
-            }
-        },
-    }
-
-
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_update_agent_sends_a_read_behavior_back_intact():
@@ -478,7 +411,7 @@ async def test_update_agent_sends_a_read_behavior_back_intact():
         name="Agent",
         repo_uuid="repo-456",
         instruction="Do things",
-        behaviors=[_agent_behavior_as_read()],
+        behaviors=[agent_behavior_as_read()],
         preserve_disabled_at=False,
     )
 
@@ -490,8 +423,8 @@ async def test_update_agent_sends_a_read_behavior_back_intact():
     assert "id" not in sent
     assert "id" not in review
     assert "id" not in lookup
-    assert review["metadata"] == _HUMAN_VALIDATION_METADATA
-    assert lookup["metadata"] == _MCP_TOOL_METADATA
+    assert review["metadata"] == HUMAN_VALIDATION_METADATA
+    assert lookup["metadata"] == MCP_TOOL_METADATA
     assert params["instruction"] == (
         "Ask for a review, then look the customer up.\n"
         f"%{{action:{review['referenceId']}}}\n%{{action:{lookup['referenceId']}}}"
