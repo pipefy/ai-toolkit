@@ -819,14 +819,14 @@ def _create_chain_client(
 def _create_input(**overrides: Any) -> CreateAiAgentInput:
     from _shared.ai_agent_test_payloads import minimal_behavior_dict
 
-    return CreateAiAgentInput(
-        name="n",
-        repo_uuid="00000000-0000-0000-0000-000000000001",
-        instruction="purpose",
-        behaviors=[minimal_behavior_dict(name="b", event_id="evt")],
-        data_source_ids=["ds-1"],
-        **overrides,
-    )
+    fields: dict[str, Any] = {
+        "name": "n",
+        "repo_uuid": "00000000-0000-0000-0000-000000000001",
+        "instruction": "purpose",
+        "behaviors": [minimal_behavior_dict(name="b", event_id="evt")],
+        "data_source_ids": ["ds-1"],
+    }
+    return CreateAiAgentInput(**(fields | overrides))
 
 
 @pytest.mark.unit
@@ -853,6 +853,23 @@ async def test_create_ai_agent_writes_behaviors_with_a_chained_update():
         "disabled_at": None,
         "active": True,
     }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_ai_agent_clears_behavior_ids_read_from_another_agent():
+    """A behavior copied from another agent becomes a new behavior, not a rejected id."""
+    from _shared.ai_agent_test_payloads import minimal_behavior_dict
+
+    client, service = _create_chain_client(created_disabled_at="2026-08-04T12:00:00Z")
+    cin = _create_input(
+        behaviors=[minimal_behavior_dict(name="b", event_id="evt", behavior_id="308")]
+    )
+
+    await client.create_ai_agent(cin)
+
+    forwarded = service.update_agent.await_args.args[0]
+    assert [b.id for b in forwarded.behaviors] == [None]
 
 
 @pytest.mark.unit

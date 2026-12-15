@@ -256,6 +256,21 @@ def test_update_ai_agent_input_requires_uuid_name_repo_uuid_behaviors():
 
 
 @pytest.mark.unit
+def test_update_ai_agent_input_rejects_one_behavior_id_on_two_behaviors():
+    """A copy that keeps the original's id would overwrite the original."""
+    with pytest.raises(ValidationError, match="308"):
+        UpdateAiAgentInput(
+            uuid="agent-123",
+            name="My Agent",
+            repo_uuid="repo-456",
+            behaviors=[
+                minimal_behavior_dict(name="Original", behavior_id="308"),
+                minimal_behavior_dict(name="Copy", behavior_id="308"),
+            ],
+        )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("uuid_val", ["", "   ", "\n\t  "])
 def test_update_ai_agent_input_rejects_blank_uuid(uuid_val):
     with pytest.raises(ValidationError):

@@ -339,6 +339,11 @@ class BehaviorInput(BaseModel):
 
     Optional ``eventParams`` configures the trigger.
 
+    Optional ``id`` is the behavior id from ``get_ai_agent``. With it, an update changes
+    that behavior in place and keeps its id. Without it, the update creates a new behavior.
+    An update deletes each behavior of the agent whose id is not in the list. Create
+    ignores ``id``, so behaviors read from another agent can seed a new one.
+
     Optional ``actionParams.aiBehaviorParams.capabilitiesAttributes`` is a list of capability
     entries in the canonical shape ``{"capabilityType": "<type>", "enabled": true|false}``.
     Both keys are required per entry; legacy shapes (bare string lists, ``{"type": ...}``)
@@ -360,6 +365,7 @@ class BehaviorInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    id: NonBlankStr | None = None
     name: NonBlankStr
     event_id: NonBlankStr = Field(alias="eventId")
     action_id: str = Field(default=ACTION_ID_AI_BEHAVIOR, alias="actionId")
@@ -511,3 +517,16 @@ class UpdateAiAgentInput(BaseModel):
     data_source_ids: list[str] | None = None
     disabled_at: NonBlankStr | None = None
     preserve_disabled_at: bool = True
+
+    @model_validator(mode="after")
+    def behavior_ids_must_be_unique(self) -> Self:
+        """Reject one ``id`` on two behaviors: the update would save only one of them."""
+        ids = [b.id for b in self.behaviors if b.id is not None]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            raise ValueError(
+                f"Behavior id(s) {', '.join(duplicates)} appear on more than one "
+                "behavior. Keep the id on the behavior you update, and leave id out "
+                "on each copy."
+            )
+        return self

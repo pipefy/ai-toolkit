@@ -424,12 +424,16 @@ class AiAgentTools:
             API regardless of preserve (``BehaviorInput.active`` defaults to true).
 
             To modify an existing agent: call ``get_ai_agent`` first, edit the returned config,
-            and send the full payload back. On every update the SDK drops each action's read-only
-            ``id`` and replaces its ``referenceId`` and the ``%{action:<uuid>}`` lines in each
-            behavior instruction, so the read-back config can be sent as is (same as create flow).
+            and send the full payload back. Keep each behavior's ``id`` from ``get_ai_agent`` to
+            update that behavior in place; leave ``id`` out to create a behavior. A behavior whose id
+            is not in the list is deleted. An ``id`` that is not on the agent is rejected before any
+            change. An action keeps its ``id`` while the agent still has it under that behavior;
+            the SDK drops every other action ``id``. On every update the SDK replaces each action's
+            ``referenceId`` and the ``%{action:<uuid>}`` lines in each behavior instruction, so the
+            read-back config can be sent as is (same as create flow).
 
-            A rejected save is not rolled back. The API removes the current behaviors before it
-            saves the new list, so a failed update can leave the agent with no behaviors. Keep the
+            A rejected save is not rolled back. The API removes the behaviors that are not in the list
+            before it saves the new list, so a failed update can delete them. Keep the
             ``get_ai_agent`` result, and after a failure read the agent again and resend the full list.
 
             Instruction token aliases are normalized before the API call (same rules as

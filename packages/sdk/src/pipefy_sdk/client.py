@@ -1675,7 +1675,8 @@ class PipefyClient:
         ``disabledAt`` on a new agent, and only an update with an active behavior
         clears it, so the update omits ``disabledAt`` unless ``agent_input.disabled_at``
         is set. Placeholder and token prep happen when :class:`CreateAiAgentInput`
-        validates.
+        validates. Behavior ids are cleared, so behaviors read from another agent
+        become new behaviors of this one.
 
         Raises:
             AiAgentConfigureError: The agent was created but the update failed. It
@@ -1690,7 +1691,9 @@ class PipefyClient:
                     name=agent_input.name,
                     repo_uuid=agent_input.repo_uuid,
                     instruction=agent_input.instruction,
-                    behaviors=agent_input.behaviors,
+                    behaviors=[
+                        b.model_copy(update={"id": None}) for b in agent_input.behaviors
+                    ],
                     data_source_ids=agent_input.data_source_ids,
                     disabled_at=agent_input.disabled_at,
                     preserve_disabled_at=False,
