@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0-beta.2] - 2026-12-15
+
+### Added
+
+- **SDK / MCP / CLI `get_pipe`, phase field labels**: each field in `phases[].fields` also returns its `label` and `type`, next to the `id` (slug) and the `internal_id`. A slug keeps the name a field was created with, so a renamed field could not be matched from `get_pipe` without one `get_phase_fields` call per phase. `pipefy pipe get` prints them too.
+- **SDK / MCP / CLI `get_interface_html_guidelines`, organization**: an optional `organization_uuid` (a UUID or a numeric organization id) returns that organization's rules, and `pipefy portal html-interface guidelines` takes it as `--organization-uuid`. An organization can allow more than the defaults, for example `<iframe>` embeds: then `allowedTags` lists `iframe` and the new `embedRule` (`tag`, `attributes`, `urlRule`, `instructions`) says how to write one. Without an organization, or for one that allows nothing extra, the result is the default rules and `embedRule` is null. The call sends `organizationUuid`, which needs an API that supports it: against an API without it, the whole call fails, with or without an organization. The `pipefy-html-interfaces` skill passes the organization and says embeds are allowed when `allowedTags` lists `iframe`, written as `embedRule` says.
+
 ## [0.6.0-beta.1] - 2026-12-11
 
 ### Added

@@ -146,7 +146,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `get_phase_cards_count` | `pipefy phase count` | shipped | Native ``Phase.cards_count`` via ``get_phase``; pair with ``get_phase_cards`` to list. |
 | `get_interface_html` | `pipefy portal html-interface get` | shipped | Interfaces schema; read-only; HTML interface with each `customCode` element's live document. Raises on a grid-layout interface (use `get_portal`). Remote-safe. |
 | `get_phase_fields` | `pipefy field list --phase` | shipped | ``pipefy phase get`` returns the same shape. |
-| `get_pipe` | `pipefy pipe get` | shipped | `phases[].index` and `phases[].cards_count` on workflow phases; `start_form_fields` for start-form intake (start form not in `phases[]`). |
+| `get_pipe` | `pipefy pipe get` | shipped | `phases[].index`, `phases[].cards_count` and `phases[].fields` (each with `id`, `internal_id`, `label` and `type`) on workflow phases; `start_form_fields` for start-form intake (start form not in `phases[]`). |
 | `get_pipe_members` | `pipefy member list` | shipped | — |
 | `get_pipe_relations` | `pipefy relation pipe list` | shipped | — |
 | `get_pipe_report` | `pipefy report-pipe get` | shipped | Reports domain. |
@@ -154,7 +154,7 @@ MCP destructive tools use a two-step `confirmation_token` (see [Destructive oper
 | `get_pipe_report_export` | (poll via `pipefy report-pipe export --format json`) | shipped | Reports + exports. |
 | `get_pipe_report_filterable_fields` | `pipefy report-pipe filterable-fields` | shipped | Reports domain. |
 | `get_interface_repo_fields` | `pipefy portal html-interface repo-fields` | shipped | Interfaces `interfacesRepoStructure`; read-only; a repo's custom fields, each keyed by `uuid` for a data source's `fieldKeys`. Remote-safe. |
-| `get_interface_html_guidelines` | `pipefy portal html-interface guidelines` | shipped | Interfaces schema; read-only; optional `include_design_system`; HTML/CSS authoring rules and data-source filter format for `customCode` content, the same for every organization. Remote-safe. |
+| `get_interface_html_guidelines` | `pipefy portal html-interface guidelines` | shipped | Interfaces schema; read-only; optional `organization_uuid` (UUID or numeric id; that organization's rules, embeds included where it allows them) and `include_design_system`; HTML/CSS authoring rules and data-source filter format for `customCode` content. Remote-safe. |
 | `get_pipe_reports` | `pipefy report-pipe list` | shipped | Reports domain. |
 | `get_portal` | `pipefy portal get` | shipped | Interfaces schema; read-only; includes `published`. |
 | `get_records` | `pipefy card records` | shipped | Lists, counts and filters the cards of a pipe (``--pipe``, ``--where`` JSON filter, ``--search-term``, ``--phase``, ``--order-by`` JSON, ``--include-fields``, ``--first`` 1 to 50 / ``--after``). For a count, pass ``--first 1`` and read ``totalCount``. |
