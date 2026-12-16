@@ -428,7 +428,9 @@ class AiAgentTools:
             update that behavior in place; leave ``id`` out to create a behavior. A behavior whose id
             is not in the list is deleted. An ``id`` that is not on the agent is rejected before any
             change. An action keeps its ``id`` while the agent still has it under that behavior;
-            the SDK drops every other action ``id``. On every update the SDK replaces each action's
+            the SDK drops every other action ``id``. To copy a behavior or an action, leave ``id``
+            out on the copy: one ``id`` on two behaviors, or on two actions of one behavior, is
+            rejected. On every update the SDK replaces each action's
             ``referenceId`` and the ``%{action:<uuid>}`` lines in each behavior instruction, so the
             read-back config can be sent as is (same as create flow).
 

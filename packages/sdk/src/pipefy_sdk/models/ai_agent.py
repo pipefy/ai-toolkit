@@ -530,3 +530,27 @@ class UpdateAiAgentInput(BaseModel):
                 "on each copy."
             )
         return self
+
+    @model_validator(mode="after")
+    def action_ids_must_be_unique_per_behavior(self) -> Self:
+        """Reject one action ``id`` on two actions of a behavior that keeps its ``id``.
+
+        The update would save only one of those actions. A behavior without ``id``
+        is created again, with new actions, so its action ids do not matter.
+        """
+        for behavior in self.behaviors:
+            if behavior.id is None:
+                continue
+            ai_params = (
+                behavior.action_params or AiBehaviorActionParams()
+            ).ai_behavior_params
+            actions = (ai_params.actions_attributes if ai_params else None) or []
+            ids = [a.id for a in actions if a.id and a.id.strip()]
+            duplicates = sorted({i for i in ids if ids.count(i) > 1})
+            if duplicates:
+                raise ValueError(
+                    f"Action id(s) {', '.join(duplicates)} appear on more than one "
+                    f"action of behavior {behavior.id}. Keep the id on the action you "
+                    "update, and leave id out on each copy."
+                )
+        return self
