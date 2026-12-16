@@ -270,6 +270,15 @@ def test_update_ai_agent_input_rejects_one_behavior_id_on_two_behaviors():
         )
 
 
+@pytest.mark.unit
+def test_behavior_input_turns_a_numeric_id_into_a_string():
+    """Some MCP clients send ids as numbers; the id read back is a string."""
+    behavior = minimal_behavior_dict()
+    behavior["id"] = 308123456
+
+    assert BehaviorInput.model_validate(behavior).id == "308123456"
+
+
 def _behavior_with_copied_action(
     behavior_id: str | None, action_id: str = "701"
 ) -> dict:

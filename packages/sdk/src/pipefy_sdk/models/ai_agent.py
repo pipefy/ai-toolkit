@@ -18,7 +18,7 @@ from pipefy_sdk.models.ai_automation import (
     AutomationEventParamsInput,
     FieldMapInput,
 )
-from pipefy_sdk.models.validators import NonBlankStr
+from pipefy_sdk.models.validators import NonBlankStr, PipefyId
 
 ACTION_ID_AI_BEHAVIOR = "ai_behavior"
 MAX_BEHAVIORS = 5
@@ -365,7 +365,7 @@ class BehaviorInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    id: NonBlankStr | None = None
+    id: PipefyId | None = None
     name: NonBlankStr
     event_id: NonBlankStr = Field(alias="eventId")
     action_id: str = Field(default=ACTION_ID_AI_BEHAVIOR, alias="actionId")
