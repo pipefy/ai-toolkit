@@ -54,6 +54,12 @@ _ROLLBACK_RECOVERY_NOTE = (
     "Call get_ai_agent to see what is left, fix the payload, and send the full list again."
 )
 
+_SENT_BEHAVIOR_IDS_NOTE = (
+    "This update sent behavior ids from an earlier get_ai_agent read. "
+    "If the agent changed after that read, call get_ai_agent again and send the "
+    "full list with the ids it returns."
+)
+
 _PAYLOAD_OK_SUFFIX = (
     "\n\nNote: Pre-flight found no field, phase, relation, or actionType problems. "
     "RECORD_NOT_SAVED does not name the cause. "
@@ -517,9 +523,12 @@ class AiAgentTools:
             try:
                 result = await client.update_ai_agent(validated)
             except Exception as exc:  # noqa: BLE001
-                return build_ai_tool_error(
-                    await _describe_update_error(exc, validated.behaviors, client)
+                error_text = await _describe_update_error(
+                    exc, validated.behaviors, client
                 )
+                if any(b.id is not None for b in validated.behaviors):
+                    error_text += "\n\n" + _SENT_BEHAVIOR_IDS_NOTE
+                return build_ai_tool_error(error_text)
 
             return build_update_agent_success(
                 agent_uuid=result["agent_uuid"],
