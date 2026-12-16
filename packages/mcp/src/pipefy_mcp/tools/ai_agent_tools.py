@@ -436,7 +436,9 @@ class AiAgentTools:
             change. An action keeps its ``id`` while the agent still has it under that behavior;
             the SDK drops every other action ``id``. To copy a behavior or an action, leave ``id``
             out on the copy: one ``id`` on two behaviors, or on two actions of one behavior, is
-            rejected. On every update the SDK replaces each action's
+            rejected. On a behavior that keeps its ``id``, leave out ``condition``,
+            ``eventParams``, or ``providerId``, ``systemProviderId`` or ``dataSourceIds`` in
+            ``aiBehaviorParams`` to clear it. On every update the SDK replaces each action's
             ``referenceId`` and the ``%{action:<uuid>}`` lines in each behavior instruction, so the
             read-back config can be sent as is (same as create flow).
 

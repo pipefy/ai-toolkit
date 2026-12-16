@@ -27,6 +27,41 @@ from pipefy_sdk.utils.relay import unwrap_relay_connection_nodes
 _ACTION_PLACEHOLDER_LINE = re.compile(r"[ \t]*(?:%\{action:[^}]+\}[ \t]*)+")
 
 
+# The value a new behavior gets for each field that a caller can clear. A
+# behavior that keeps its id is updated in place, so it keeps the saved value
+# of a field left out of the request.
+_CLEARED_BEHAVIOR_FIELDS: dict[str, Any] = {
+    "condition": {"expressions": [], "expressions_structure": []},
+    "eventParams": None,
+}
+_CLEARED_AI_BEHAVIOR_PARAMS: dict[str, Any] = {
+    "providerId": None,
+    "systemProviderId": None,
+    "dataSourceIds": [],
+}
+
+
+def fill_cleared_fields(behaviors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deep-copy behaviors and give each one that keeps its ``id`` the empty value of each field it leaves out.
+
+    The fields are ``condition``, ``eventParams``, and ``providerId``,
+    ``systemProviderId`` and ``dataSourceIds`` in ``aiBehaviorParams``. Leaving
+    one out then clears it, as it does on a new behavior.
+    """
+    result = [copy.deepcopy(b) for b in behaviors]
+    for behavior in result:
+        if behavior.get("id") is None:
+            continue
+        for key, value in _CLEARED_BEHAVIOR_FIELDS.items():
+            behavior.setdefault(key, copy.deepcopy(value))
+        ai_params = (behavior.get("actionParams") or {}).get("aiBehaviorParams")
+        if ai_params is None:
+            continue
+        for key, value in _CLEARED_AI_BEHAVIOR_PARAMS.items():
+            ai_params.setdefault(key, copy.deepcopy(value))
+    return result
+
+
 def _drop_action_placeholder_lines(instruction: str) -> str:
     return "\n".join(
         line
@@ -209,7 +244,7 @@ class AiAgentService:
             )
 
         behaviors_with_refs = inject_reference_ids(
-            behaviors_raw,
+            fill_cleared_fields(behaviors_raw),
             current_action_ids=current_action_ids_by_behavior(
                 current_behaviors=current_behaviors
             ),

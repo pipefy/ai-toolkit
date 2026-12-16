@@ -342,7 +342,10 @@ class BehaviorInput(BaseModel):
     Optional ``id`` is the behavior id from ``get_ai_agent``. With it, an update changes
     that behavior in place and keeps its id. Without it, the update creates a new behavior.
     An update deletes each behavior of the agent whose id is not in the list. Create
-    ignores ``id``, so behaviors read from another agent can seed a new one.
+    ignores ``id``, so behaviors read from another agent can seed a new one. On a
+    behavior with ``id``, leave out ``condition``, ``eventParams``, or ``providerId``,
+    ``systemProviderId`` or ``dataSourceIds`` in ``aiBehaviorParams`` to clear it, as
+    on a new behavior.
 
     Optional ``actionParams.aiBehaviorParams.capabilitiesAttributes`` is a list of capability
     entries in the canonical shape ``{"capabilityType": "<type>", "enabled": true|false}``.

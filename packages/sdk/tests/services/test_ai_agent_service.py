@@ -27,6 +27,7 @@ from pipefy_sdk.queries.ai_agent_queries import (
 )
 from pipefy_sdk.services.ai_agent_service import (
     AiAgentService,
+    fill_cleared_fields,
     inject_reference_ids,
     resolve_update_disabled_at,
 )
@@ -434,6 +435,85 @@ async def test_update_agent_sends_a_read_behavior_back_intact():
         "Ask for a review, then look the customer up.\n"
         f"%{{action:{review['referenceId']}}}\n%{{action:{lookup['referenceId']}}}"
     )
+
+
+_CLEARED = {
+    "condition": {"expressions": [], "expressions_structure": []},
+    "eventParams": None,
+    "providerId": None,
+    "systemProviderId": None,
+    "dataSourceIds": [],
+}
+
+
+def _clearable_fields(behavior: dict) -> dict:
+    params = behavior["actionParams"]["aiBehaviorParams"]
+    return {
+        key: (behavior if key in ("condition", "eventParams") else params).get(
+            key, "<missing>"
+        )
+        for key in _CLEARED
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_agent_clears_the_fields_a_kept_behavior_leaves_out():
+    """A behavior with id is updated in place, so a field left out is sent empty."""
+    read_behavior = agent_behavior_as_read()
+    service, executor = _create_mock_service(
+        side_effect=[
+            agent_read_response([read_behavior]),
+            {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}},
+        ]
+    )
+    inp = UpdateAiAgentInput(
+        uuid="agent-uuid",
+        name="Agent",
+        repo_uuid="repo-456",
+        behaviors=[read_behavior],
+        preserve_disabled_at=False,
+    )
+
+    await service.update_agent(inp)
+
+    sent = executor.execute_query.call_args[0][1]["agent"]["behaviors"][0]
+    assert _clearable_fields(sent) == _CLEARED
+
+
+@pytest.mark.unit
+def test_fill_cleared_fields_keeps_the_values_a_behavior_sends():
+    """A field the behavior sends is not replaced."""
+    behavior = agent_behavior_as_read()
+    condition = {
+        "expressions": [{"field_address": "1", "operation": "present"}],
+        "expressions_structure": [[0]],
+    }
+    behavior["condition"] = condition
+    behavior["eventParams"] = {"to_phase_id": "9"}
+    params = behavior["actionParams"]["aiBehaviorParams"]
+    params.update(providerId="p-1", systemProviderId="s-1", dataSourceIds=["kb-1"])
+
+    (filled,) = fill_cleared_fields([behavior])
+
+    assert _clearable_fields(filled) == {
+        "condition": condition,
+        "eventParams": {"to_phase_id": "9"},
+        "providerId": "p-1",
+        "systemProviderId": "s-1",
+        "dataSourceIds": ["kb-1"],
+    }
+
+
+@pytest.mark.unit
+def test_fill_cleared_fields_leaves_a_new_behavior_as_it_is():
+    """A behavior without id is created, so it already starts empty."""
+    behavior = agent_behavior_as_read()
+    del behavior["id"]
+
+    (filled,) = fill_cleared_fields([behavior])
+
+    assert filled == behavior
 
 
 @pytest.mark.unit
