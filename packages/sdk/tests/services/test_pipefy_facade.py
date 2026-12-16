@@ -790,6 +790,82 @@ async def test_pipefy_client_ai_agent_write_methods_delegate_to_ai_agent_service
     )
 
 
+def _update_client() -> tuple[PipefyClient, AsyncMock]:
+    ai_agent_service = AsyncMock()
+    ai_agent_service.update_agent = AsyncMock(
+        return_value={"agent_uuid": "agent-1", "message": "updated"}
+    )
+    client = PipefyClient.__new__(PipefyClient)
+    client._ai_agent_service = ai_agent_service
+    return client, ai_agent_service
+
+
+def _update_input_with_ids() -> Any:
+    """An update whose one behavior has id 308 and one action with id 701."""
+    from _shared.ai_agent_test_payloads import minimal_behavior_dict
+
+    from pipefy_sdk.models.ai_agent import UpdateAiAgentInput
+
+    behavior = minimal_behavior_dict(name="b", event_id="evt", behavior_id="308")
+    behavior["actionParams"]["aiBehaviorParams"]["actionsAttributes"][0]["id"] = "701"
+    return UpdateAiAgentInput(
+        uuid="agent-1", name="n", repo_uuid="repo-1", behaviors=[behavior]
+    )
+
+
+def _actions(behavior: Any) -> list[Any]:
+    return behavior.action_params.ai_behavior_params.actions_attributes
+
+
+def _append_behavior_copy(agent_input: Any, **update: Any) -> None:
+    original = agent_input.behaviors[0]
+    agent_input.behaviors.append(original.model_copy(update={"name": "copy", **update}))
+
+
+def _append_action_copy(agent_input: Any, **update: Any) -> None:
+    actions = _actions(agent_input.behaviors[0])
+    actions.append(actions[0].model_copy(update={"name": "copy", **update}))
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("append_copy", "duplicate_id"),
+    [(_append_behavior_copy, "308"), (_append_action_copy, "701")],
+    ids=["behavior", "action"],
+)
+async def test_update_ai_agent_rejects_a_copy_added_after_the_input_was_built(
+    append_copy: Any, duplicate_id: str
+):
+    """A copy that keeps the original's id, added after validation, is still caught."""
+    from pydantic import ValidationError
+
+    client, service = _update_client()
+    agent_input = _update_input_with_ids()
+    append_copy(agent_input)
+
+    with pytest.raises(ValidationError, match=duplicate_id):
+        await client.update_ai_agent(agent_input)
+
+    service.update_agent.assert_not_awaited()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_ai_agent_sends_copies_added_without_ids():
+    """Copies without id, added after validation, go to the service."""
+    client, service = _update_client()
+    agent_input = _update_input_with_ids()
+    _append_action_copy(agent_input, id=None)
+    _append_behavior_copy(agent_input, id=None)
+
+    await client.update_ai_agent(agent_input)
+
+    forwarded = service.update_agent.await_args.args[0]
+    assert [b.id for b in forwarded.behaviors] == ["308", None]
+    assert [a.id for a in _actions(forwarded.behaviors[0])] == ["701", None]
+
+
 def _create_chain_client(
     *, created_disabled_at: str | None, update_error: Exception | None = None
 ) -> tuple[PipefyClient, AsyncMock]:

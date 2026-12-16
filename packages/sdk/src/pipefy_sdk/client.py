@@ -1719,7 +1719,14 @@ class PipefyClient:
         populates ``referencedFieldIds`` before calling the service, so
         callers do not need to remember the prep step. Placeholder and token
         prep happen when :class:`UpdateAiAgentInput` validates.
+
+        The behavior and action ids are checked again first, so a behavior or
+        action added to ``agent_input`` after it was built cannot overwrite
+        another one that has the same id.
         """
+        # Validated behaviors are never expanded again, so this repeats only
+        # the checks on the whole input, such as the duplicate-id checks.
+        agent_input = UpdateAiAgentInput.model_validate(agent_input)
         raw_behaviors = [b.model_dump(by_alias=True) for b in agent_input.behaviors]
         resolved_dicts = await resolve_and_populate_field_refs(self, raw_behaviors)
         resolved_behaviors = [BehaviorInput.model_validate(d) for d in resolved_dicts]
