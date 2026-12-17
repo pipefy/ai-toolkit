@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0-beta.3] - 2026-12-17
+
 ### Fixed
 
 - **SDK / MCP / CLI `update_ai_agent`, behavior ids**: an update dropped the `id` of each behavior. Pipefy then deleted every behavior of the agent and created each one again with a new id. A behavior now keeps the `id` that `get_ai_agent` returns, and the update changes that behavior in place. A behavior without `id` is created, and a behavior whose id is not in the list is deleted, as before. An action keeps its `id` while the agent still has it under that behavior. On a behavior that keeps its `id`, a field that the caller leaves out is cleared: `condition`, `eventParams`, and `providerId`, `systemProviderId` and `dataSourceIds` in `aiBehaviorParams`. Before any change, the SDK rejects a behavior id that is not on the agent. It also rejects one behavior id on two behaviors, and one action id on two actions of a behavior that keeps its `id`. `create_ai_agent` and `pipefy agent create` drop behavior ids, so behaviors read from another agent become new behaviors. If an update with behavior ids fails, the MCP tool error tells the caller to call `get_ai_agent` again and send the ids it returns.
