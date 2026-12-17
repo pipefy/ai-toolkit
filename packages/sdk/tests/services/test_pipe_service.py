@@ -71,6 +71,15 @@ def test_get_pipe_query_selects_index_on_phases():
 
 
 @pytest.mark.unit
+def test_get_pipe_query_selects_done_on_phases():
+    """A caller reads ``done`` back to confirm that a phase became final."""
+    pipe = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
+    phases = next(s for s in pipe.selection_set.selections if s.name.value == "phases")
+    names = {s.name.value for s in phases.selection_set.selections}
+    assert "done" in names
+
+
+@pytest.mark.unit
 def test_get_pipe_query_selects_label_and_type_on_phase_fields():
     """A field's slug keeps its first name after a rename, so callers need the label."""
     pipe = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
