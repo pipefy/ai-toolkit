@@ -1,5 +1,5 @@
 {
-  "active": null,
+  "active": "v0.6.0-beta.3",
   "releases": {
     "v0.5.9-beta.1": {
       "build_started": true,
@@ -63,6 +63,21 @@
       "release_id": 483284413,
       "run_id": 49552722105,
       "tag": "v0.6.0-beta.2"
+    },
+    "v0.6.0-beta.3": {
+      "build_started": false,
+      "candidate": "8129bed95304cce6879587b0a24f4c4aaa905901",
+      "expected_main": "768a587d25495d0d398674057cb26ef7d70fa626",
+      "kind": "normal",
+      "manifest": {},
+      "phase": "candidate",
+      "pr": 0,
+      "previous_source": "4b7180441fc4327b6ef8c549b6e7718eda476e5e",
+      "promotion": "",
+      "reason": "",
+      "release_id": 0,
+      "run_id": 0,
+      "tag": "v0.6.0-beta.3"
     }
   },
   "schema": 1
