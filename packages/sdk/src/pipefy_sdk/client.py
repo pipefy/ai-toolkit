@@ -1675,7 +1675,8 @@ class PipefyClient:
         ``disabledAt`` on a new agent, and only an update with an active behavior
         clears it, so the update omits ``disabledAt`` unless ``agent_input.disabled_at``
         is set. Placeholder and token prep happen when :class:`CreateAiAgentInput`
-        validates.
+        validates. Behavior ids are cleared, so behaviors read from another agent
+        become new behaviors of this one.
 
         Raises:
             AiAgentConfigureError: The agent was created but the update failed. It
@@ -1690,7 +1691,9 @@ class PipefyClient:
                     name=agent_input.name,
                     repo_uuid=agent_input.repo_uuid,
                     instruction=agent_input.instruction,
-                    behaviors=agent_input.behaviors,
+                    behaviors=[
+                        b.model_copy(update={"id": None}) for b in agent_input.behaviors
+                    ],
                     data_source_ids=agent_input.data_source_ids,
                     disabled_at=agent_input.disabled_at,
                     preserve_disabled_at=False,
@@ -1716,7 +1719,14 @@ class PipefyClient:
         populates ``referencedFieldIds`` before calling the service, so
         callers do not need to remember the prep step. Placeholder and token
         prep happen when :class:`UpdateAiAgentInput` validates.
+
+        The behavior and action ids are checked again first, so a behavior or
+        action added to ``agent_input`` after it was built cannot overwrite
+        another one that has the same id.
         """
+        # Validated behaviors are never expanded again, so this repeats only
+        # the checks on the whole input, such as the duplicate-id checks.
+        agent_input = UpdateAiAgentInput.model_validate(agent_input)
         raw_behaviors = [b.model_dump(by_alias=True) for b in agent_input.behaviors]
         resolved_dicts = await resolve_and_populate_field_refs(self, raw_behaviors)
         resolved_behaviors = [BehaviorInput.model_validate(d) for d in resolved_dicts]
