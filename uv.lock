@@ -1237,7 +1237,7 @@ dev = [
 
 [[package]]
 name = "pipefy-workspace"
-version = "0.6.0b2"
+version = "0.6.0b3"
 source = { virtual = "." }
 
 [package.dev-dependencies]
