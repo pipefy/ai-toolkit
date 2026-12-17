@@ -76,7 +76,7 @@
         "pipefy_infra-0.6.0b3-py3-none-any.whl": "aeef2cbc2ffc71757b2d9b2541d941f835eb5e53023003da748c5582366ba3f3",
         "pipefy_mcp_server-0.6.0b3-py3-none-any.whl": "018137cbc39c91b4014c3c2fd37c5ea47315c2e52d47e73ecf875c5917f75102"
       },
-      "phase": "built",
+      "phase": "publishing",
       "pr": 901,
       "previous_source": "4b7180441fc4327b6ef8c549b6e7718eda476e5e",
       "promotion": "",
