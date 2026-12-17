@@ -16,7 +16,7 @@ CLI: `pipefy pipe create "Customer Onboarding" --org 300123456 --phases '[{"name
 
 | Operation | CLI |
 |---|---|
-| `get_pipe` | `pipefy phase get <id>` |
+| `get_pipe` | `pipefy pipe get <pipe_id> --json` |
 | `create_phase` | `pipefy phase create` |
 | `update_phase` | `pipefy phase update <id>` |
 | `delete_phase` | `pipefy phase delete <id>` |
