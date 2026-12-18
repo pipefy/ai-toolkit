@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0-beta.4] - 2026-12-18
+
 ### Added
 
 - **SDK / MCP / CLI `get_pipe`, final phases**: each phase in `phases[]` also returns `done`, which is `true` for a final phase. After `update_phase` with `done`, a caller can read the pipe again and confirm the change. `pipefy pipe get` prints it too.
