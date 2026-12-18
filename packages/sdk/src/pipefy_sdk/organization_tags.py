@@ -13,14 +13,27 @@ from pipefy_sdk.exceptions import PipefyError
 from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
 
 
-class TagResourceType(str, Enum):
+class _TagEnum(str, Enum):
+    """Tag values ignore case and surrounding spaces."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        if isinstance(value, str):
+            normalized = value.strip().casefold()
+            for member in cls:
+                if member.value == normalized:
+                    return member
+        return None
+
+
+class TagResourceType(_TagEnum):
     """The resources that take tags, spelled as ``TagResourceTypeEnum``."""
 
     PIPE = "pipe"
     DATABASE = "database"
 
 
-class TagOperation(str, Enum):
+class TagOperation(_TagEnum):
     """``add`` puts tags on a resource. ``remove`` takes them off."""
 
     ADD = "add"
@@ -58,7 +71,7 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
         ValueError: ``raw`` is not ``pipe`` or ``database``.
     """
     try:
-        return TagResourceType(raw.strip().casefold())
+        return TagResourceType(raw)
     except ValueError:
         raise ValueError(
             f"resource_type must be 'pipe' or 'database': received {raw!r}. "
@@ -67,16 +80,16 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
 
 
 def parse_tag_operation(raw: str) -> TagOperation:
-    """Parse ``ADD`` or ``REMOVE``. Case and surrounding spaces do not count.
+    """Parse ``add`` or ``remove``. Case and surrounding spaces do not count.
 
     Raises:
-        ValueError: ``raw`` is not ``ADD`` or ``REMOVE``.
+        ValueError: ``raw`` is not ``add`` or ``remove``.
     """
     try:
-        return TagOperation(raw.strip().casefold())
+        return TagOperation(raw)
     except ValueError:
         raise ValueError(
-            f"operation must be 'ADD' or 'REMOVE': received {raw!r}"
+            f"operation must be 'add' or 'remove': received {raw!r}"
         ) from None
 
 
@@ -160,7 +173,7 @@ class ResourceTagsChange(_TagInput):
 
         Raises:
             ValueError: A value has the wrong form: see :meth:`TaggedResource.parse`,
-                an operation other than ``ADD`` or ``REMOVE``, or an empty or
+                an operation other than ``add`` or ``remove``, or an empty or
                 blank tag UUID.
         """
         return cls._build(
