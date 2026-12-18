@@ -1,5 +1,5 @@
 {
-  "active": "v0.6.0-beta.4",
+  "active": null,
   "releases": {
     "v0.5.9-beta.1": {
       "build_started": true,
@@ -97,7 +97,7 @@
         "pipefy_infra-0.6.0b4-py3-none-any.whl": "9b2ff8e557b2af0257231d407fe64f1d10f66b7264576943b243f783a0a88158",
         "pipefy_mcp_server-0.6.0b4-py3-none-any.whl": "ee01997f80d0b41c021b976fe621d94aa0d91a8cb13c5d9786af3c7f4270c02a"
       },
-      "phase": "published",
+      "phase": "complete",
       "pr": 905,
       "previous_source": "8129bed95304cce6879587b0a24f4c4aaa905901",
       "promotion": "910997d1719570ef70e5b61a2482ec3a750a8ccf",
