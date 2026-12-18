@@ -4,7 +4,7 @@ Use the shared domain workflow in `SKILL.md`; apply the following controls only 
 
 | Operation | CLI |
 |---|---|
-| `get_pipe` | `pipefy pipe get <id>` |
+| `get_pipe` | `pipefy pipe get <pipe_id>` |
 | `search_pipes` | `pipefy pipe list` |
 | `create_pipe` | `pipefy pipe create` |
 | `update_pipe` | `pipefy pipe update <id>` |
@@ -16,7 +16,7 @@ CLI: `pipefy pipe create "Customer Onboarding" --org 300123456 --phases '[{"name
 
 | Operation | CLI |
 |---|---|
-| `get_pipe` | `pipefy pipe get <pipe_id> --json` |
+| `get_pipe` | `pipefy pipe get <pipe_id>` |
 | `create_phase` | `pipefy phase create` |
 | `update_phase` | `pipefy phase update <id>` |
 | `delete_phase` | `pipefy phase delete <id>` |
