@@ -90,7 +90,13 @@
       "candidate": "54c071da18cfade6ab3e9e9e3772f70120011695",
       "expected_main": "95aab57bf53f75d64b15bfc5a2f76b8538674891",
       "kind": "normal",
-      "manifest": {},
+      "manifest": {
+        "pipefy-0.6.0b4-py3-none-any.whl": "6223b19f9c448f8dba3f3cdd5683d21ee305fcf27a5b5ca77aa44cd37ffca00d",
+        "pipefy_auth-0.6.0b4-py3-none-any.whl": "312fc837d8ca9fbce748f96141b861b6aff13fd192ac8626e97f46e6faee0805",
+        "pipefy_cli-0.6.0b4-py3-none-any.whl": "196bf9e300c09d13fe06b69ea8083d554492ddb3dea67775a72b60f9c74db4b7",
+        "pipefy_infra-0.6.0b4-py3-none-any.whl": "9b2ff8e557b2af0257231d407fe64f1d10f66b7264576943b243f783a0a88158",
+        "pipefy_mcp_server-0.6.0b4-py3-none-any.whl": "ee01997f80d0b41c021b976fe621d94aa0d91a8cb13c5d9786af3c7f4270c02a"
+      },
       "phase": "candidate",
       "pr": 905,
       "previous_source": "8129bed95304cce6879587b0a24f4c4aaa905901",
