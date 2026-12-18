@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI `get_pipe`, final phases**: each phase in `phases[]` also returns `done`, which is `true` for a final phase. After `update_phase` with `done`, a caller can read the pipe again and confirm the change. `pipefy pipe get` prints it too.
+
 ### Changed
 
 - **SDK tag inputs, Pydantic models**: `NewTag`, `TagUpdate`, `TaggedResource` and `ResourceTagsChange` are frozen Pydantic models. A caller can build one from JSON data with `model_validate` and read its JSON schema with `model_json_schema`. A schema refuses unknown keys, and `operation` and `resource_type` take the lower case values `add`, `remove`, `pipe` and `database`. Build a model with keyword arguments or with `parse()`, because positional arguments no longer work. A direct build or `model_validate` with a value that breaks a rule raises `pydantic.ValidationError`, a `ValueError` whose text contains the message of the rule. When a value breaks a rule, `parse()` still raises a plain `ValueError` with only that message. `parse()` removes the spaces around the tag UUIDs and the tag category UUIDs. `model_validate` and a direct build keep those spaces. Send each UUID exactly as `get_tags` returns it.

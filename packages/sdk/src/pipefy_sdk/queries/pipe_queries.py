@@ -15,6 +15,7 @@ GET_PIPE_QUERY = gql(
                 name
                 index
                 cards_count
+                done
                 fields {
                     id
                     internal_id
