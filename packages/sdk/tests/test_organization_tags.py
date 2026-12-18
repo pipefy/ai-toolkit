@@ -39,6 +39,12 @@ def _created_tag(category_uuid, category_name="Finance"):
 
 
 @pytest.mark.unit
+def test_tag_enums_ignore_case_and_spaces():
+    assert TagOperation(" ADD ") is TagOperation.ADD
+    assert TagResourceType(" Database ") is TagResourceType.DATABASE
+
+
+@pytest.mark.unit
 def test_tagged_resource_parse_normalizes_type_and_uuid():
     resource = TaggedResource.parse(" Database ", f" {PIPE_UUID} ")
     assert resource == TaggedResource(
@@ -206,7 +212,7 @@ def test_parse_error_shows_the_blank_value_as_received(parse_blank):
     [
         (
             TaggedResource,
-            {"resource_type": "database", "resource_uuid": PIPE_UUID},
+            {"resource_type": "Database", "resource_uuid": PIPE_UUID},
             TaggedResource.parse("database", PIPE_UUID),
         ),
         (
@@ -247,6 +253,14 @@ def test_tag_models_ignore_case_and_spaces_in_json_enum_values():
 
     assert change.resource.resource_type is TagResourceType.DATABASE
     assert change.operation is TagOperation.ADD
+
+
+@pytest.mark.unit
+def test_resource_tags_schema_lists_only_lowercase_enum_values():
+    definitions = ResourceTagsChange.model_json_schema()["$defs"]
+
+    assert set(definitions["TagOperation"]["enum"]) == {"add", "remove"}
+    assert set(definitions["TagResourceType"]["enum"]) == {"pipe", "database"}
 
 
 @pytest.mark.unit

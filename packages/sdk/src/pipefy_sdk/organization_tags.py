@@ -5,28 +5,35 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 from enum import Enum
-from typing import Annotated, Any, ClassVar, Self
+from typing import Any, ClassVar, Self
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    ValidationError,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from pipefy_sdk.exceptions import PipefyError
 from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
 
 
-class TagResourceType(str, Enum):
+class _TagEnum(str, Enum):
+    """Tag values ignore case and surrounding spaces."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        if isinstance(value, str):
+            normalized = value.strip().casefold()
+            for member in cls:
+                if member.value == normalized:
+                    return member
+        return None
+
+
+class TagResourceType(_TagEnum):
     """The resources that take tags, spelled as ``TagResourceTypeEnum``."""
 
     PIPE = "pipe"
     DATABASE = "database"
 
 
-class TagOperation(str, Enum):
+class TagOperation(_TagEnum):
     """``add`` puts tags on a resource. ``remove`` takes them off."""
 
     ADD = "add"
@@ -38,12 +45,6 @@ class TagOperation(str, Enum):
         if self is TagOperation.ADD:
             return "addTagsToResource"
         return "removeTagsFromResource"
-
-
-def _normalize_tag_enum(raw: object) -> object:
-    if isinstance(raw, (TagOperation, TagResourceType)):
-        return raw
-    return raw.strip().casefold() if isinstance(raw, str) else raw
 
 
 def _strip_unless_blank(raw: str) -> str:
@@ -70,7 +71,7 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
         ValueError: ``raw`` is not ``pipe`` or ``database``.
     """
     try:
-        return TagResourceType(_normalize_tag_enum(raw))
+        return TagResourceType(raw)
     except ValueError:
         raise ValueError(
             f"resource_type must be 'pipe' or 'database': received {raw!r}. "
@@ -85,7 +86,7 @@ def parse_tag_operation(raw: str) -> TagOperation:
         ValueError: ``raw`` is not ``add`` or ``remove``.
     """
     try:
-        return TagOperation(_normalize_tag_enum(raw))
+        return TagOperation(raw)
     except ValueError:
         raise ValueError(
             f"operation must be 'add' or 'remove': received {raw!r}"
@@ -110,7 +111,7 @@ class _TagInput(BaseModel):
 class TaggedResource(_TagInput):
     """A pipe or a database table, addressed by its UUID."""
 
-    resource_type: Annotated[TagResourceType, BeforeValidator(_normalize_tag_enum)]
+    resource_type: TagResourceType
     resource_uuid: str
 
     @model_validator(mode="after")
@@ -142,7 +143,7 @@ class ResourceTagsChange(_TagInput):
     """Tags to add to one resource or to remove from it."""
 
     resource: TaggedResource
-    operation: Annotated[TagOperation, BeforeValidator(_normalize_tag_enum)]
+    operation: TagOperation
     tag_uuids: tuple[str, ...]
 
     @model_validator(mode="after")
