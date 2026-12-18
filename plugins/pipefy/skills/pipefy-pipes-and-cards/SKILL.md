@@ -218,13 +218,15 @@ Organization tags mark a whole pipe or database table. A label marks a card. Eac
 | `get_resource_tags` | Yes | List every tag of the organization for one pipe. The tags on the pipe have `onResource: true`. |
 | `create_tag` | No | Create a tag in the organization. |
 | `update_tag` | No | Change the name, description, category, or member visibility of a tag. |
-| `update_resource_tags` | No | Add tags to a pipe or remove tags from it, with `operation` ADD or REMOVE. |
+| `update_resource_tags` | No | Add tags to a pipe or remove tags from it. Use `add` or `remove` for `operation`. |
 
 Address a pipe with `resource_type="pipe"` and its UUID: the `uuid` field of `get_pipe`, not the numeric `id`. Tag UUIDs come from `get_tags`.
 
-Operation: `update_resource_tags(resource_type="pipe", resource_uuid="<pipe_uuid>", operation="ADD", tag_uuids=["<tag_uuid>"])`
+Operation: `update_resource_tags(resource_type="pipe", resource_uuid="<pipe_uuid>", operation="add", tag_uuids=["<tag_uuid>"])`
 
-`update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the pipe. REMOVE takes the tag off the pipe, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the pipe. To see the tags on the pipe, read `get_resource_tags` again.
+In the SDK, pass the same arguments to `ResourceTagsChange.parse()`. For `ResourceTagsChange.model_validate()`, put `resource_type` and `resource_uuid` under `resource`.
+
+`add` and `remove` change only the tags in `tag_uuids`. Other tags stay on the resource. `remove` keeps the tag in the organization. In the result, `tags` lists the tags that the call added or removed. Read `get_resource_tags` to see which tags remain on the resource.
 
 No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails with code `TAG_CATEGORY_MISMATCH`, the API created the tag in another category. Do not create the tag again: change its category with `update_tag`. The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin.
 

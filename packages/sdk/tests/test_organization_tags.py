@@ -76,7 +76,7 @@ def test_change_parse_normalizes_operation_and_tag_uuids():
 
 @pytest.mark.unit
 def test_change_parse_rejects_unknown_operation():
-    with pytest.raises(ValueError, match=r"'ADD' or 'REMOVE'.*'replace'"):
+    with pytest.raises(ValueError, match=r"'add' or 'remove'.*'replace'"):
         ResourceTagsChange.parse(
             resource_type="pipe",
             resource_uuid=PIPE_UUID,
@@ -233,6 +233,20 @@ def test_parse_error_shows_the_blank_value_as_received(parse_blank):
 def test_tag_input_builds_from_json_data(model, data, expected):
     assert model.model_validate(data) == expected
     assert model.model_json_schema()["additionalProperties"] is False
+
+
+@pytest.mark.unit
+def test_tag_models_ignore_case_and_spaces_in_json_enum_values():
+    change = ResourceTagsChange.model_validate(
+        {
+            "resource": {"resource_type": " Database ", "resource_uuid": PIPE_UUID},
+            "operation": " ADD ",
+            "tag_uuids": [TAG_UUID],
+        }
+    )
+
+    assert change.resource.resource_type is TagResourceType.DATABASE
+    assert change.operation is TagOperation.ADD
 
 
 @pytest.mark.unit

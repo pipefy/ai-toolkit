@@ -5,9 +5,15 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 from enum import Enum
-from typing import Any, ClassVar, Self
+from typing import Annotated, Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    ValidationError,
+    model_validator,
+)
 
 from pipefy_sdk.exceptions import PipefyError
 from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
@@ -34,6 +40,12 @@ class TagOperation(str, Enum):
         return "removeTagsFromResource"
 
 
+def _normalize_tag_enum(raw: object) -> object:
+    if isinstance(raw, (TagOperation, TagResourceType)):
+        return raw
+    return raw.strip().casefold() if isinstance(raw, str) else raw
+
+
 def _strip_unless_blank(raw: str) -> str:
     # A blank value stays as the caller sent it, so the error can show it.
     return raw.strip() or raw
@@ -58,7 +70,7 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
         ValueError: ``raw`` is not ``pipe`` or ``database``.
     """
     try:
-        return TagResourceType(raw.strip().casefold())
+        return TagResourceType(_normalize_tag_enum(raw))
     except ValueError:
         raise ValueError(
             f"resource_type must be 'pipe' or 'database': received {raw!r}. "
@@ -67,16 +79,16 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
 
 
 def parse_tag_operation(raw: str) -> TagOperation:
-    """Parse ``ADD`` or ``REMOVE``. Case and surrounding spaces do not count.
+    """Parse ``add`` or ``remove``. Case and surrounding spaces do not count.
 
     Raises:
-        ValueError: ``raw`` is not ``ADD`` or ``REMOVE``.
+        ValueError: ``raw`` is not ``add`` or ``remove``.
     """
     try:
-        return TagOperation(raw.strip().casefold())
+        return TagOperation(_normalize_tag_enum(raw))
     except ValueError:
         raise ValueError(
-            f"operation must be 'ADD' or 'REMOVE': received {raw!r}"
+            f"operation must be 'add' or 'remove': received {raw!r}"
         ) from None
 
 
@@ -98,7 +110,7 @@ class _TagInput(BaseModel):
 class TaggedResource(_TagInput):
     """A pipe or a database table, addressed by its UUID."""
 
-    resource_type: TagResourceType
+    resource_type: Annotated[TagResourceType, BeforeValidator(_normalize_tag_enum)]
     resource_uuid: str
 
     @model_validator(mode="after")
@@ -130,7 +142,7 @@ class ResourceTagsChange(_TagInput):
     """Tags to add to one resource or to remove from it."""
 
     resource: TaggedResource
-    operation: TagOperation
+    operation: Annotated[TagOperation, BeforeValidator(_normalize_tag_enum)]
     tag_uuids: tuple[str, ...]
 
     @model_validator(mode="after")
@@ -160,7 +172,7 @@ class ResourceTagsChange(_TagInput):
 
         Raises:
             ValueError: A value has the wrong form: see :meth:`TaggedResource.parse`,
-                an operation other than ``ADD`` or ``REMOVE``, or an empty or
+                an operation other than ``add`` or ``remove``, or an empty or
                 blank tag UUID.
         """
         return cls._build(

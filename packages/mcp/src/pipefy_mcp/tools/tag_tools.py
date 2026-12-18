@@ -41,7 +41,7 @@ def _canonical_resource_type(raw: object) -> object:
 def _canonical_operation(raw: object) -> object:
     if not isinstance(raw, str):
         return raw
-    return parse_tag_operation(raw).name
+    return parse_tag_operation(raw).value
 
 
 # Literal lists the values in the schema. The validator first strips spaces and fixes case.
@@ -49,7 +49,7 @@ _TagResourceTypeArg = Annotated[
     Literal["pipe", "database"], BeforeValidator(_canonical_resource_type)
 ]
 _TagOperationArg = Annotated[
-    Literal["ADD", "REMOVE"], BeforeValidator(_canonical_operation)
+    Literal["add", "remove", "ADD", "REMOVE"], BeforeValidator(_canonical_operation)
 ]
 
 
@@ -268,11 +268,10 @@ class TagTools:
         ) -> dict[str, Any]:
             """Add tags to a pipe or database table, or remove tags from it.
 
-            `ADD` and `REMOVE` change only the tags in `tag_uuids`. Other tags
-            on the resource stay. `REMOVE` takes a tag off the resource and does
-            not delete the tag. In the result, `tags` lists the tags that the
-            call added or removed, not the tags that stay on the resource: read
-            those with `get_resource_tags`.
+            `add` and `remove` change only the tags in `tag_uuids`. Other tags
+            stay on the resource. `remove` keeps the tag in the organization.
+            In the result, `tags` lists the tags that the call added or removed.
+            Read `get_resource_tags` to see which tags remain on the resource.
 
             When the API reports `success: false` or errors, the tool returns
             an error with code `RESOURCE_TAGS_NOT_UPDATED`. `error.details`
@@ -287,7 +286,7 @@ class TagTools:
                 resource_uuid: UUID of the pipe or table, not its numeric ID.
                     Discover via: `get_pipe` (field `uuid`) for a pipe, or
                     `get_table` (field `uuid`) for a table.
-                operation: `ADD` or `REMOVE`. Case and surrounding spaces do
+                operation: `add` or `remove`. Case and surrounding spaces do
                     not matter.
                 tag_uuids: UUIDs of the tags, at least one. Discover via:
                     `get_tags`.
