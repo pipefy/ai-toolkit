@@ -227,7 +227,7 @@ async def test_create_tag_sends_name_and_category(
     )
 
     mock_tag_client.create_tag.assert_awaited_once_with(
-        ORG_UUID, NewTag("Finance", tag_category_uuid="c1")
+        ORG_UUID, NewTag(name="Finance", tag_category_uuid="c1")
     )
     assert extract_payload(result)["data"] == {"createTag": tag}
 
