@@ -86,7 +86,7 @@
       "tag": "v0.6.0-beta.3"
     },
     "v0.6.0-beta.4": {
-      "build_started": false,
+      "build_started": true,
       "candidate": "54c071da18cfade6ab3e9e9e3772f70120011695",
       "expected_main": "95aab57bf53f75d64b15bfc5a2f76b8538674891",
       "kind": "normal",
