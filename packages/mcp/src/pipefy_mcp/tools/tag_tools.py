@@ -44,10 +44,10 @@ def _canonical_operation(raw: object) -> object:
     return parse_tag_operation(raw).value
 
 
-# Literal lists the values in the schema. The validator first strips spaces and fixes case.
 _TagResourceTypeArg = Annotated[
     Literal["pipe", "database"], BeforeValidator(_canonical_resource_type)
 ]
+# Keep uppercase operations for clients that validate arguments before the call.
 _TagOperationArg = Annotated[
     Literal["add", "remove", "ADD", "REMOVE"], BeforeValidator(_canonical_operation)
 ]

@@ -224,9 +224,9 @@ Address a pipe with `resource_type="pipe"` and its UUID: the `uuid` field of `ge
 
 Operation: `update_resource_tags(resource_type="pipe", resource_uuid="<pipe_uuid>", operation="add", tag_uuids=["<tag_uuid>"])`
 
-In the SDK, pass the same arguments to `ResourceTagsChange.parse()`. For `ResourceTagsChange.model_validate()`, put `resource_type` and `resource_uuid` under `resource`.
+In the SDK, put `resource_type` and `resource_uuid` under `resource` for `ResourceTagsChange.model_validate()`.
 
-`add` and `remove` change only the tags in `tag_uuids`. Other tags stay on the resource. `remove` keeps the tag in the organization. In the result, `tags` lists the tags that the call added or removed. Read `get_resource_tags` to see which tags remain on the resource.
+`add` and `remove` change only the tags in `tag_uuids`. Other tags stay on the pipe. `remove` keeps the tag in the organization. In the result, `tags` lists the tags that the call added or removed. Read `get_resource_tags` to see which tags remain on the pipe.
 
 No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails with code `TAG_CATEGORY_MISMATCH`, the API created the tag in another category. Do not create the tag again: change its category with `update_tag`. The API can return `Permission denied` to a caller that has no role on the pipe, also when the caller is an organization admin.
 
