@@ -9,6 +9,7 @@ from _shared.ai_agent_test_payloads import minimal_behavior_dict
 from _shared.fixture_ids import EXAMPLE_PIPE_ID
 
 from pipefy_sdk import PipefyClient
+from pipefy_sdk.models.ai_agent import MAX_BEHAVIORS
 
 FIELD_ID = "900000001"
 
@@ -145,3 +146,134 @@ async def test_validate_ai_automation_prompt_pipe_read_failure_returns_error_onl
         "valid": False,
         "error": "Failed to fetch pipe 1: denied",
     }
+
+
+def _save_models_accept(behaviors: list[dict]) -> bool:
+    """True when both agent save models accept this behavior list."""
+    from pydantic import ValidationError
+
+    from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
+
+    for model, extra in (
+        (CreateAiAgentInput, {}),
+        (UpdateAiAgentInput, {"uuid": "agent-uuid-1"}),
+    ):
+        try:
+            model.model_validate(
+                {
+                    "name": "Agent",
+                    "repo_uuid": "pipe-uuid-1",
+                    "instruction": "Do the thing.",
+                    "behaviors": behaviors,
+                    **extra,
+                }
+            )
+        except ValidationError:
+            return False
+    return True
+
+
+def _behaviors(count: int) -> list[dict]:
+    return [
+        minimal_behavior_dict(name=f"B{i}", pipe_id=EXAMPLE_PIPE_ID, field_id=FIELD_ID)
+        for i in range(count)
+    ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("count", [0, 1, 5, 6])
+async def test_validate_ai_agent_behaviors_agrees_with_the_save_bounds(
+    facade_client: PipefyClient, count: int
+):
+    """Pre-flight must not approve a list length that create/update then reject."""
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, _behaviors(count)
+    )
+
+    assert result["valid"] is _save_models_accept(_behaviors(count))
+
+
+@pytest.mark.anyio
+async def test_validate_ai_agent_behaviors_reports_an_empty_behavior_list(
+    facade_client: PipefyClient,
+):
+    result = await facade_client.validate_ai_agent_behaviors(EXAMPLE_PIPE_ID, [])
+
+    assert result["success"] is True
+    assert result["valid"] is False
+    assert any("at least 1 behavior" in p for p in result["problems"])
+
+
+@pytest.mark.anyio
+async def test_validate_ai_agent_behaviors_reports_too_many_behaviors(
+    facade_client: PipefyClient,
+):
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, _behaviors(MAX_BEHAVIORS + 1)
+    )
+
+    assert result["success"] is True
+    assert result["valid"] is False
+    assert any(str(MAX_BEHAVIORS) in p for p in result["problems"])
+
+
+def _field_updated_behavior(trigger_field_ids: list[str], output_field_id: str) -> dict:
+    behavior = minimal_behavior_dict(pipe_id=EXAMPLE_PIPE_ID, field_id=output_field_id)
+    behavior["event_id"] = "field_updated"
+    behavior["eventParams"] = {"triggerFieldIds": trigger_field_ids}
+    return behavior
+
+
+@pytest.mark.anyio
+async def test_validate_ai_agent_behaviors_resolves_a_trigger_slug_to_the_filled_field(
+    facade_client: PipefyClient,
+):
+    """A trigger written as a slug and an output written as its internal id are one field."""
+    facade_client.get_automation_events.return_value = [{"id": "field_updated"}]
+
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, [_field_updated_behavior(["slug"], FIELD_ID)]
+    )
+
+    assert result["valid"] is False
+    assert any("slug" in p and FIELD_ID in p for p in result["problems"])
+
+
+@pytest.mark.anyio
+async def test_validate_ai_agent_behaviors_warns_when_the_slug_map_cannot_be_read(
+    facade_client: PipefyClient,
+):
+    """A failed slug read downgrades the check to as-written, and says so."""
+    facade_client.get_automation_events.return_value = [{"id": "field_updated"}]
+    calls = {"n": 0}
+    pipe_payload = facade_client.get_pipe.return_value
+
+    async def fail_second_read(*_args, **_kwargs):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise RuntimeError("denied")
+        return pipe_payload
+
+    facade_client.get_pipe = AsyncMock(side_effect=fail_second_read)
+
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, [_field_updated_behavior(["slug"], FIELD_ID)]
+    )
+
+    assert result["success"] is True
+    assert any("field slugs" in w for w in result["warnings"])
+
+
+@pytest.mark.anyio
+async def test_validate_ai_agent_behaviors_skips_the_slug_read_when_ids_match_as_written(
+    facade_client: PipefyClient,
+):
+    """The extra read only runs when a slug and an internal id could be the same field."""
+    facade_client.get_automation_events.return_value = [{"id": "field_updated"}]
+
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, [_field_updated_behavior([FIELD_ID], FIELD_ID)]
+    )
+
+    assert result["valid"] is False
+    assert facade_client.get_pipe.await_count == 1

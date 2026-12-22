@@ -14,6 +14,7 @@ from _shared.fixture_ids import (
     EXAMPLE_FIELD_SLUG_3,
     EXAMPLE_PHASE_ID,
     EXAMPLE_PIPE_ID,
+    EXAMPLE_PIPE_ID_2,
 )
 
 from pipefy_sdk.ai_pipe_validation import (
@@ -632,3 +633,191 @@ async def test_fetch_pipe_validation_context_returns_none_when_events_fail() -> 
         client, EXAMPLE_PIPE_ID, timeout=5
     )
     assert pipe_event_ids is None
+
+
+def _field_updated_behavior(
+    *,
+    trigger_field_ids: list[str],
+    output_field_id: str,
+    output_pipe_id: str = EXAMPLE_PIPE_ID,
+    event_id: str = "field_updated",
+    input_mode: str = "fill_with_ai",
+) -> dict:
+    """One behavior that fires on a field change and writes a field itself."""
+    return {
+        "name": "Summarize the briefing",
+        "event_id": event_id,
+        "eventParams": {"triggerFieldIds": trigger_field_ids},
+        "actionParams": {
+            "aiBehaviorParams": {
+                "instruction": "Fill summary",
+                "actionsAttributes": [
+                    {
+                        "name": "act",
+                        "actionType": "update_card",
+                        "metadata": {
+                            "pipeId": output_pipe_id,
+                            "fieldsAttributes": [
+                                {
+                                    "fieldId": output_field_id,
+                                    "inputMode": input_mode,
+                                    "value": "",
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        },
+    }
+
+
+@pytest.mark.unit
+def test_validate_behaviors_flags_trigger_field_the_behavior_fills() -> None:
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+    )
+
+    problems, warnings = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_SLUG, EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert len(problems) == 1
+    assert EXAMPLE_FIELD_INTERNAL_ID in problems[0]
+    assert "fill_with_ai" in problems[0]
+    assert warnings == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_matches_trigger_slug_to_the_filled_internal_id() -> None:
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_SLUG],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_SLUG, EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+        field_slug_map={EXAMPLE_FIELD_SLUG: EXAMPLE_FIELD_INTERNAL_ID},
+    )
+
+    assert len(problems) == 1
+    assert EXAMPLE_FIELD_SLUG in problems[0]
+    assert EXAMPLE_FIELD_INTERNAL_ID in problems[0]
+
+
+@pytest.mark.unit
+def test_validate_behaviors_compares_trigger_fields_as_written_without_slug_map() -> (
+    None
+):
+    """Without the map the two spellings are not resolved to one field (documented)."""
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_SLUG],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_SLUG, EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert problems == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_accepts_an_unrelated_output_field() -> None:
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID_2,
+    )
+
+    problems, warnings = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID, EXAMPLE_FIELD_INTERNAL_ID_2},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+        field_slug_map={EXAMPLE_FIELD_SLUG: EXAMPLE_FIELD_INTERNAL_ID},
+    )
+
+    assert problems == []
+    assert warnings == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_skips_the_trigger_check_for_other_events() -> None:
+    """Only ``field_updated`` carries ``triggerFieldIds``, so other events are left alone."""
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+        event_id="card_created",
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"card_created"},
+    )
+
+    assert problems == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_ignores_a_field_filled_in_another_pipe() -> None:
+    """A field written in a target pipe cannot retrigger this pipe's trigger field."""
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+        output_pipe_id=EXAMPLE_PIPE_ID_2,
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids={EXAMPLE_PIPE_ID_2},
+        cross_pipe_field_ids={EXAMPLE_PIPE_ID_2: {EXAMPLE_FIELD_INTERNAL_ID}},
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert problems == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_ignores_a_statically_written_trigger_field() -> None:
+    """A static value does not come from the agent, so it is not a retrigger loop."""
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+        input_mode="static",
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert problems == []
