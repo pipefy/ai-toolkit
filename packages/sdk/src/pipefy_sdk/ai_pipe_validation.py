@@ -24,6 +24,13 @@ logger = logging.getLogger(__name__)
 
 PHASE_FIELD_FETCH_CONCURRENCY = 8
 
+# The only trigger whose eventParams carry ``triggerFieldIds`` (the fields whose
+# change fires the behavior), so the only one that can retrigger on its own output.
+FIELD_UPDATED_EVENT_ID = "field_updated"
+
+# ``inputMode`` marking a fieldsAttributes entry the agent fills itself.
+FILL_WITH_AI_INPUT_MODE = "fill_with_ai"
+
 
 def _behavior_payload(behavior: Any) -> BehaviorPayload | None:
     """Parse a raw behavior dict into the typed, casing-agnostic :class:`BehaviorPayload`.
@@ -67,6 +74,65 @@ KNOWN_AI_ACTION_TYPES = frozenset(
 _EVENT_CATALOG_UNSET: Any = object()
 
 
+def _canonical_field_id(field_id: str, field_slug_map: dict[str, str] | None) -> str:
+    """Resolve a field slug to its internal id so both spellings compare equal."""
+    if field_slug_map:
+        return field_slug_map.get(field_id, field_id)
+    return field_id
+
+
+def _ai_filled_field_ids(
+    actions: list[Any],
+    *,
+    pipe_id: str,
+) -> dict[str, str]:
+    """Map canonical-input ``fieldId`` to its spelling for AI-filled fields of this pipe.
+
+    Only ``fill_with_ai`` entries whose action targets the source pipe can retrigger
+    a ``field_updated`` behavior of that pipe, so entries aimed at another pipe
+    (``metadata.pipeId``) are left out.
+    """
+    filled: dict[str, str] = {}
+    for action in actions:
+        metadata = action.metadata
+        if metadata is None:
+            continue
+        action_pipe = str(metadata.pipe_id or "")
+        if action_pipe and pipe_id and action_pipe != pipe_id:
+            continue
+        for fa in metadata.fields_attributes or []:
+            fid = str(fa.field_id or "")
+            if fid and fa.input_mode == FILL_WITH_AI_INPUT_MODE:
+                filled[fid] = fid
+    return filled
+
+
+def _trigger_output_overlap(
+    trigger_field_ids: list[str],
+    ai_filled_field_ids: dict[str, str],
+    *,
+    field_slug_map: dict[str, str] | None,
+) -> list[tuple[str, str]]:
+    """Return ``(trigger spelling, output spelling)`` for fields that are both.
+
+    A field that fires the behavior and is also filled by it makes each run queue
+    the next one, so the pair is reported however each side is spelled.
+    """
+    by_canonical = {
+        _canonical_field_id(fid, field_slug_map): spelling
+        for fid, spelling in ai_filled_field_ids.items()
+    }
+    overlap: list[tuple[str, str]] = []
+    for trigger_id in trigger_field_ids:
+        tid = str(trigger_id or "")
+        if not tid:
+            continue
+        output_spelling = by_canonical.get(_canonical_field_id(tid, field_slug_map))
+        if output_spelling is not None:
+            overlap.append((tid, output_spelling))
+    return overlap
+
+
 def validate_behaviors_against_pipe(
     behaviors: list[dict[str, Any]],
     *,
@@ -77,6 +143,7 @@ def validate_behaviors_against_pipe(
     cross_pipe_field_ids: dict[str, set[str]] | None = None,
     pipe_event_ids: set[str] | None = _EVENT_CATALOG_UNSET,
     unknown_action_types: Literal["error", "warning", "ignore"] = "error",
+    field_slug_map: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Check behaviors against resolved pipe context and return problems and warnings.
 
@@ -108,6 +175,12 @@ def validate_behaviors_against_pipe(
         unknown_action_types: How to treat non-empty ``actionType`` values not in
             ``KNOWN_AI_ACTION_TYPES``: ``error`` adds to problems, ``warning``
             adds the same message to warnings, ``ignore`` skips.
+        field_slug_map: Optional ``{slug: internal_id}`` map for the source pipe
+            (what ``build_field_slug_map`` returns). It resolves a
+            ``field_updated`` trigger field and an AI-filled output field to the
+            same identity when one is written as a slug and the other as an
+            internal id. Without it the two are compared as written, so only a
+            match in the same form is caught.
 
     Returns:
         Tuple ``(problems, warnings)`` of human-readable strings. Empty lists
@@ -151,6 +224,27 @@ def validate_behaviors_against_pipe(
                 warnings.append(
                     f'{prefix}: eventId "{event_id}" could not be verified against this '
                     f"pipe's automation events (events unavailable); confirm it is correct."
+                )
+
+        if event_id == FIELD_UPDATED_EVENT_ID:
+            trigger_field_ids = (ep.trigger_field_ids if ep else None) or []
+            for trigger_spelling, output_spelling in _trigger_output_overlap(
+                trigger_field_ids,
+                _ai_filled_field_ids(attrs, pipe_id=pipe_id),
+                field_slug_map=field_slug_map,
+            ):
+                same_spelling = trigger_spelling == output_spelling
+                also = (
+                    "is also filled"
+                    if same_spelling
+                    else f'is the same field as "{output_spelling}", which is filled'
+                )
+                problems.append(
+                    f"{prefix}: eventParams.triggerFieldIds "
+                    f'"{trigger_spelling}" {also} by this behavior '
+                    f"(inputMode {FILL_WITH_AI_INPUT_MODE}), so each run would "
+                    f"trigger the next one. Trigger on a different field, or "
+                    f"write that field with a static value."
                 )
 
         for j, action in enumerate(attrs):

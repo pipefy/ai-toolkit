@@ -13,6 +13,9 @@ from pipefy_sdk.ai_phase_transition_validation import (
     collect_ai_behavior_move_transition_problems,
 )
 from pipefy_sdk.ai_pipe_validation import (
+    FIELD_UPDATED_EVENT_ID,
+    FILL_WITH_AI_INPUT_MODE,
+    build_field_slug_map,
     collect_field_ids_for_pipe,
     fetch_pipe_validation_context,
     phase_field_fetch_warning,
@@ -21,6 +24,7 @@ from pipefy_sdk.ai_pipe_validation import (
 )
 from pipefy_sdk.behavior_placeholders import expand_behaviors_placeholders
 from pipefy_sdk.models import BehaviorInput
+from pipefy_sdk.models.ai_agent import MAX_BEHAVIORS, MIN_BEHAVIORS
 
 if TYPE_CHECKING:
     from pipefy_sdk.client import PipefyClient
@@ -33,6 +37,78 @@ GENERATE_WITH_AI_ACTION_ID = "generate_with_ai"
 
 VALIDATE_FETCH_TIMEOUT_SECONDS = 30.0
 MAX_CROSS_PIPE_FIELD_FETCH = 100
+
+
+def _behavior_count_problem(count: int) -> str | None:
+    """Problem text when the list length is one the save models reject."""
+    if MIN_BEHAVIORS <= count <= MAX_BEHAVIORS:
+        return None
+    if count < MIN_BEHAVIORS:
+        return (
+            f"behaviors must list at least {MIN_BEHAVIORS} behavior; "
+            f"create_ai_agent and update_ai_agent reject an empty list."
+        )
+    return (
+        f"behaviors lists {count} behaviors; an agent takes at most "
+        f"{MAX_BEHAVIORS}, so create_ai_agent and update_ai_agent would reject it."
+    )
+
+
+def _field_updated_field_ids(behavior: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Trigger field ids and AI-filled field ids of one ``field_updated`` behavior."""
+    payload = behavior if isinstance(behavior, dict) else {}
+    event_id = str(payload.get("event_id") or payload.get("eventId") or "")
+    if event_id != FIELD_UPDATED_EVENT_ID:
+        return [], []
+    event_params = payload.get("event_params") or payload.get("eventParams") or {}
+    triggers = []
+    if isinstance(event_params, dict):
+        raw = event_params.get("triggerFieldIds") or event_params.get(
+            "trigger_field_ids"
+        )
+        triggers = [str(t) for t in (raw or []) if t]
+    action_params = payload.get("action_params") or payload.get("actionParams") or {}
+    ai_params = (
+        action_params.get("aiBehaviorParams") or action_params.get("ai_behavior_params")
+        if isinstance(action_params, dict)
+        else None
+    ) or {}
+    filled: list[str] = []
+    actions = ai_params.get("actionsAttributes") or ai_params.get("actions_attributes")
+    for action in actions or []:
+        metadata = action.get("metadata") if isinstance(action, dict) else None
+        if not isinstance(metadata, dict):
+            continue
+        entries = metadata.get("fieldsAttributes") or metadata.get("fields_attributes")
+        for entry in entries or []:
+            if not isinstance(entry, dict):
+                continue
+            mode = entry.get("inputMode") or entry.get("input_mode")
+            fid = entry.get("fieldId") or entry.get("field_id")
+            if fid and mode == FILL_WITH_AI_INPUT_MODE:
+                filled.append(str(fid))
+    return triggers, filled
+
+
+def _needs_field_slug_map(behaviors: list[dict[str, Any]]) -> bool:
+    """True when a slug map could reveal a trigger/output match the spellings hide.
+
+    Comparing as written already catches a field spelled the same way on both
+    sides, so the extra read is only worth it when one side is a slug and the
+    other an internal id.
+    """
+    for behavior in behaviors:
+        triggers, filled = _field_updated_field_ids(behavior)
+        if not triggers or not filled:
+            continue
+        if set(triggers) & set(filled):
+            continue  # already caught as written
+        both = triggers + filled
+        if any(fid.isdigit() for fid in both) and any(
+            not fid.isdigit() for fid in both
+        ):
+            return True
+    return False
 
 
 def _is_ai_automation_summary_row(row: Any) -> bool:
@@ -362,6 +438,16 @@ async def validate_ai_agent_behaviors_sdk(
             "message": "Behavior placeholder expansion failed.",
         }
 
+    count_problem = _behavior_count_problem(len(behaviors_expanded))
+    if count_problem is not None:
+        return {
+            "success": True,
+            "valid": False,
+            "problems": [count_problem],
+            "warnings": [],
+            "message": "Behavior list length is outside the bounds the save accepts.",
+        }
+
     try:
         for b in behaviors_expanded:
             BehaviorInput.model_validate(b)
@@ -473,6 +559,27 @@ async def validate_ai_agent_behaviors_sdk(
                         phase_field_fetch_warning(failed_phases, pipe_id=tpid)
                     )
 
+    field_slug_map: dict[str, str] | None = None
+    if _needs_field_slug_map(behaviors):
+        try:
+            field_slug_map = await asyncio.wait_for(
+                build_field_slug_map(client, pid),
+                timeout=VALIDATE_FETCH_TIMEOUT_SECONDS,
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug(
+                "Failed to fetch the field slug map for pipe %s; "
+                "triggerFieldIds were compared as written",
+                pid,
+                exc_info=True,
+            )
+            tool_warnings.append(
+                f"Could not load this pipe's field slugs; eventParams.triggerFieldIds "
+                f"and {FILL_WITH_AI_INPUT_MODE} targets were compared as written, so a "
+                f"field written as a slug on one side and an internal id on the other "
+                f"was not matched."
+            )
+
     unknown_action_types = "error" if strict_unknown_action_types else "warning"
     problems, helper_warnings = validate_behaviors_against_pipe(
         behaviors,
@@ -483,6 +590,7 @@ async def validate_ai_agent_behaviors_sdk(
         cross_pipe_field_ids=cross_pipe_field_ids or None,
         pipe_event_ids=pipe_event_ids,
         unknown_action_types=unknown_action_types,
+        field_slug_map=field_slug_map,
     )
     transition_problems = await collect_ai_behavior_move_transition_problems(
         client, behaviors
