@@ -234,6 +234,8 @@ Optional inside `actionParams.aiBehaviorParams`:
 
 For `all_children_in_phase`, use a phase from the agent's pipe. Read its phases with `get_pipe`. `validate_ai_agent_behaviors` rejects a phase outside that pipe.
 
+For `field_updated`, keep the fields in `triggerFieldIds` out of the behavior's own `fill_with_ai` outputs: a field that both fires the behavior and is written by it makes each run trigger the next. `validate_ai_agent_behaviors` reports that overlap, matching a field written as a slug on one side against the same field written as an internal id on the other.
+
 ### AI Agent read & delete
 
 Use `get_ai_agents` with the pipe's `uuid` (same as `repo_uuid`) before `create_ai_agent` to avoid duplicates.
@@ -242,7 +244,7 @@ Use `get_ai_agents` with the pipe's `uuid` (same as `repo_uuid`) before `create_
 |------|-----------|------|
 | `get_ai_agent` | Yes | Loads one agent by UUID: name, instruction, behaviors. |
 | `get_ai_agents` | Yes | Lists agents for a pipe (`repo_uuid` = pipe UUID). |
-| `validate_ai_agent_behaviors` | Yes | Dry-runs behaviors against a pipe (fields, phases, relations); use before create/update. |
+| `validate_ai_agent_behaviors` | Yes | Dry-runs behaviors against a pipe (fields, phases, relations); use before create/update. Holds the same 1-5 behavior bound the saves enforce, so a list length they would reject does not pass here. |
 | `delete_ai_agent` | No | Permanently deletes an agent (`destructiveHint=True`; [two-step](cross-cutting.md#destructive-operations) with `confirmation_token`). |
 
 ---
