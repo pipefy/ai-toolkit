@@ -54,6 +54,12 @@ _ROLLBACK_RECOVERY_NOTE = (
     "Call get_ai_agent to see what is left, fix the payload, and send the full list again."
 )
 
+_SENT_BEHAVIOR_IDS_NOTE = (
+    "This update sent behavior ids from an earlier get_ai_agent read. "
+    "If the agent changed after that read, call get_ai_agent again and send the "
+    "full list with the ids it returns."
+)
+
 _PAYLOAD_OK_SUFFIX = (
     "\n\nNote: Pre-flight found no field, phase, relation, or actionType problems. "
     "RECORD_NOT_SAVED does not name the cause. "
@@ -424,12 +430,20 @@ class AiAgentTools:
             API regardless of preserve (``BehaviorInput.active`` defaults to true).
 
             To modify an existing agent: call ``get_ai_agent`` first, edit the returned config,
-            and send the full payload back. On every update the SDK drops each action's read-only
-            ``id`` and replaces its ``referenceId`` and the ``%{action:<uuid>}`` lines in each
-            behavior instruction, so the read-back config can be sent as is (same as create flow).
+            and send the full payload back. Keep each behavior's ``id`` from ``get_ai_agent`` to
+            update that behavior in place; leave ``id`` out to create a behavior. A behavior whose id
+            is not in the list is deleted. An ``id`` that is not on the agent is rejected before any
+            change. An action keeps its ``id`` while the agent still has it under that behavior;
+            the SDK drops every other action ``id``. To copy a behavior or an action, leave ``id``
+            out on the copy: one ``id`` on two behaviors, or on two actions of one behavior, is
+            rejected. On a behavior that keeps its ``id``, leave out ``condition``,
+            ``eventParams``, or ``providerId``, ``systemProviderId`` or ``dataSourceIds`` in
+            ``aiBehaviorParams`` to clear it. On every update the SDK replaces each action's
+            ``referenceId`` and the ``%{action:<uuid>}`` lines in each behavior instruction, so the
+            read-back config can be sent as is (same as create flow).
 
-            A rejected save is not rolled back. The API removes the current behaviors before it
-            saves the new list, so a failed update can leave the agent with no behaviors. Keep the
+            A rejected save is not rolled back. The API removes the behaviors that are not in the list
+            before it saves the new list, so a failed update can delete them. Keep the
             ``get_ai_agent`` result, and after a failure read the agent again and resend the full list.
 
             Instruction token aliases are normalized before the API call (same rules as
@@ -511,9 +525,12 @@ class AiAgentTools:
             try:
                 result = await client.update_ai_agent(validated)
             except Exception as exc:  # noqa: BLE001
-                return build_ai_tool_error(
-                    await _describe_update_error(exc, validated.behaviors, client)
+                error_text = await _describe_update_error(
+                    exc, validated.behaviors, client
                 )
+                if any(b.id is not None for b in validated.behaviors):
+                    error_text += "\n\n" + _SENT_BEHAVIOR_IDS_NOTE
+                return build_ai_tool_error(error_text)
 
             return build_update_agent_success(
                 agent_uuid=result["agent_uuid"],

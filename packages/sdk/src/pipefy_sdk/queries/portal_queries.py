@@ -199,8 +199,11 @@ GET_INTERFACE_REPO_FIELDS_QUERY = gql(
 
 GET_INTERFACE_HTML_GUIDELINES_QUERY = gql(
     """
-    query GetInterfaceHtmlGuidelines($includeDesignSystem: Boolean!) {
-        interfaceHtmlGuidelines {
+    query GetInterfaceHtmlGuidelines(
+        $includeDesignSystem: Boolean!
+        $organizationUuid: ID
+    ) {
+        interfaceHtmlGuidelines(organizationUuid: $organizationUuid) {
             allowedAttributePrefixes
             allowedDataAttributes
             allowedDataPfyAttributes
@@ -219,6 +222,12 @@ GET_INTERFACE_HTML_GUIDELINES_QUERY = gql(
                 valueFormat
             }
             designSystem @include(if: $includeDesignSystem)
+            embedRule {
+                attributes
+                instructions
+                tag
+                urlRule
+            }
             errorCodes {
                 code
                 description
