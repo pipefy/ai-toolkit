@@ -126,7 +126,7 @@ def test_tag_create_sends_visibility(runner, tag_client):
 
     assert result.exit_code == 0, result.stderr
     tag_client.create_tag.assert_awaited_once_with(
-        ORG_UUID, NewTag("Finance", visible_to_members=False)
+        ORG_UUID, NewTag(name="Finance", visible_to_members=False)
     )
 
 

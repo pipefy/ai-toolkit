@@ -12,7 +12,7 @@ Tags label pipes and database tables in an organization. Each tag belongs to one
 | `get_resource_tags` | Yes | Yes | Every tag of the organization by category, with `onResource` for one pipe or database table (`resource_type`, `resource_uuid`, optional `search`, `first`, `after`). |
 | `create_tag` | No | No | Create a tag (`organization_id`, `name`, optional `description`, `tag_category_uuid`, `visible_to_members`). |
 | `update_tag` | No | No | Change a tag (`tag_uuid` and at least one of `name`, `description`, `tag_category_uuid`, `visible_to_members`). The tool sends only the fields that you give. The tool rejects a blank `tag_category_uuid` before it calls the API. |
-| `update_resource_tags` | No | No | Add tags to a resource or remove them (`resource_type`, `resource_uuid`, `operation` `ADD` or `REMOVE`, `tag_uuids`). |
+| `update_resource_tags` | No | No | Add tags to a resource or remove them (`resource_type`, `resource_uuid`, `operation` `add` or `remove`, `tag_uuids`). |
 
 The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `update`, `add`, and `remove`. See [parity.md](../../parity.md).
 
@@ -36,11 +36,27 @@ The CLI twins are in the `pipefy tag` group: `list`, `resource`, `create`, `upda
 
 ## Add and remove tags
 
-- `ADD` and `REMOVE` change only the tags in `tag_uuids`. Other tags on the resource stay.
-- `REMOVE` takes a tag off the resource. It does not delete the tag.
-- In the result, `tags` lists the tags that the call added or removed. It is not the set of tags that stay on the resource. Read that set with `get_resource_tags`.
+- `add` and `remove` change only the tags in `tag_uuids`. Other tags stay on the resource. `remove` keeps the tag in the organization.
+- In the result, `tags` lists the tags that the call added or removed. Read `get_resource_tags` to see which tags remain on the resource.
 - The change shows in the next `get_resource_tags` (`onResource`) and `get_tags` (`taggedResources.total`) read.
 - When the API returns `success: false` or a non-empty `errors` list, the tool returns an error with `error.code` `RESOURCE_TAGS_NOT_UPDATED`. `error.details` holds the API `errors` and the `tags` that changed. The API can apply part of the list, so read the tags again before you retry. The CLI prints the same message on stderr and exits 1. With `--json`, the CLI prints the same `success: false` and `error` object on stdout.
+
+### Validate tag input in the SDK
+
+The MCP tool and `ResourceTagsChange.parse()` take the same arguments. For `ResourceTagsChange.model_validate()`, put `resource_type` and `resource_uuid` under `resource`. The SDK and MCP ignore case and surrounding spaces in `operation` and `resource_type`. Use lowercase values for both fields to match both JSON schemas.
+
+```json
+{
+  "resource": {
+    "resource_type": "pipe",
+    "resource_uuid": "11111111-2222-4333-8444-555555555555"
+  },
+  "operation": "add",
+  "tag_uuids": [
+    "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+  ]
+}
+```
 
 ## Permissions
 

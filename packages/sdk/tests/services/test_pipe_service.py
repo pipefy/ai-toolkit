@@ -56,19 +56,31 @@ async def test_get_pipe_accepts_alphanumeric_id():
     assert variables == {"pipe_id": "Yr5RUVCi"}
 
 
-@pytest.mark.unit
-def test_get_pipe_query_selects_cards_count_on_phases():
-    printed = print_ast(GET_PIPE_QUERY.document)
-    assert "cards_count" in printed
-    assert printed.count("cards_count") >= 1
+def _get_pipe_selection_names(*path: str) -> set[str]:
+    node = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
+    for name in path:
+        node = next(s for s in node.selection_set.selections if s.name.value == name)
+    return {s.name.value for s in node.selection_set.selections}
 
 
 @pytest.mark.unit
-def test_get_pipe_query_selects_index_on_phases():
-    pipe = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
-    phases = next(s for s in pipe.selection_set.selections if s.name.value == "phases")
-    names = {s.name.value for s in phases.selection_set.selections}
-    assert "index" in names
+def test_get_pipe_query_selects_the_documented_phase_fields():
+    """The selection matches the pipe.phases[] rows in docs/mcp/tools/pipes-and-cards.md."""
+    assert _get_pipe_selection_names("phases") == {
+        "id",
+        "name",
+        "index",
+        "cards_count",
+        "done",
+        "fields",
+    }
+
+
+@pytest.mark.unit
+def test_get_pipe_query_selects_label_and_type_on_phase_fields():
+    """A field's slug keeps its first name after a rename, so callers need the label."""
+    names = _get_pipe_selection_names("phases", "fields")
+    assert {"id", "internal_id", "label", "type"} <= names
 
 
 @pytest.mark.unit
