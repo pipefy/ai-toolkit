@@ -80,7 +80,7 @@ Credential variables reject leading and trailing whitespace; `PIPEFY_ORG_ID` (be
 | `PIPEFY_PORTAL_ORG_UUID` | unset | SDK portal integration tests (`pytest -m integration -k portal`) and the CLI's `html-interface create` live smoke (`pytest -m integration -k "html_interface and create and round_trips"`). Set in local `.env` to an organization **UUID** (or numeric org id string) where the active token has **`manage_portals`** (and usually `create_portal`). Never committed; runtime MCP/CLI do not read this. Many default orgs return `PERMISSION_DENIED` on portal writes — pick an org with portal admin scope. See [`mcp/tools/portal.md`](mcp/tools/portal.md#testing). |
 | `PIPEFY_HTML_INTERFACE_UUID` | unset | SDK HTML interface live tests only (`pytest -m integration -k "html or interface"`). Set in local `.env` to the UUID of a **disposable** HTML interface with a `customCode` element that the active token can edit. The data source reads use it, and four tests write to it: `write_html_document` sends HTML the API rejects, the `set_interface_sources` round trip sets two sources, then puts the element's sources back, and the `set_interface_actions` round trip sets one source and two actions, then puts the element's actions, sources and `editable` back, and the `set_interface_measures` round trip sets one source and a count measure, then puts the element's measures and sources back. The round trips and the repo listing also need `PIPEFY_PORTAL_ORG_UUID`, and they skip when the token administers no published pipe or table there. Unset skips these tests. Never committed; runtime MCP/CLI do not read this. |
 | `PIPEFY_DISABLE_STORED_SESSION` | `0` | Set to `1` (or `disable_stored_session = true` in TOML) to skip the keychain-backed stored-session tier entirely. `pipefy auth login` / `auth logout` refuse with exit code 2 when set. |
-| `PIPEFY_KEYCHAIN_BACKEND` | `auto` | Set to `file` (or `keychain_backend = "file"` in TOML) to use a file-backed plaintext keyring under `~/.config/pipefy/keyring.cfg` (`%APPDATA%\pipefy\keyring.cfg` on Windows). Unblocks headless Linux and CI runners. Plaintext on disk; opt-in only. |
+| `PIPEFY_KEYCHAIN_BACKEND` | `auto` | Set to `file` (or `keychain_backend = "file"` in TOML) to use a file-backed plaintext keyring under `~/.config/pipefy/keyring.cfg` (`%APPDATA%\pipefy\keyring.cfg` on Windows). Unblocks headless Linux and CI runners. Plaintext on disk; opt-in only. With `auto` on Windows, the session goes to a DPAPI-encrypted file at `%APPDATA%\pipefy\keyring-dpapi.cfg` instead of Credential Manager, which cannot hold it. |
 | `PIPEFY_ALLOW_INSECURE_URLS` | `false` | Disables the SSRF host check on URL variables. Local development only. |
 | `PIPEFY_CONFIG_FILE` | unset | Overrides the default `config.toml` path. See [File path](#file-path) above. |
 
@@ -104,7 +104,7 @@ Setting `PIPEFY_BASE_URL=https://<your-api-host>` in the shell wins over a `base
 
 Storing OAuth credentials in `config.toml` puts them on disk in plain text. The file is created with the default umask (typically `0o644`); tighten with `chmod 600 ~/.config/pipefy/config.toml` if other users share the host. The recommended channels remain unchanged:
 
-- Interactive user sessions: `pipefy auth login` (token stored in the OS keychain, never in `config.toml`).
+- Interactive user sessions: `pipefy auth login` (token stored in the OS keychain, or a DPAPI-encrypted file on Windows, never in `config.toml`).
 - CI / service accounts: shell environment variables, injected by the CI runner's secret manager.
 - Local dev: `.env` file in the working directory.
 
@@ -112,7 +112,7 @@ Storing OAuth credentials in `config.toml` puts them on disk in plain text. The 
 
 ## Relationship to the OS keychain
 
-`config.toml` is hand-edited declarative configuration. It does not hold the user session minted by `pipefy auth login` — that lives in the OS keychain (`StoredSession` JSON keyed by issuer + client ID). The two files coexist under `~/.config/pipefy/`:
+`config.toml` is hand-edited declarative configuration. It does not hold the user session minted by `pipefy auth login`, which lives in the OS keychain on macOS and Linux, or in `keyring-dpapi.cfg` under the same config directory on Windows (`StoredSession` JSON keyed by issuer + client ID). The two files coexist under `~/.config/pipefy/`:
 
 ```
 ~/.config/pipefy/
@@ -120,7 +120,7 @@ Storing OAuth credentials in `config.toml` puts them on disk in plain text. The 
 └── refresh.lock     # cross-process refresh lock (auto-managed)
 ```
 
-A future file-backed keyring backend will write its credential store as `~/.config/pipefy/keyring.cfg` next to these — a separate file with its own format.
+`PIPEFY_KEYCHAIN_BACKEND=file` writes its plaintext store as `keyring.cfg` next to these; on Windows the default backend writes `keyring-dpapi.cfg` there too. Both are separate files with their own format.
 
 ## MCP server (`pipefy-mcp-server`)
 

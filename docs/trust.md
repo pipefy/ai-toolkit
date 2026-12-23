@@ -78,7 +78,8 @@ The toolkit sends no other telemetry.
   - The `skills` tool sends usage telemetry to `skills.sh`.
   - It skips that telemetry when the environment contains `DISABLE_TELEMETRY` or `DO_NOT_TRACK`.
 - **`pipefy auth login`**
-  - It stores the session through Python `keyring`, normally in the OS keychain.
+  - It stores the session through Python `keyring`, in the OS keychain on macOS and Linux.
+  - On Windows, the session is a DPAPI-encrypted file, `keyring-dpapi.cfg`, in the Pipefy config folder.
   - With `PIPEFY_KEYCHAIN_BACKEND=file`, the session is a plaintext file.
   - That file is `keyring.cfg` in the Pipefy config folder.
   - When `keyring` finds no OS keychain, it can store the session in its own plaintext file.
