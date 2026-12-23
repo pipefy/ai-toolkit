@@ -275,18 +275,22 @@ Nested GraphQL/internal_api `success: false` → MCP top-level `{ success: false
 When changing portal SDK/MCP/CLI behavior:
 
 1. **TDD loop:** SDK unit tests → MCP tool tests → CLI tests; `uv run pytest -m "not integration" -k portal`; update [`docs/parity.md`](../../parity.md) in the same PR.
-2. **Live schema:** Portal mutations may live on Interfaces or internal_api (see [Endpoints](#endpoints) above), not the main GraphQL URL. Before adding SDK queries, verify shapes with [`plugins/pipefy/skills/pipefy-introspection/SKILL.md`](../../../plugins/pipefy/skills/pipefy-introspection/SKILL.md) (`introspect_mutation` / `pipefy introspect mutation`) or `gql-cli` against the derived URLs (set `PIPEFY_BASE_URL` and auth per [`docs/config.md`](../../config.md)):
+2. **Live schema:** Portal mutations may live on Interfaces or internal_api (see [Endpoints](#endpoints) above), not the main GraphQL URL. Before adding SDK queries, verify shapes with [`plugins/pipefy/skills/pipefy-introspection/SKILL.md`](../../../plugins/pipefy/skills/pipefy-introspection/SKILL.md) (`introspect_mutation` / `pipefy introspect mutation`) or call the derived URLs with `httpx`. Export `PIPEFY_BASE_URL` (see [`docs/config.md`](../../config.md)) and a bearer token as `PIPEFY_ACCESS_TOKEN` first. The commands read both from the environment, so the token stays out of the command arguments:
 
    ```bash
-   uv run gql-cli --headers "Authorization: Bearer $PIPEFY_ACCESS_TOKEN" \
-     "$PIPEFY_BASE_URL/graphql/interfaces" \
-     -i "query { __type(name: \"Mutation\") { fields { name } } }"
+   uv run python -c 'import os, httpx; print(httpx.post(
+     os.environ["PIPEFY_BASE_URL"] + "/graphql/interfaces",
+     headers={"Authorization": "Bearer " + os.environ["PIPEFY_ACCESS_TOKEN"]},
+     json={"query": "query { __schema { mutationType { fields { name } } } }"},
+   ).text)'
    ```
 
    ```bash
-   uv run gql-cli --headers "Authorization: Bearer $PIPEFY_ACCESS_TOKEN" \
-     "$PIPEFY_BASE_URL/internal_api" \
-     -i "query { __type(name: \"Mutation\") { fields { name } } }"
+   uv run python -c 'import os, httpx; print(httpx.post(
+     os.environ["PIPEFY_BASE_URL"] + "/internal_api",
+     headers={"Authorization": "Bearer " + os.environ["PIPEFY_ACCESS_TOKEN"]},
+     json={"query": "query { __schema { mutationType { fields { name } } } }"},
+   ).text)'
    ```
 
 3. **Registry:** add tool names to `PIPEFY_TOOL_NAMES` in `packages/mcp/src/pipefy_mcp/tools/registry.py` and keep the count in [`docs/parity.md`](../../parity.md) in sync.

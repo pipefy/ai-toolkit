@@ -51,15 +51,7 @@ claude mcp add --scope project pipefy \
   -- uvx pipefy-mcp-server
 ```
 
-Then (repeat for each key you need; service-account path):
-
-```bash
-claude mcp add-env pipefy PIPEFY_SERVICE_ACCOUNT_CLIENT_ID <YOUR_CLIENT_ID>
-claude mcp add-env pipefy PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET <YOUR_CLIENT_SECRET>
-# Non-prod environments only:
-# claude mcp add-env pipefy PIPEFY_BASE_URL https://<your-api-host>
-# claude mcp add-env pipefy PIPEFY_AUTH_URL https://<your-signin-host>/realms/<realm>
-```
+Then set the service account variables in `.env` or `config.toml`, as in [Configuration](#configuration). Do not pass the client secret in a command, because process listings and the shell history can show it.
 
 ### Claude Code: settings edit (post-plugin install)
 

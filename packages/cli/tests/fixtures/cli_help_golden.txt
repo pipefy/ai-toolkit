@@ -12,7 +12,10 @@ Usage: pipefy [OPTIONS] COMMAND [ARGS]...
 │                                                        GraphQL (skips        │
 │                                                        OAuth). Overrides     │
 │                                                        PIPEFY_TOKEN if both  │
-│                                                        are set.              │
+│                                                        are set. Prefer       │
+│                                                        PIPEFY_TOKEN, because │
+│                                                        process listings show │
+│                                                        this value.           │
 │ --allow-insecure-urls    --no-allow-insecure…          Allow http:// and     │
 │                                                        private hosts         │
 │                                                        (overrides env for    │
