@@ -202,7 +202,7 @@ Forthcoming: an OAuth 2.0 Device Authorization Grant (`pipefy auth login --devic
 
 ### `Stored Pipefy session could not be refreshed: <reason>`
 
-The keychain has a session but its refresh token won't exchange. Most common causes: the refresh token's absolute lifetime expired, you signed out of the IdP, or the issuer URL changed (e.g. you switched between prod and piporacle without re-logging). Re-run `pipefy auth login`.
+The keychain has a session but its refresh token won't exchange. Most common causes: the refresh token's absolute lifetime expired, you signed out of the IdP, or the issuer URL changed (e.g. you switched between environments without re-logging). Re-run `pipefy auth login`.
 
 ### `String should match pattern '<regex>'` (any `PIPEFY_*` env var)
 
