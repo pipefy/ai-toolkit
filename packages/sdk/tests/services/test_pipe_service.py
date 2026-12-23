@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from _shared.mock_clients import mock_executor
+from _shared.query_selection import selected_field_names
 from graphql import print_ast
 
 from pipefy_sdk.graphql_executor import PipefyGraphQLError
@@ -80,6 +81,11 @@ def test_get_pipe_query_selects_label_and_type_on_phase_fields():
     """A field's slug keeps its first name after a rename, so callers need the label."""
     names = _get_pipe_selection_names("phases", "fields")
     assert {"id", "internal_id", "label", "type"} <= names
+
+
+@pytest.mark.unit
+def test_get_pipe_query_selects_phase_field_uuids():
+    assert "uuid" in selected_field_names(GET_PIPE_QUERY, "pipe", "phases", "fields")
 
 
 @pytest.mark.unit
