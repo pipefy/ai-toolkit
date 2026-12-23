@@ -281,7 +281,7 @@ When changing portal SDK/MCP/CLI behavior:
    uv run python -c 'import os, httpx; print(httpx.post(
      os.environ["PIPEFY_BASE_URL"] + "/graphql/interfaces",
      headers={"Authorization": "Bearer " + os.environ["PIPEFY_ACCESS_TOKEN"]},
-     json={"query": "query { __type(name: \"Mutation\") { fields { name } } }"},
+     json={"query": "query { __schema { mutationType { fields { name } } } }"},
    ).text)'
    ```
 
@@ -289,7 +289,7 @@ When changing portal SDK/MCP/CLI behavior:
    uv run python -c 'import os, httpx; print(httpx.post(
      os.environ["PIPEFY_BASE_URL"] + "/internal_api",
      headers={"Authorization": "Bearer " + os.environ["PIPEFY_ACCESS_TOKEN"]},
-     json={"query": "query { __type(name: \"Mutation\") { fields { name } } }"},
+     json={"query": "query { __schema { mutationType { fields { name } } } }"},
    ).text)'
    ```
 
