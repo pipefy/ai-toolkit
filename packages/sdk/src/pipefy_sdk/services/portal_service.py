@@ -411,13 +411,20 @@ def _element_on_page(
 def _parse_sub_portal_element_result(
     result: dict[str, Any], portal_uuid: str, element_id: str
 ) -> dict[str, Any]:
-    if (result.get("updateSubPortalElement") or {}).get("success") is not True:
-        raise PipefyAPIError(
-            "updateSubPortalElement did not confirm success for "
-            f"element_id={element_id!r} in portal {portal_uuid!r}. "
-            "Use a forms element on the first portal page."
-        )
-    return result
+    payload = result.get("updateSubPortalElement") or {}
+    if payload.get("success") is True:
+        return result
+    message = (
+        "updateSubPortalElement did not confirm success for "
+        f"element_id={element_id!r} in portal {portal_uuid!r}."
+    )
+    reasons = [str(error).rstrip(".") for error in payload.get("errors") or () if error]
+    if reasons:
+        message += f" API errors: {'; '.join(reasons)}."
+    raise PipefyAPIError(
+        f"{message} A sub-portal can be on only one element of a portal, and that "
+        "element must be a forms element on the first portal page."
+    )
 
 
 def _stored_element(

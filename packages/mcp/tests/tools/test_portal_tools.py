@@ -2760,30 +2760,6 @@ async def test_update_sub_portal_element_rejects_blank_sub_portal_uuid(
 
 
 @pytest.mark.anyio
-async def test_update_sub_portal_element_fails_when_success_false(
-    portal_session, mock_portal_client, extract_payload
-):
-    mock_portal_client.update_sub_portal_element = AsyncMock(
-        return_value={"updateSubPortalElement": {"success": False}}
-    )
-
-    async with portal_session as session:
-        result = await session.call_tool(
-            "update_sub_portal_element",
-            {
-                "portal_uuid": _MAIN_PORTAL_UUID,
-                "element_id": _FORMS_ELEMENT_ID,
-                "sub_portal_uuid": _SUB_PORTAL_UUID,
-            },
-        )
-
-    assert result.is_error is False
-    payload = extract_payload(result)
-    assert payload["success"] is False
-    assert "failed" in tool_error_message(payload).lower()
-
-
-@pytest.mark.anyio
 async def test_publish_sub_portal_success(
     portal_session, mock_portal_client, extract_payload
 ):
@@ -2832,42 +2808,25 @@ async def test_publish_sub_portal_rejects_blank_element_id(
 
 
 @pytest.mark.anyio
-async def test_publish_sub_portal_fails_when_success_false(
-    portal_session, mock_portal_client, extract_payload
-):
-    mock_portal_client.publish_sub_portal = AsyncMock(
-        return_value={"updateSubPortalElement": {"success": False}}
-    )
-
-    async with portal_session as session:
-        result = await session.call_tool(
-            "publish_sub_portal",
-            {
-                "portal_uuid": _MAIN_PORTAL_UUID,
-                "element_id": _FORMS_ELEMENT_ID,
-                "sub_portal_uuid": _SUB_PORTAL_UUID,
-            },
-        )
-
-    assert result.is_error is False
-    payload = extract_payload(result)
-    assert payload["success"] is False
-    assert "failed" in tool_error_message(payload).lower()
-
-
-@pytest.mark.anyio
 @pytest.mark.parametrize(
     "tool_name",
     ["update_sub_portal_element", "publish_sub_portal", "unpublish_sub_portal"],
 )
-async def test_sub_portal_sdk_api_rejection_returns_clean_tool_failure(
+async def test_sub_portal_api_rejection_returns_the_api_reason(
     portal_session, mock_portal_client, extract_payload, tool_name
 ):
     client = PipefyClient.from_executors(
         Executors(
             public=mock_executor(),
             interfaces=mock_executor(),
-            internal=mock_executor({"updateSubPortalElement": {"success": False}}),
+            internal=mock_executor(
+                {
+                    "updateSubPortalElement": {
+                        "success": False,
+                        "errors": ["Page already added."],
+                    }
+                }
+            ),
         ),
         settings=PipefySettings(_env_file=None),
     )
@@ -2881,8 +2840,7 @@ async def test_sub_portal_sdk_api_rejection_returns_clean_tool_failure(
 
     payload = extract_payload(result)
     assert payload["success"] is False
-    assert "first portal page" in tool_error_message(payload)
-    assert "Traceback" not in tool_error_message(payload)
+    assert "Page already added." in tool_error_message(payload)
 
 
 @pytest.mark.anyio
@@ -3017,29 +2975,6 @@ async def test_unpublish_sub_portal_rejects_blank_portal_uuid(
     payload = extract_payload(result)
     assert payload["success"] is False
     assert "portal_uuid" in tool_error_message(payload).lower()
-
-
-@pytest.mark.anyio
-async def test_unpublish_sub_portal_fails_when_success_false(
-    portal_session, mock_portal_client, extract_payload
-):
-    mock_portal_client.unpublish_sub_portal = AsyncMock(
-        return_value={"updateSubPortalElement": {"success": False}}
-    )
-
-    async with portal_session as session:
-        result = await session.call_tool(
-            "unpublish_sub_portal",
-            {
-                "portal_uuid": _MAIN_PORTAL_UUID,
-                "element_id": _FORMS_ELEMENT_ID,
-            },
-        )
-
-    assert result.is_error is False
-    payload = extract_payload(result)
-    assert payload["success"] is False
-    assert "failed" in tool_error_message(payload).lower()
 
 
 @pytest.mark.anyio

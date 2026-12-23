@@ -70,7 +70,7 @@ Do **not** publish via `createElement(type: subPortal)` — live API expects an 
 
 Attach, publish, and unpublish require an element from the first portal page, `get_portal` → `pages[0].elements`. The API rejects elements on later pages. If the first page has no suitable forms slot, create a forms element on that page. Place the element in the page layout when visitors need a visible tile.
 
-The SDK requires `updateSubPortalElement.success` to be `true`. A false or missing success value raises `PipefyAPIError` with the target IDs and first-page guidance. MCP returns a failure result. CLI prints the error and exits with code 1.
+The SDK requires `updateSubPortalElement.success` to be `true`. A false or missing success value raises `PipefyAPIError` with the target IDs and the API's reasons. For example, the reason is `Page already added` when the sub-portal is already on another element of the portal. The API can send a reason in the caller's language. To move a sub-portal, unpublish it from its current element first. MCP returns a failure result. CLI prints the error and exits with code 1.
 
 ---
 

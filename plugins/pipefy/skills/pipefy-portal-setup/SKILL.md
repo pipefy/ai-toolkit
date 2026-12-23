@@ -287,7 +287,8 @@ unpublish_sub_portal(portal_uuid="<MAIN_PORTAL_UUID>", element_id="<FORMS_ELEMEN
 | Main page empty in builder | Portal created outside `create_portal` template path | Read `get_portal`. If it has no pages, use `create_portal_page`. Otherwise, add a `forms` element and layout entry on `pages[0]`. |
 | `published` missing on list | Expected | `get_portal` |
 | Many subs in `get_portal`, empty main UI | Sub-portals not published to `forms` slots | `publish_sub_portal` per sub + `forms` `element_id` |
-| Publish or unpublish rejected | The selected element is outside the first portal page or the API rejected the request | Use a forms element from `get_portal` → `pages[0].elements`. Read the result and stored state. |
+| Publish or unpublish rejected with `Element not found` | The selected element is outside the first portal page | Use a forms element from `get_portal` → `pages[0].elements`. |
+| Publish rejected with `Page already added` (the API can translate this text) | The sub-portal is already on another element of the portal | Call `get_portal`. In `pages[0].elements`, find the element whose `metadata.subPortalUuid` is the sub-portal. Keep the sub-portal there, or unpublish it before you publish it on another element. |
 | `subPortals[]` empty but UI shows tile | Linked under `pages[].elements` | Inspect `type: subPortal` in `elements[]` |
 | `create_portal_element` opaque / 500 | Interfaces instability on some orgs | `duplicate_portal_element` from existing widget on same page |
 | Portal viewer HTTP 500 | Orphan `layout` children or wrong layout shape | Copy/fix layout from `get_portal`; delete disposable smoke page |

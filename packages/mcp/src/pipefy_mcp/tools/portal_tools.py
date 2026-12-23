@@ -1713,11 +1713,6 @@ class PortalTools:
                     ids["element_id"],
                     ids["sub_portal_uuid"],
                 ),
-                mutation_key="updateSubPortalElement",
-                failure_message=(
-                    "Failed to attach sub-portal '{sub_portal_uuid}' to element "
-                    "'{element_id}'. Please try again or contact support."
-                ),
             )
 
         @mcp.tool(
@@ -1759,11 +1754,6 @@ class PortalTools:
                     ids["element_id"],
                     ids["sub_portal_uuid"],
                 ),
-                mutation_key="updateSubPortalElement",
-                failure_message=(
-                    "Failed to publish sub-portal '{sub_portal_uuid}' on element "
-                    "'{element_id}'. Please try again or contact support."
-                ),
             )
 
         @mcp.tool(
@@ -1801,11 +1791,6 @@ class PortalTools:
                 invoke=lambda ids: client.unpublish_sub_portal(
                     ids["portal_uuid"],
                     ids["element_id"],
-                ),
-                mutation_key="updateSubPortalElement",
-                failure_message=(
-                    "Failed to unpublish sub-portal on element '{element_id}'. "
-                    "Please try again or contact support."
                 ),
             )
 

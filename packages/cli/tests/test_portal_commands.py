@@ -1674,7 +1674,7 @@ def test_portal_sub_portal_unpublish_json(
 
 
 @pytest.mark.parametrize("command", ["attach", "publish", "unpublish"])
-def test_sub_portal_api_rejection_exits_one_without_traceback(
+def test_sub_portal_api_rejection_exits_one_with_the_api_reason(
     runner, clean_pipefy_env, saved_cwd, oauth_env, command
 ):
     oauth_env("portal-sub-portal-api-rejection")
@@ -1682,7 +1682,14 @@ def test_sub_portal_api_rejection_exits_one_without_traceback(
         Executors(
             public=mock_executor(),
             interfaces=mock_executor(),
-            internal=mock_executor({"updateSubPortalElement": {"success": False}}),
+            internal=mock_executor(
+                {
+                    "updateSubPortalElement": {
+                        "success": False,
+                        "errors": ["Page already added."],
+                    }
+                }
+            ),
         ),
         settings=PipefySettings(_env_file=None),
     )
@@ -1697,8 +1704,7 @@ def test_sub_portal_api_rejection_exits_one_without_traceback(
 
     assert result.exit_code == 1
     assert result.stdout == ""
-    assert "first portal page" in result.stderr
-    assert "Traceback" not in result.stderr
+    assert "Page already added." in result.stderr
 
 
 def test_portal_sub_portal_unpublish_rejects_blank_portal_uuid_exit_2(
