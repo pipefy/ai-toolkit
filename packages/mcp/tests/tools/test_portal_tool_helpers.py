@@ -157,8 +157,8 @@ def test_validate_portal_page_index_accepts_zero_and_none() -> None:
 def test_finalize_internal_api_mutation_treats_explicit_null_as_failure() -> None:
     """Explicit null mutation payloads must not raise AttributeError on .get('success')."""
     payload = finalize_internal_api_mutation(
-        {"updateSubPortalElement": None},
-        "updateSubPortalElement",
+        {"deleteSubPortalElement": None},
+        "deleteSubPortalElement",
         "mutation failed",
     )
     assert payload["success"] is False

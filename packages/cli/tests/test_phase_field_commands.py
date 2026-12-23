@@ -246,11 +246,11 @@ def test_field_create_type_completion_offers_field_type_ids(runner):
 @pytest.mark.parametrize(
     ("hints", "phase_id", "pipe_id"),
     [
-        ({"phase_id": "343162749"}, "343162749", None),
+        ({"phase_id": "341234570"}, "341234570", None),
         ({"pipe_id": "pipe-context"}, None, "pipe-context"),
         (
-            {"phase_id": "343162749", "pipe_id": "pipe-context"},
-            "343162749",
+            {"phase_id": "341234570", "pipe_id": "pipe-context"},
+            "341234570",
             "pipe-context",
         ),
     ],
@@ -262,7 +262,7 @@ def test_field_update_forwards_extra_hints_for_slug_resolution(
     oauth_env("fld-upd")
     mock_client = MagicMock()
     mock_client.update_phase_field = AsyncMock(
-        return_value={"updatePhaseField": {"phase_field": {"id": "429358624"}}}
+        return_value={"updatePhaseField": {"phase_field": {"id": "421234570"}}}
     )
     with patch(
         "pipefy_cli.commands._common.get_authenticated_client",

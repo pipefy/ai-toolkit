@@ -461,6 +461,12 @@ class PipeConfigService:
     async def create_field_condition(self, input: CreateFieldConditionInput) -> dict:
         """Create a field condition (Pipefy ``createFieldConditionInput``).
 
+        The API can place an ordinary-phase request on the pipe's start form.
+        The returned ID does not prove that ``phaseId`` was honored: read
+        ``get_field_condition`` and check ``phase.id`` before using the rule.
+        A rule on the start form phase of the same pipe is in place. Keep the
+        created ID to delete a rule on any other phase.
+
         ``condition`` and ``actions`` are normalized on the way out; see
         :func:`normalize_field_condition_payload` for the two shapes the
         mutation answers with an opaque 500. A field slug in ``field_address``
