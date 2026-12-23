@@ -1385,8 +1385,9 @@ class PipeTools:
                 ``verified``). A no-write envelope carries ``success``,
                 ``message``, ``phase_id``, and ``phase_name``.
                 ``skipped_field_ids`` is present on every no-write envelope when
-                no form was shown (the list may be empty); on a write result only
-                when at least one key was dropped; absent after an accepted form.
+                no form was shown (the list may be empty); on a write or partial
+                result only when at least one key was dropped; absent after an
+                accepted form.
             """
             client = get_pipefy_client(ctx)
             can_elicit = supports_elicitation(ctx)
@@ -1474,6 +1475,7 @@ class PipeTools:
                     field_updates=field_updates,
                 )
             except PartialCardUpdateError as exc:
+                exc.skipped_field_ids = dropped
                 return build_card_partial_update_failure(exc)
             if dropped:
                 return {**api_response, "skipped_field_ids": dropped}

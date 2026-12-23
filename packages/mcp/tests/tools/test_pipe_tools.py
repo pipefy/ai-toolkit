@@ -2407,7 +2407,7 @@ class TestFillCardPhaseFieldsPartialUpdate:
                 {
                     "card_id": 123,
                     "phase_id": 456,
-                    "fields": {"a": "x", "b": "nope"},
+                    "fields": {"a": "x", "b": "nope", "gone": "x"},
                 },
             )
 
@@ -2415,6 +2415,7 @@ class TestFillCardPhaseFieldsPartialUpdate:
         payload = extract_payload(result)
         assert payload["success"] is False
         assert payload["applied_field_ids"] == ["a"]
+        assert payload["skipped_field_ids"] == ["gone"]
 
 
 @pytest.mark.anyio
@@ -3715,8 +3716,20 @@ class TestElicitationWithoutABackChannel:
         )
         assert result["createCard"]["card"]["id"] == "14"
 
+    @pytest.mark.parametrize(
+        "update_outcome",
+        [
+            {"updateFieldsValues": {"success": True}},
+            PartialCardUpdateError(
+                card_id="99",
+                applied_field_ids=[],
+                rejected=[{"field_id": "f1", "message": "too long"}],
+            ),
+        ],
+        ids=["written", "partial"],
+    )
     async def test_fill_card_phase_fields_channel_closed_includes_skipped_field_ids(
-        self, mock_pipefy_client
+        self, mock_pipefy_client, update_outcome
     ):
         """Channel closed after the phase read: filter in-memory, no second read."""
         mock_pipefy_client.get_phase_fields = AsyncMock(
@@ -3740,9 +3753,7 @@ class TestElicitationWithoutABackChannel:
                 ],
             }
         )
-        mock_pipefy_client.update_card = AsyncMock(
-            return_value={"updateFieldsValues": {"success": True}}
-        )
+        mock_pipefy_client.update_card = AsyncMock(side_effect=[update_outcome])
 
         mcp = build_tool_test_server(
             "Pipefy MCP Test Server", PipeTools.register, mock_pipefy_client

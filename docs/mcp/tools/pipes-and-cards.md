@@ -85,6 +85,7 @@ When any entry is rejected, `update_card` and `fill_card_phase_fields` return:
 | `applied_field_ids` | Requested field ids confirmed written |
 | `rejected_fields` | `{field_id, message}` per rejected entry, carrying the API's own text |
 | `verified` | Whether the confirming read ran |
+| `skipped_field_ids` | `fill_card_phase_fields` only, when present: keys that were not sent because the phase does not expose them as editable |
 
 `applied_field_ids` comes from re-reading the card, not from the mutation's `updatedNode`: that block has been observed omitting a field whose value a follow-up read showed had persisted, so it cannot be used to decide what landed. When `verified` is `false` the re-read did not run, `applied_field_ids` is empty for lack of evidence rather than because nothing was written; retry only the rejected fields and do not resend an ADD operation for any other requested id.
 

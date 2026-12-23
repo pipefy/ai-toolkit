@@ -210,6 +210,8 @@ class PartialCardUpdateError(PipefyAPIError):
         verified: Whether the re-read succeeded. When False,
             ``applied_field_ids`` is empty because nothing could be confirmed,
             which is not the same as nothing having been written.
+        skipped_field_ids: Keys that ``fill_card_phase_fields`` dropped before
+            the write because the phase does not expose them as editable.
     """
 
     def __init__(
@@ -224,9 +226,17 @@ class PartialCardUpdateError(PipefyAPIError):
         self.applied_field_ids = applied_field_ids
         self.rejected = rejected
         self.verified = verified
+        self.skipped_field_ids: list[str] = []
         super().__init__(
             _partial_card_update_message(card_id, applied_field_ids, rejected, verified)
         )
+
+    def __str__(self) -> str:
+        message = super().__str__()
+        if not self.skipped_field_ids:
+            return message
+        skipped = ", ".join(self.skipped_field_ids)
+        return f"{message} Not sent, because the phase has no such editable field: {skipped}."
 
 
 def _partial_card_update_message(

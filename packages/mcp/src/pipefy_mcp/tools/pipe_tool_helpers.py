@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Literal, cast
+from typing import Any, Literal, NotRequired, cast
 
 from pipefy_sdk import (
     CardSearch,
@@ -482,6 +482,7 @@ class CardPartialUpdateFailurePayload(TypedDict):
     applied_field_ids: list[str]
     rejected_fields: list[dict[str, str]]
     verified: bool
+    skipped_field_ids: NotRequired[list[str]]
 
 
 def build_card_partial_update_failure(
@@ -503,6 +504,8 @@ def build_card_partial_update_failure(
     body["applied_field_ids"] = exc.applied_field_ids
     body["rejected_fields"] = exc.rejected
     body["verified"] = exc.verified
+    if exc.skipped_field_ids:
+        body["skipped_field_ids"] = exc.skipped_field_ids
     return cast(CardPartialUpdateFailurePayload, body)
 
 

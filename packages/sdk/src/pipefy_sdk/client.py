@@ -23,7 +23,7 @@ from pipefy_sdk.automation_preflight import (
     validate_traditional_automation_move_transition,
 )
 from pipefy_sdk.automation_simulation import SIMULATION_DEFAULT_WAIT_SECONDS
-from pipefy_sdk.exceptions import AiAgentConfigureError
+from pipefy_sdk.exceptions import AiAgentConfigureError, PartialCardUpdateError
 from pipefy_sdk.field_condition_planner import (
     field_condition_actions_from_payload,
     phase_fields_from_payload,
@@ -2089,7 +2089,11 @@ class PipefyClient:
             {"field_id": field_id, "value": value}
             for field_id, value in field_data.items()
         ]
-        api_response = await self.update_card(card_id, field_updates=field_updates)
+        try:
+            api_response = await self.update_card(card_id, field_updates=field_updates)
+        except PartialCardUpdateError as exc:
+            exc.skipped_field_ids = dropped
+            raise
         if dropped:
             return {**api_response, "skipped_field_ids": dropped}
         return api_response

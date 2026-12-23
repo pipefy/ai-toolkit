@@ -13,7 +13,7 @@ from _shared.fixture_ids import (
     EXAMPLE_PIPE_ID,
 )
 
-from pipefy_sdk import PipefyClient
+from pipefy_sdk import PartialCardUpdateError, PipefyClient
 from pipefy_sdk.models.form import MalformedFieldDefinitionError
 
 AI_ROW = {"id": "1", "name": "AI", "action_id": "generate_with_ai"}
@@ -177,6 +177,27 @@ async def test_fill_card_phase_fields_writes_one_editable_and_skips_unknown(
         field_updates=[{"field_id": "status", "value": "done"}],
     )
     assert result == {**UPDATE_CARD_RESULT, "skipped_field_ids": ["unknown"]}
+
+
+@pytest.mark.anyio
+async def test_fill_card_phase_fields_partial_write_keeps_the_skipped_ids(
+    facade_client: PipefyClient,
+):
+    facade_client.update_card.side_effect = PartialCardUpdateError(
+        card_id=CARD_ID,
+        applied_field_ids=["status"],
+        rejected=[{"field_id": "title", "message": "too long"}],
+    )
+
+    with pytest.raises(PartialCardUpdateError) as excinfo:
+        await facade_client.fill_card_phase_fields(
+            CARD_ID,
+            EXAMPLE_PHASE_ID,
+            {"status": "done", "title": "x", "unknown": "x"},
+        )
+
+    assert excinfo.value.skipped_field_ids == ["unknown"]
+    assert "unknown" in str(excinfo.value)
 
 
 @pytest.mark.anyio
