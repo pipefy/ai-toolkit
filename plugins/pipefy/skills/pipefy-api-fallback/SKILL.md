@@ -61,7 +61,7 @@ TOKEN=$(python3 -c 'import json, os; print(json.dumps({
 **Option B — Personal Access Token (PAT):**
 
 ```bash
-TOKEN="$PIPEFY_PAT"   # or $PIPEFY_TOKEN
+TOKEN="${PIPEFY_PAT:-$PIPEFY_TOKEN}"
 ```
 
 PATs are deprecated for new integrations but may still exist in the environment.
