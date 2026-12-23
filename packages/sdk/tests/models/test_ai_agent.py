@@ -256,6 +256,82 @@ def test_update_ai_agent_input_requires_uuid_name_repo_uuid_behaviors():
 
 
 @pytest.mark.unit
+def test_update_ai_agent_input_rejects_one_behavior_id_on_two_behaviors():
+    """A copy that keeps the original's id would overwrite the original."""
+    with pytest.raises(ValidationError, match="308"):
+        UpdateAiAgentInput(
+            uuid="agent-123",
+            name="My Agent",
+            repo_uuid="repo-456",
+            behaviors=[
+                minimal_behavior_dict(name="Original", behavior_id="308"),
+                minimal_behavior_dict(name="Copy", behavior_id="308"),
+            ],
+        )
+
+
+@pytest.mark.unit
+def test_behavior_input_turns_a_numeric_id_into_a_string():
+    """Some MCP clients send ids as numbers; the id read back is a string."""
+    behavior = minimal_behavior_dict()
+    behavior["id"] = 308123456
+
+    assert BehaviorInput.model_validate(behavior).id == "308123456"
+
+
+def _behavior_with_copied_action(
+    behavior_id: str | None, action_id: str = "701"
+) -> dict:
+    """A behavior whose second action copies the first one, ``id`` included."""
+    behavior = minimal_behavior_dict(behavior_id=behavior_id)
+    actions = behavior["actionParams"]["aiBehaviorParams"]["actionsAttributes"]
+    actions[0]["id"] = action_id
+    copied = {**actions[0], "name": "Copy"}
+    actions.append(copied)
+    return behavior
+
+
+@pytest.mark.unit
+def test_update_ai_agent_input_rejects_one_action_id_on_two_actions_of_a_behavior():
+    """A copied action that keeps the original's id would overwrite the original."""
+    with pytest.raises(ValidationError, match="701"):
+        UpdateAiAgentInput(
+            uuid="agent-123",
+            name="My Agent",
+            repo_uuid="repo-456",
+            behaviors=[_behavior_with_copied_action(behavior_id="308")],
+        )
+
+
+@pytest.mark.unit
+def test_update_ai_agent_input_accepts_a_copied_action_id_on_a_new_behavior():
+    """A behavior without id is created again, so its action ids are not kept."""
+    agent = UpdateAiAgentInput(
+        uuid="agent-123",
+        name="My Agent",
+        repo_uuid="repo-456",
+        behaviors=[_behavior_with_copied_action(behavior_id=None)],
+    )
+
+    actions = agent.behaviors[0].action_params.ai_behavior_params.actions_attributes
+    assert [a.id for a in actions] == ["701", "701"]
+
+
+@pytest.mark.unit
+def test_update_ai_agent_input_accepts_two_blank_action_ids_on_a_behavior():
+    """A blank action id is never kept, so two of them overwrite nothing."""
+    agent = UpdateAiAgentInput(
+        uuid="agent-123",
+        name="My Agent",
+        repo_uuid="repo-456",
+        behaviors=[_behavior_with_copied_action(behavior_id="308", action_id="")],
+    )
+
+    actions = agent.behaviors[0].action_params.ai_behavior_params.actions_attributes
+    assert [a.id for a in actions] == ["", ""]
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("uuid_val", ["", "   ", "\n\t  "])
 def test_update_ai_agent_input_rejects_blank_uuid(uuid_val):
     with pytest.raises(ValidationError):

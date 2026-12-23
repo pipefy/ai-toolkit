@@ -186,6 +186,7 @@ async def test_live_get_interface_html_guidelines_returns_the_full_shape(
         "cssRules",
         "errorCodes",
         "filters",
+        "embedRule",
         "maxContentBytes",
         "maxNestingDepth",
         "maxAttributesPerElement",
@@ -194,6 +195,29 @@ async def test_live_get_interface_html_guidelines_returns_the_full_shape(
     assert guidelines["filters"]["example"]
     assert guidelines["filters"]["knownOperators"]
     assert guidelines["customElements"]["elements"]
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_get_interface_html_guidelines_for_an_organization(
+    live_portal_service: PortalService,
+) -> None:
+    """Smoke: the organization's rules come back with the embed rule key.
+
+    Needs a backend that accepts ``organizationUuid`` on the guidelines query. A
+    backend without it fails the whole call, with or without an organization.
+    """
+    org_uuid = _require_portal_org_uuid()
+
+    guidelines = await live_portal_service.get_interface_html_guidelines(
+        organization_uuid=org_uuid
+    )
+
+    assert "embedRule" in guidelines
+    if "iframe" in guidelines["allowedTags"]:
+        assert guidelines["embedRule"]["tag"] == "iframe"
+    else:
+        assert guidelines["embedRule"] is None
 
 
 @pytest.mark.integration

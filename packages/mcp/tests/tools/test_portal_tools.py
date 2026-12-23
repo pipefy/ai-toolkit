@@ -13,6 +13,7 @@ from _mcp_compat import (
 )
 from _shared.fixture_ids import EXAMPLE_NUMERIC_ORG_ID, EXAMPLE_PIPE_REPO_ID
 from _shared.mock_clients import mock_executor
+from _shared.organization_refusals import sdk_organization_refusal
 from gql.transport.exceptions import TransportError
 from pipefy_sdk import PipefyClient, PipefyGraphQLError, PipefySettings
 from pipefy_sdk.client import Executors
@@ -402,7 +403,7 @@ async def test_get_interface_html_guidelines_returns_the_guidelines_unchanged(
 
     assert result.is_error is False
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=False
+        organization_uuid=None, include_design_system=False
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -453,7 +454,7 @@ async def test_get_interface_html_guidelines_round_trips_a_sample_design_system(
 
     assert result.is_error is False
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=True
+        organization_uuid=None, include_design_system=True
     )
     payload = extract_payload(result)
     assert payload["success"] is True
@@ -479,11 +480,169 @@ async def test_get_interface_html_guidelines_leaves_out_the_design_system_by_def
         result = await session.call_tool("get_interface_html_guidelines", {})
 
     mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
-        include_design_system=False
+        organization_uuid=None, include_design_system=False
     )
     payload = extract_payload(result)
     assert payload["success"] is True
     assert "designSystem" not in payload["data"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [
+        ("org-uuid-1", "org-uuid-1"),
+        (123, "123"),
+    ],
+    ids=["uuid reaches the client as given", "unquoted integer reaches it as text"],
+)
+async def test_get_interface_html_guidelines_passes_the_organization(
+    portal_session, mock_portal_client, extract_payload, given, sent
+):
+    guidelines = {**_HTML_GUIDELINES, "embedRule": {"tag": "iframe"}}
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        return_value=guidelines
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines",
+            {"organization_uuid": given, "include_design_system": False},
+        )
+
+    assert result.is_error is False
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid=sent, include_design_system=False
+    )
+    assert extract_payload(result)["data"]["embedRule"] == {"tag": "iframe"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "organization",
+    ["   ", 0, -5],
+    ids=[
+        "blank, refused by the PipefyId parameter type",
+        "zero, refused by validate_tool_id",
+        "negative, refused by validate_tool_id",
+    ],
+)
+async def test_get_interface_html_guidelines_refuses_a_blank_or_non_positive_organization(
+    portal_session, mock_portal_client, extract_payload, organization
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock()
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": organization}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "organization_uuid" in str(payload["error"])
+    mock_portal_client.get_interface_html_guidelines.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "organization",
+    ["not-an-org", "999"],
+    ids=["neither uuid nor number", "number that matches no organization"],
+)
+async def test_get_interface_html_guidelines_shows_the_sdk_refusal_of_an_organization(
+    portal_session, mock_portal_client, extract_payload, organization
+):
+    """The SDK refuses these before any guidelines request; the tool hands its text to the agent."""
+    refusal = await sdk_organization_refusal(organization)
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(side_effect=refusal)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": organization}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert str(refusal) in str(payload["error"])
+    mock_portal_client.get_interface_html_guidelines.assert_awaited_once_with(
+        organization_uuid=organization, include_design_system=False
+    )
+
+
+def _graphql_error(message: str, code: str | None = None) -> PipefyGraphQLError:
+    extensions = {"code": code} if code else {}
+    return PipefyGraphQLError([{"message": message, "extensions": extensions}])
+
+
+_PERMISSION_DENIED = _graphql_error("Permission denied", "PERMISSION_DENIED")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "denial",
+    [
+        _graphql_error("Permission denied", "PERMISSION_DENIED"),
+        _graphql_error("Not allowed", "PERMISSION_DENIED"),
+        _graphql_error("Permission denied"),
+    ],
+    ids=["code and text", "code only", "text only"],
+)
+async def test_get_interface_html_guidelines_names_a_numeric_id_that_is_not_the_callers(
+    portal_session, mock_portal_client, extract_payload, denial
+):
+    """The lookup of a numeric id fails with a permission error; the agent is told to check the id."""
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(side_effect=denial)
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": 999}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    message = str(payload["error"])
+    assert "Organization '999' is not one of your organizations" in message
+    assert "Check the id with list_organizations" in message
+    assert "or omit organization_uuid for the default rules." in message
+    assert "create_portal" not in message
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_keeps_another_error_for_a_numeric_id(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=_graphql_error("Something broke", "INTERNAL_SERVER_ERROR")
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines", {"organization_uuid": 999}
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "Something broke" in str(payload["error"])
+    assert "is not one of your organizations" not in str(payload["error"])
+
+
+@pytest.mark.anyio
+async def test_get_interface_html_guidelines_keeps_the_permission_advice_for_a_uuid(
+    portal_session, mock_portal_client, extract_payload
+):
+    mock_portal_client.get_interface_html_guidelines = AsyncMock(
+        side_effect=_PERMISSION_DENIED
+    )
+
+    async with portal_session as session:
+        result = await session.call_tool(
+            "get_interface_html_guidelines",
+            {"organization_uuid": "6b1c4a52-0000-4000-8000-000000000001"},
+        )
+
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "create_portal" in str(payload["error"])
 
 
 @pytest.mark.anyio

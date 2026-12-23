@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from pipefy_mcp.core.tool_error_envelope import tool_error
 from pipefy_mcp.tools.destructive_tool_guard import check_destructive_confirmation
+from pipefy_mcp.tools.graphql_error_helpers import extract_graphql_error_codes
 from pipefy_mcp.tools.introspection_tool_helpers import (
     build_error_payload,
     build_success_payload,
@@ -156,6 +157,7 @@ class PortalTools:
         )
         async def get_interface_html_guidelines(
             ctx: Context,
+            organization_uuid: PipefyId | None = None,
             include_design_system: bool = False,
         ) -> dict[str, Any]:
             """Fetch the rules, data-binding vocabulary and design system for customCode HTML.
@@ -168,24 +170,50 @@ class PortalTools:
             takes), ``customElements`` (custom elements a page may use beyond
             ``allowedTags``; returned even without ``include_design_system``),
             the filter-tree format (a worked example plus the operators each
-            field type supports), and content-size and nesting limits. The
-            rules are the same for every organization. The response includes
-            both ``result`` (pretty-printed JSON string) and ``data`` (parsed
-            dict) for convenience.
+            field type supports), and content-size and nesting limits. Pass
+            ``organization_uuid`` with the organization the page belongs to:
+            its rules may allow more than the defaults, for example
+            ``<iframe>`` embeds. When ``allowedTags`` lists ``iframe``, follow
+            ``embedRule`` to write one. A uuid that names no organization, or
+            one the caller cannot see, gets the default rules with embedRule
+            null and no error. A numeric id that is not one of the caller's
+            organizations is refused with an error. So if embeds were expected
+            but allowedTags does not list iframe, check the organization id.
+            The response includes both ``result`` (pretty-printed JSON string)
+            and ``data`` (parsed dict) for convenience.
 
             Args:
+                organization_uuid: Organization UUID, or numeric organization id
+                    (string or unquoted integer via MCP clients), whose rules to
+                    fetch. Omit it for the default rules.
                 include_design_system: Also return ``designSystem``, a component
                     catalog (tokens, icons and components with usage examples) to
                     style generated content consistently. It is most of the
                     response, so request it only when styling a page.
             """
             client = get_pipefy_client(ctx)
-            await ctx.debug("get_interface_html_guidelines")
+            _ok, organization_uuid, err = validate_optional_tool_id(
+                organization_uuid, "organization_uuid"
+            )
+            if err is not None:
+                return err
+            await ctx.debug(
+                f"get_interface_html_guidelines: organization_uuid={organization_uuid}"
+            )
             try:
                 guidelines = await client.get_interface_html_guidelines(
-                    include_design_system=include_design_system
+                    organization_uuid=organization_uuid,
+                    include_design_system=include_design_system,
                 )
             except Exception as exc:  # noqa: BLE001
+                if organization_uuid is not None and organization_uuid.isdigit():
+                    denied = "PERMISSION_DENIED" in extract_graphql_error_codes(exc)
+                    if denied or "permission denied" in str(exc).lower():
+                        return build_error_payload(
+                            f"Organization '{organization_uuid}' is not one of your "
+                            "organizations. Check the id with list_organizations, "
+                            "or omit organization_uuid for the default rules."
+                        )
                 return build_error_payload(
                     map_portal_error_to_message(exc, empty_fallback=_PORTAL_READ_FAILED)
                 )
@@ -690,7 +718,15 @@ class PortalTools:
         ) -> dict[str, Any]:
             """Write and publish the HTML of an HTML interface's ``customCode`` element.
 
-            Call ``get_interface_html_guidelines`` first: it returns the allowed
+            Call ``get_interface_html_guidelines`` first, with ``organization_uuid``
+            set to the organization the page belongs to: that organization's
+            rules can allow more than the defaults, for example ``<iframe>``
+            embeds when ``allowedTags`` lists ``iframe`` (then follow
+            ``embedRule``). The organization is the one used with
+            ``list_interfaces``; otherwise ask the user, or pick it with
+            ``list_organizations``. If the page already holds an ``<iframe>``,
+            do not remove it on the strength of the default rules: get the
+            organization's guidelines first. It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
@@ -751,7 +787,15 @@ class PortalTools:
         ) -> dict[str, Any]:
             """Create an HTML interface and write its first page in one call.
 
-            Call ``get_interface_html_guidelines`` first: it returns the allowed
+            Call ``get_interface_html_guidelines`` first, with ``organization_uuid``
+            set to the organization the page belongs to: that organization's
+            rules can allow more than the defaults, for example ``<iframe>``
+            embeds when ``allowedTags`` lists ``iframe`` (then follow
+            ``embedRule``). The organization is the one used with
+            ``list_interfaces``; otherwise ask the user, or pick it with
+            ``list_organizations``. If the page already holds an ``<iframe>``,
+            do not remove it on the strength of the default rules: get the
+            organization's guidelines first. It returns the allowed
             tags and attributes, ``customElements`` (custom elements a page may
             use beyond ``allowedTags``), every forbidden construct with its
             violation code, the ``data-pfy-*`` vocabulary, and the filter-tree
