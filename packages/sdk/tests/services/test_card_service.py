@@ -911,6 +911,23 @@ async def test_update_fields_values_unattributed_user_error_does_not_mark_applie
     exc = excinfo.value
     assert exc.applied_field_ids == []
     assert "something broke" in str(exc)
+    assert "nothing was written" not in str(exc)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_fields_values_all_entries_rejected_says_nothing_was_written():
+    executor = mock_executor()
+    executor.execute_query.side_effect = [
+        _partial_payload([{"field": ["values", "fieldId", "bad"], "message": "nope"}]),
+        _readback([]),
+    ]
+    service = CardService(executor=executor)
+
+    with pytest.raises(PartialCardUpdateError) as excinfo:
+        await service.update_card(1, field_updates=[{"field_id": "bad", "value": "y"}])
+
+    assert "nothing was written" in str(excinfo.value)
 
 
 @pytest.mark.unit

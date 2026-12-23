@@ -112,8 +112,8 @@ def _applied_candidate_ids(
 def _filled_field_ids(readback: dict) -> set[str]:
     """Field ids present on the card after the write.
 
-    ``card.fields`` lists filled fields only, so absence here means the value did
-    not land.
+    ``card.fields`` lists each field that was written at least once, also when its
+    value is empty now.
     """
     card = readback.get("card")
     if not isinstance(card, dict):

@@ -258,6 +258,12 @@ def _partial_card_update_message(
             f"Rejected: {detail}. Retry only the rejected fields; resending the "
             f"written ones with operation ADD appends duplicates."
         )
+    if any(not entry.get("field_id") for entry in rejected):
+        return (
+            f"Card {card_id} update rejected. Rejected: {detail}. The API did not name "
+            f"the rejected field, so other fields may be written. Read the card before "
+            f"you resend an ADD operation."
+        )
     return (
         f"Card {card_id} update rejected and nothing was written. Rejected: {detail}."
     )
