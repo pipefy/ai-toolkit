@@ -27,7 +27,7 @@ Pipefy’s GraphQL API uses **string** IDs for pipes, phases, cards, and most ot
 
 | Tool | Role |
 |------|------|
-| `get_pipe` | Load pipe metadata (phases, fields, settings). Workflow `phases[]` include `index` and `cards_count`; start-form intake is via `start_form_fields` (start form is not in `phases[]`). |
+| `get_pipe` | Load pipe metadata (phases, fields, settings). Workflow `phases[]` include `index`, `cards_count` and `done`; start-form intake is via `start_form_fields` (start form is not in `phases[]`). |
 | `get_start_form_fields` | Start-form fields for a pipe, each with its `id` (slug), `internal_id` and `uuid`. |
 | `get_phase_fields` | Fields for a phase — each includes `id`, `internal_id`, `uuid`. |
 | `get_pipe_members` | List pipe members. |
@@ -114,6 +114,8 @@ MCP tool results use the standard envelope; inventory fields live under the `pip
 | `pipe.phases[].name` | Phase display name |
 | `pipe.phases[].index` | Float sort key; `phases[]` is in ascending key order (see `create_phase`) |
 | `pipe.phases[].cards_count` | Native card count for that workflow phase |
+| `pipe.phases[].done` | `true` when the phase is final. `create_phase` and `update_phase` set it |
+| `pipe.phases[].fields` | That phase's fields, each with `id` (slug), `internal_id`, `label` and `type`. A slug keeps the name the field was created with, so match a field by its `label` |
 
 CLI `pipefy pipe get <pipe_id> --json` returns the same GraphQL shape.
 

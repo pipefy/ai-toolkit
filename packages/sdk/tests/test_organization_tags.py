@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from pipefy_sdk.organization_tags import (
     NewTag,
@@ -38,9 +39,17 @@ def _created_tag(category_uuid, category_name="Finance"):
 
 
 @pytest.mark.unit
+def test_tag_enums_ignore_case_and_spaces():
+    assert TagOperation(" ADD ") is TagOperation.ADD
+    assert TagResourceType(" Database ") is TagResourceType.DATABASE
+
+
+@pytest.mark.unit
 def test_tagged_resource_parse_normalizes_type_and_uuid():
     resource = TaggedResource.parse(" Database ", f" {PIPE_UUID} ")
-    assert resource == TaggedResource(TagResourceType.DATABASE, PIPE_UUID)
+    assert resource == TaggedResource(
+        resource_type=TagResourceType.DATABASE, resource_uuid=PIPE_UUID
+    )
 
 
 @pytest.mark.unit
@@ -73,7 +82,7 @@ def test_change_parse_normalizes_operation_and_tag_uuids():
 
 @pytest.mark.unit
 def test_change_parse_rejects_unknown_operation():
-    with pytest.raises(ValueError, match=r"'ADD' or 'REMOVE'.*'replace'"):
+    with pytest.raises(ValueError, match=r"'add' or 'remove'.*'replace'"):
         ResourceTagsChange.parse(
             resource_type="pipe",
             resource_uuid=PIPE_UUID,
@@ -106,10 +115,14 @@ def test_change_parse_rejects_blank_tag_uuid():
 
 @pytest.mark.unit
 def test_change_built_directly_rejects_a_blank_tag_uuid():
-    resource = TaggedResource(TagResourceType.PIPE, PIPE_UUID)
+    resource = TaggedResource(
+        resource_type=TagResourceType.PIPE, resource_uuid=PIPE_UUID
+    )
 
     with pytest.raises(ValueError, match=r"tag_uuids\[0\] is blank: received ''"):
-        ResourceTagsChange(resource, TagOperation.ADD, ("", "  "))
+        ResourceTagsChange(
+            resource=resource, operation=TagOperation.ADD, tag_uuids=("", "  ")
+        )
 
 
 @pytest.mark.unit
@@ -119,7 +132,7 @@ def test_tag_update_rejects_a_blank_category(build, category):
     with pytest.raises(
         ValueError, match=r"tag_category_uuid is blank.*keep the current category"
     ):
-        build("t", tag_category_uuid=category)
+        build(tag_uuid="t", tag_category_uuid=category)
 
 
 @pytest.mark.unit
@@ -137,14 +150,14 @@ def test_tag_update_sends_only_the_given_fields():
 @pytest.mark.unit
 def test_tag_update_rejects_a_call_with_nothing_to_change():
     with pytest.raises(ValueError, match=r"nothing to change.*" + TAG_UUID):
-        TagUpdate(TAG_UUID)
+        TagUpdate(tag_uuid=TAG_UUID)
 
 
 @pytest.mark.unit
 def test_new_tag_parse_strips_the_name_and_the_category():
     new_tag = NewTag.parse(" Finance ", tag_category_uuid=f" {CATEGORY_UUID} ")
 
-    assert new_tag == NewTag("Finance", tag_category_uuid=CATEGORY_UUID)
+    assert new_tag == NewTag(name="Finance", tag_category_uuid=CATEGORY_UUID)
 
 
 @pytest.mark.unit
@@ -154,13 +167,13 @@ def test_new_tag_rejects_a_blank_category(build, category):
     with pytest.raises(
         ValueError, match=r"tag_category_uuid is blank.*default category"
     ):
-        build("Finance", tag_category_uuid=category)
+        build(name="Finance", tag_category_uuid=category)
 
 
 @pytest.mark.unit
 def test_new_tag_built_directly_rejects_a_blank_name():
     with pytest.raises(ValueError, match=r"name is blank: received '  '"):
-        NewTag("  ")
+        NewTag(name="  ")
 
 
 @pytest.mark.unit
@@ -188,8 +201,78 @@ def test_parse_tag_name_rejects_blank_name():
     ],
 )
 def test_parse_error_shows_the_blank_value_as_received(parse_blank):
-    with pytest.raises(ValueError, match=r"received '  '"):
+    with pytest.raises(ValueError, match=r"received '  '") as caught:
         parse_blank()
+    assert type(caught.value) is ValueError
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("model", "data", "expected"),
+    [
+        (
+            TaggedResource,
+            {"resource_type": "Database", "resource_uuid": PIPE_UUID},
+            TaggedResource.parse("database", PIPE_UUID),
+        ),
+        (
+            ResourceTagsChange,
+            {
+                "resource": {"resource_type": "pipe", "resource_uuid": PIPE_UUID},
+                "operation": "remove",
+                "tag_uuids": [TAG_UUID],
+            },
+            _change("REMOVE"),
+        ),
+        (
+            NewTag,
+            {"name": "Finance", "tag_category_uuid": CATEGORY_UUID},
+            NewTag.parse("Finance", tag_category_uuid=CATEGORY_UUID),
+        ),
+        (
+            TagUpdate,
+            {"tag_uuid": TAG_UUID, "visible_to_members": False},
+            TagUpdate.parse(TAG_UUID, visible_to_members=False),
+        ),
+    ],
+)
+def test_tag_input_builds_from_json_data(model, data, expected):
+    assert model.model_validate(data) == expected
+    assert model.model_json_schema()["additionalProperties"] is False
+
+
+@pytest.mark.unit
+def test_tag_models_ignore_case_and_spaces_in_json_enum_values():
+    change = ResourceTagsChange.model_validate(
+        {
+            "resource": {"resource_type": " Database ", "resource_uuid": PIPE_UUID},
+            "operation": " ADD ",
+            "tag_uuids": [TAG_UUID],
+        }
+    )
+
+    assert change.resource.resource_type is TagResourceType.DATABASE
+    assert change.operation is TagOperation.ADD
+
+
+@pytest.mark.unit
+def test_resource_tags_schema_lists_only_lowercase_enum_values():
+    definitions = ResourceTagsChange.model_json_schema()["$defs"]
+
+    assert set(definitions["TagOperation"]["enum"]) == {"add", "remove"}
+    assert set(definitions["TagResourceType"]["enum"]) == {"pipe", "database"}
+
+
+@pytest.mark.unit
+def test_tag_input_from_json_data_keeps_its_rule():
+    data = {
+        "resource": {"resource_type": "pipe", "resource_uuid": PIPE_UUID},
+        "operation": "add",
+        "tag_uuids": [],
+    }
+
+    with pytest.raises(ValidationError, match=r"tag_uuids is empty"):
+        ResourceTagsChange.model_validate(data)
 
 
 @pytest.mark.unit

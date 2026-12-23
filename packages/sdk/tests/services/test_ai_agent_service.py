@@ -7,6 +7,10 @@ from unittest.mock import patch
 
 import pytest
 from _shared.ai_agent_test_payloads import (
+    HUMAN_VALIDATION_METADATA,
+    MCP_TOOL_METADATA,
+    agent_behavior_as_read,
+    agent_read_response,
     minimal_behavior_dict,
     mock_agent_with_behaviors,
 )
@@ -23,6 +27,7 @@ from pipefy_sdk.queries.ai_agent_queries import (
 )
 from pipefy_sdk.services.ai_agent_service import (
     AiAgentService,
+    fill_cleared_fields,
     inject_reference_ids,
     resolve_update_disabled_at,
 )
@@ -396,89 +401,23 @@ def test_inject_reference_ids_round_trip_keeps_one_placeholder_per_action(instru
     )
 
 
-_NULL_METADATA = {
-    "destinationPhaseId": None,
-    "pipeId": None,
-    "tableId": None,
-    "emailTemplateId": None,
-    "allowTemplateModifications": None,
-    "fieldsAttributes": None,
-    "emails": None,
-    "title": None,
-    "mcpServerId": None,
-    "toolName": None,
-    "toolInputs": None,
-}
-
-_HUMAN_VALIDATION_METADATA = {
-    "emails": ["reviewer@example.com"],
-    "title": "Review this card",
-}
-
-_MCP_TOOL_METADATA = {
-    "mcpServerId": "srv-1",
-    "toolName": "lookup_customer",
-    "toolInputs": [
-        {"fieldId": None, "name": "query", "source": "fixed_value", "value": "acme"},
-        {
-            "fieldId": "customer_email",
-            "name": "email",
-            "source": "card_field",
-            "value": None,
-        },
-    ],
-}
-
-
-def _agent_behavior_as_read() -> dict:
-    """A behavior shaped like a ``get_ai_agent`` read, after one earlier update."""
-    return {
-        "id": "308123456",
-        "name": "Review then look up",
-        "active": True,
-        "eventId": "card_created",
-        "actionId": "ai_behavior",
-        "actionParams": {
-            "aiBehaviorParams": {
-                "instruction": (
-                    "Ask for a review, then look the customer up.\n"
-                    "%{action:00000000-0000-4000-8000-000000000001}\n"
-                    "%{action:00000000-0000-4000-8000-000000000002}"
-                ),
-                "actionsAttributes": [
-                    {
-                        "id": "action-1",
-                        "name": "Human review",
-                        "actionType": "human_validation",
-                        "referenceId": "00000000-0000-4000-8000-000000000001",
-                        "metadata": {**_NULL_METADATA, **_HUMAN_VALIDATION_METADATA},
-                    },
-                    {
-                        "id": "action-2",
-                        "name": "Look up customer",
-                        "actionType": "mcp_tool",
-                        "referenceId": "00000000-0000-4000-8000-000000000002",
-                        "metadata": {**_NULL_METADATA, **_MCP_TOOL_METADATA},
-                    },
-                ],
-            }
-        },
-    }
-
-
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_update_agent_sends_a_read_behavior_back_intact():
-    """A read behavior sent back keeps its metadata and loses its read ids."""
+    """A read behavior sent back keeps its id, its action ids and its metadata."""
+    read_behavior = agent_behavior_as_read()
     service, executor = _create_mock_service(
-        {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}}
+        side_effect=[
+            agent_read_response([read_behavior]),
+            {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}},
+        ]
     )
     inp = UpdateAiAgentInput(
         uuid="agent-uuid",
         name="Agent",
         repo_uuid="repo-456",
         instruction="Do things",
-        behaviors=[_agent_behavior_as_read()],
+        behaviors=[read_behavior],
         preserve_disabled_at=False,
     )
 
@@ -487,15 +426,173 @@ async def test_update_agent_sends_a_read_behavior_back_intact():
     sent = executor.execute_query.call_args[0][1]["agent"]["behaviors"][0]
     params = sent["actionParams"]["aiBehaviorParams"]
     review, lookup = params["actionsAttributes"]
-    assert "id" not in sent
-    assert "id" not in review
-    assert "id" not in lookup
-    assert review["metadata"] == _HUMAN_VALIDATION_METADATA
-    assert lookup["metadata"] == _MCP_TOOL_METADATA
+    assert sent["id"] == read_behavior["id"]
+    assert review["id"] == "action-1"
+    assert lookup["id"] == "action-2"
+    assert review["metadata"] == HUMAN_VALIDATION_METADATA
+    assert lookup["metadata"] == MCP_TOOL_METADATA
     assert params["instruction"] == (
         "Ask for a review, then look the customer up.\n"
         f"%{{action:{review['referenceId']}}}\n%{{action:{lookup['referenceId']}}}"
     )
+
+
+_CLEARED = {
+    "condition": {"expressions": [], "expressions_structure": []},
+    "eventParams": None,
+    "providerId": None,
+    "systemProviderId": None,
+    "dataSourceIds": [],
+}
+
+
+def _clearable_fields(behavior: dict) -> dict:
+    params = behavior["actionParams"]["aiBehaviorParams"]
+    return {
+        key: (behavior if key in ("condition", "eventParams") else params).get(
+            key, "<missing>"
+        )
+        for key in _CLEARED
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_agent_clears_the_fields_a_kept_behavior_leaves_out():
+    """A behavior with id is updated in place, so a field left out is sent empty."""
+    read_behavior = agent_behavior_as_read()
+    service, executor = _create_mock_service(
+        side_effect=[
+            agent_read_response([read_behavior]),
+            {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}},
+        ]
+    )
+    inp = UpdateAiAgentInput(
+        uuid="agent-uuid",
+        name="Agent",
+        repo_uuid="repo-456",
+        behaviors=[read_behavior],
+        preserve_disabled_at=False,
+    )
+
+    await service.update_agent(inp)
+
+    sent = executor.execute_query.call_args[0][1]["agent"]["behaviors"][0]
+    assert _clearable_fields(sent) == _CLEARED
+
+
+@pytest.mark.unit
+def test_fill_cleared_fields_keeps_the_values_a_behavior_sends():
+    """A field the behavior sends is not replaced."""
+    behavior = agent_behavior_as_read()
+    condition = {
+        "expressions": [{"field_address": "1", "operation": "present"}],
+        "expressions_structure": [[0]],
+    }
+    behavior["condition"] = condition
+    behavior["eventParams"] = {"to_phase_id": "9"}
+    params = behavior["actionParams"]["aiBehaviorParams"]
+    params.update(providerId="p-1", systemProviderId="s-1", dataSourceIds=["kb-1"])
+
+    (filled,) = fill_cleared_fields([behavior])
+
+    assert _clearable_fields(filled) == {
+        "condition": condition,
+        "eventParams": {"to_phase_id": "9"},
+        "providerId": "p-1",
+        "systemProviderId": "s-1",
+        "dataSourceIds": ["kb-1"],
+    }
+
+
+@pytest.mark.unit
+def test_fill_cleared_fields_leaves_a_new_behavior_as_it_is():
+    """A behavior without id is created, so it already starts empty."""
+    behavior = agent_behavior_as_read()
+    del behavior["id"]
+
+    (filled,) = fill_cleared_fields([behavior])
+
+    assert filled == behavior
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_agent_drops_an_action_id_the_behavior_no_longer_has():
+    """An action id that the read shows under another id is dropped, so it is created again."""
+    service, executor = _create_mock_service(
+        side_effect=[
+            agent_read_response(
+                [agent_behavior_as_read(action_ids=("action-1", "action-9"))]
+            ),
+            {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}},
+        ]
+    )
+    inp = UpdateAiAgentInput(
+        uuid="agent-uuid",
+        name="Agent",
+        repo_uuid="repo-456",
+        instruction="Do things",
+        behaviors=[agent_behavior_as_read()],
+        preserve_disabled_at=False,
+    )
+
+    await service.update_agent(inp)
+
+    sent = executor.execute_query.call_args[0][1]["agent"]["behaviors"][0]
+    review, lookup = sent["actionParams"]["aiBehaviorParams"]["actionsAttributes"]
+    assert review["id"] == "action-1"
+    assert "id" not in lookup
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_agent_with_a_known_behavior_id_reads_the_agent_once():
+    """A known behavior id and the disabledAt preservation share one read."""
+    known_id = agent_behavior_as_read()["id"]
+    service, executor = _create_mock_service(
+        side_effect=[
+            agent_read_response([agent_behavior_as_read()]),
+            {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": None}}},
+        ]
+    )
+    inp = UpdateAiAgentInput(
+        uuid="agent-uuid",
+        name="Agent",
+        repo_uuid="repo-456",
+        instruction="Do things",
+        behaviors=[minimal_behavior_dict(behavior_id=known_id)],
+    )
+
+    await service.update_agent(inp)
+
+    assert executor.execute_query.await_count == 2
+    update_query, update_vars = executor.execute_query.call_args_list[1][0]
+    assert update_query is UPDATE_AI_AGENT_MUTATION
+    assert update_vars["agent"]["behaviors"][0]["id"] == known_id
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_agent_rejects_an_unknown_behavior_id_before_the_mutation():
+    """A behavior id that is not on the agent fails before any write."""
+    service, executor = _create_mock_service(
+        side_effect=[agent_read_response([agent_behavior_as_read()])]
+    )
+    inp = UpdateAiAgentInput(
+        uuid="agent-uuid",
+        name="Agent",
+        repo_uuid="repo-456",
+        instruction="Do things",
+        behaviors=[minimal_behavior_dict(behavior_id="999")],
+        preserve_disabled_at=False,
+    )
+
+    with pytest.raises(ValueError, match="999"):
+        await service.update_agent(inp)
+
+    assert executor.execute_query.await_count == 1
+    assert executor.execute_query.call_args[0][0] is GET_AI_AGENT_QUERY
 
 
 @pytest.mark.unit

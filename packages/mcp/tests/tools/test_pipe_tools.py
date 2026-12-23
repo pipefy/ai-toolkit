@@ -901,7 +901,19 @@ class TestDirectToolCalls:
                 "id": pipe_id,
                 "name": "Inventory Pipe",
                 "phases": [
-                    {"id": "200", "name": "Doing", "cards_count": 4},
+                    {
+                        "id": "200",
+                        "name": "Doing",
+                        "cards_count": 4,
+                        "fields": [
+                            {
+                                "id": "status",
+                                "internal_id": "421234568",
+                                "label": "Review status",
+                                "type": "select",
+                            }
+                        ],
+                    },
                 ],
                 "labels": [],
                 "start_form_fields": [
