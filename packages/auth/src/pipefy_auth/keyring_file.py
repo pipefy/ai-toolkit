@@ -33,11 +33,14 @@ import tempfile
 import time
 from base64 import decodebytes
 from collections.abc import Callable
+from typing import TypeVar
 
 from keyring.errors import KeyringError, PasswordDeleteError
 from keyrings.alt import Windows as _alt_windows
 from keyrings.alt import file as _alt_file
 from keyrings.alt.escape import escape as escape_for_ini
+
+_T = TypeVar("_T")
 
 _SHARING_RETRY_ATTEMPTS = 5
 _SHARING_RETRY_DELAY_S = 0.05
@@ -60,7 +63,9 @@ class _AtomicFileStore:
     def _load_store(self) -> configparser.RawConfigParser:
         store = configparser.RawConfigParser()
         try:
-            handle = open(self.file_path, encoding="utf-8")
+            handle = _retry_on_sharing_violation(
+                lambda: open(self.file_path, encoding="utf-8")
+            )
         except FileNotFoundError:
             return store
         with handle:
@@ -168,17 +173,15 @@ def _remove_stale_temp_files(target: str) -> None:
             pass
 
 
-def _retry_on_sharing_violation(operation: Callable[..., None], *paths: str) -> None:
+def _retry_on_sharing_violation(operation: Callable[..., _T], *paths: str) -> _T:
     # Windows refuses replace and delete while another process has the file
-    # open; readers hold it only for a parse.
-    for attempt in range(_SHARING_RETRY_ATTEMPTS):
+    # open, and can refuse an open during a replace. Both last milliseconds.
+    for _ in range(_SHARING_RETRY_ATTEMPTS - 1):
         try:
-            operation(*paths)
-            return
+            return operation(*paths)
         except PermissionError:
-            if attempt == _SHARING_RETRY_ATTEMPTS - 1:
-                raise
             time.sleep(_SHARING_RETRY_DELAY_S)
+    return operation(*paths)
 
 
 def _remove_if_present(path: str) -> None:

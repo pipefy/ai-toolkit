@@ -13,6 +13,7 @@ def minimal_behavior_dict(
     *,
     pipe_id: str | None = None,
     field_id: str | None = None,
+    behavior_id: str | None = None,
 ):
     """One behavior with actionParams.aiBehaviorParams.actionsAttributes (required by live API).
 
@@ -22,10 +23,11 @@ def minimal_behavior_dict(
     Args:
         pipe_id: Pipe repo id in action metadata; defaults to a unique fictional id per call.
         field_id: Field internal id in fieldsAttributes; defaults to a unique fictional id per call.
+        behavior_id: Behavior ``id`` as a read returns it; omitted when None.
     """
     resolved_pipe_id = pipe_id if pipe_id is not None else make_pipe_id()
     resolved_field_id = field_id if field_id is not None else make_field_id()
-    return {
+    behavior = {
         "name": name,
         "event_id": event_id,
         "actionParams": {
@@ -51,6 +53,9 @@ def minimal_behavior_dict(
             }
         },
     }
+    if behavior_id is not None:
+        behavior["id"] = behavior_id
+    return behavior
 
 
 def behavior_with_action(
@@ -174,4 +179,88 @@ def mock_agent_with_behaviors():
         "disabledAt": None,
         "needReview": False,
         "behaviors": [mock_api_behavior_response()],
+    }
+
+
+_NULL_METADATA = {
+    "destinationPhaseId": None,
+    "pipeId": None,
+    "tableId": None,
+    "emailTemplateId": None,
+    "allowTemplateModifications": None,
+    "fieldsAttributes": None,
+    "emails": None,
+    "title": None,
+    "mcpServerId": None,
+    "toolName": None,
+    "toolInputs": None,
+}
+
+HUMAN_VALIDATION_METADATA = {
+    "emails": ["reviewer@example.com"],
+    "title": "Review this card",
+}
+
+MCP_TOOL_METADATA = {
+    "mcpServerId": "srv-1",
+    "toolName": "lookup_customer",
+    "toolInputs": [
+        {"fieldId": None, "name": "query", "source": "fixed_value", "value": "acme"},
+        {
+            "fieldId": "customer_email",
+            "name": "email",
+            "source": "card_field",
+            "value": None,
+        },
+    ],
+}
+
+
+def agent_behavior_as_read(
+    *, action_ids: tuple[str, str] = ("action-1", "action-2")
+) -> dict:
+    """A behavior shaped like a ``get_ai_agent`` read, after one earlier update.
+
+    Args:
+        action_ids: Ids of its two actions (human review, then customer look-up).
+    """
+    review_id, lookup_id = action_ids
+    return {
+        "id": "308123456",
+        "name": "Review then look up",
+        "active": True,
+        "eventId": "card_created",
+        "actionId": "ai_behavior",
+        "actionParams": {
+            "aiBehaviorParams": {
+                "instruction": (
+                    "Ask for a review, then look the customer up.\n"
+                    "%{action:00000000-0000-4000-8000-000000000001}\n"
+                    "%{action:00000000-0000-4000-8000-000000000002}"
+                ),
+                "actionsAttributes": [
+                    {
+                        "id": review_id,
+                        "name": "Human review",
+                        "actionType": "human_validation",
+                        "referenceId": "00000000-0000-4000-8000-000000000001",
+                        "metadata": {**_NULL_METADATA, **HUMAN_VALIDATION_METADATA},
+                    },
+                    {
+                        "id": lookup_id,
+                        "name": "Look up customer",
+                        "actionType": "mcp_tool",
+                        "referenceId": "00000000-0000-4000-8000-000000000002",
+                        "metadata": {**_NULL_METADATA, **MCP_TOOL_METADATA},
+                    },
+                ],
+            }
+        },
+    }
+
+
+def agent_read_response(behaviors: list[dict]) -> dict:
+    """``GET_AI_AGENT_QUERY`` response for ``agent-uuid``, active, with ``behaviors``."""
+    return {
+        "aiAgent": {"uuid": "agent-uuid", "disabledAt": None, "behaviors": behaviors}
     }
