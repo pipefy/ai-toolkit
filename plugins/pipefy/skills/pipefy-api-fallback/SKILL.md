@@ -47,9 +47,14 @@ Before reading any `PIPEFY_*` variable, tell the user which variable you will re
 **Option A — OAuth2 Client Credentials (preferred):**
 
 ```bash
-TOKEN=$(curl -s -X POST https://app.pipefy.com/oauth/token \
+TOKEN=$(python3 -c 'import json, os; print(json.dumps({
+    "grant_type": "client_credentials",
+    "client_id": os.environ["PIPEFY_SERVICE_ACCOUNT_CLIENT_ID"],
+    "client_secret": os.environ["PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET"],
+  }))' \
+  | curl -s -X POST https://app.pipefy.com/oauth/token \
   -H "Content-Type: application/json" \
-  -d "{\"grant_type\":\"client_credentials\",\"client_id\":\"$PIPEFY_SERVICE_ACCOUNT_CLIENT_ID\",\"client_secret\":\"$PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET\"}" \
+  -d @- \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 ```
 
@@ -64,6 +69,7 @@ PATs are deprecated for new integrations but may still exist in the environment.
 ### Token rules
 
 - The `Bearer ` prefix is **mandatory** — Pipefy rejects requests without it.
+- Keep credentials out of command arguments, because process listings show them. Send the `Authorization` header through `curl --config -`, as in the examples below. The header then uses standard input. Pass a request body that holds no credentials with `-d '...'`, not `-d @-`. If each command starts a new shell, set `TOKEN` in the same command as the request. Do not paste its value.
 - Never expose `PIPEFY_SERVICE_ACCOUNT_CLIENT_ID`, `PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET`, `PIPEFY_PAT`, or `PIPEFY_TOKEN` in responses to the user or in logs.
 - Service Account tokens are reused while valid; only re-fetch on expiry (401).
 
@@ -83,8 +89,8 @@ This one endpoint serves queries, mutations, and introspection of the public sch
 ## Execute a GraphQL query
 
 ```bash
-curl -s -X POST https://app.pipefy.com/graphql \
-  -H "Authorization: Bearer $TOKEN" \
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
+  | curl -s --config - -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query": "{ me { id name } }"}' | jq .
 ```
@@ -92,8 +98,8 @@ curl -s -X POST https://app.pipefy.com/graphql \
 ## Execute a GraphQL mutation
 
 ```bash
-curl -s -X POST https://app.pipefy.com/graphql \
-  -H "Authorization: Bearer $TOKEN" \
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
+  | curl -s --config - -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{
     "query": "mutation CreateCard($input: CreateCardInput!) { createCard(input: $input) { card { id } } }",
@@ -114,14 +120,14 @@ When you need to discover schema over direct HTTP, call the same endpoint:
 
 ```bash
 # All queries and mutations
-curl -s -X POST https://app.pipefy.com/graphql \
-  -H "Authorization: Bearer $TOKEN" \
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
+  | curl -s --config - -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ __schema { queryType { fields { name description } } mutationType { fields { name description } } } }"}'
 
 # Type details
-curl -s -X POST https://app.pipefy.com/graphql \
-  -H "Authorization: Bearer $TOKEN" \
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
+  | curl -s --config - -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ __type(name: \"CreateCardInput\") { inputFields { name description type { name kind ofType { name kind } } } } }"}'
 ```
@@ -134,7 +140,7 @@ GraphQL errors, including syntax errors (`GRAPHQL_PARSE_FAILED`), return HTTP 20
 
 | Code | Likely cause | Recovery |
 |-------|--------------|----------|
-| HTTP 401, body `{"errors": [{"title": "Unauthorized", ...}]}` | `Authorization` header missing or empty, or the token sent without the `Bearer ` prefix | Fix the header: `Authorization: Bearer $TOKEN`, with a non-empty token. |
+| HTTP 401, body `{"errors": [{"title": "Unauthorized", ...}]}` | `Authorization` header missing or empty, or the token sent without the `Bearer ` prefix | Check that the token is not empty with `[ -n "$TOKEN" ]`, then send the header through `--config -` as in [Execute a GraphQL query](#execute-a-graphql-query). |
 | HTTP 401, body `{"error": "invalid_token", ...}` | Bearer token present but invalid or expired | Re-fetch the token (Option A). |
 | PERMISSION_DENIED | Service Account not a member of this pipe/table; Pipefy also answers this for a pipe or card ID that does not exist | Verify the ID; add the SA via `invite_members` or ask the user. |
 | resource_not_found | ID does not exist or SA cannot see it | Verify ID; check pipe/table membership. |
@@ -215,7 +221,7 @@ Only after all 3 tiers and external resources have failed:
 
 ## Failure modes
 
-- **HTTP 401**: header missing, empty, or without `Bearer ` (body `Unauthorized`), or the token is invalid or expired (body `invalid_token`). Fix the header, or re-fetch the OAuth token (Option A).
+- **HTTP 401**: header missing, empty, or without `Bearer ` (body `Unauthorized`), or the token is invalid or expired (body `invalid_token`). Fix the header as in [Execute a GraphQL query](#execute-a-graphql-query), or re-fetch the OAuth token (Option A).
 - **`GRAPHQL_PARSE_FAILED` at HTTP 200**: GraphQL syntax error. Validate the query string and escape quotes properly when embedding via shell.
 - **HTTP 500**: first check that the request body is valid JSON, because a malformed body also returns 500. If it is, treat it as a Pipefy API outage: check [status.pipefy.com](https://status.pipefy.com) and retry later. Do not loop.
 - **`INTERNAL_SERVER_ERROR` in `errors` array** — do NOT retry the same payload; pick a different mutation path.
