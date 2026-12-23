@@ -4,23 +4,37 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from enum import Enum
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Self
+
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from pipefy_sdk.exceptions import PipefyError
 from pipefy_sdk.utils.organization_identifiers import looks_like_uuid
 
 
-class TagResourceType(str, Enum):
+class _TagEnum(str, Enum):
+    """Tag values ignore case and surrounding spaces."""
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        if isinstance(value, str):
+            normalized = value.strip().casefold()
+            for member in cls:
+                if member.value == normalized:
+                    return member
+        return None
+
+
+class TagResourceType(_TagEnum):
     """The resources that take tags, spelled as ``TagResourceTypeEnum``."""
 
     PIPE = "pipe"
     DATABASE = "database"
 
 
-class TagOperation(str, Enum):
-    """``ADD`` puts tags on a resource. ``REMOVE`` takes them off."""
+class TagOperation(_TagEnum):
+    """``add`` puts tags on a resource. ``remove`` takes them off."""
 
     ADD = "add"
     REMOVE = "remove"
@@ -57,7 +71,7 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
         ValueError: ``raw`` is not ``pipe`` or ``database``.
     """
     try:
-        return TagResourceType(raw.strip().casefold())
+        return TagResourceType(raw)
     except ValueError:
         raise ValueError(
             f"resource_type must be 'pipe' or 'database': received {raw!r}. "
@@ -66,27 +80,42 @@ def parse_tag_resource_type(raw: str) -> TagResourceType:
 
 
 def parse_tag_operation(raw: str) -> TagOperation:
-    """Parse ``ADD`` or ``REMOVE``. Case and surrounding spaces do not count.
+    """Parse ``add`` or ``remove``. Case and surrounding spaces do not count.
 
     Raises:
-        ValueError: ``raw`` is not ``ADD`` or ``REMOVE``.
+        ValueError: ``raw`` is not ``add`` or ``remove``.
     """
     try:
-        return TagOperation(raw.strip().casefold())
+        return TagOperation(raw)
     except ValueError:
         raise ValueError(
-            f"operation must be 'ADD' or 'REMOVE': received {raw!r}"
+            f"operation must be 'add' or 'remove': received {raw!r}"
         ) from None
 
 
-@dataclass(frozen=True)
-class TaggedResource:
+class _TagInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @classmethod
+    def _build(cls, **fields: Any) -> Self:
+        # parse() callers print str(exc), so raise the rule's own ValueError, not pydantic's summary.
+        try:
+            return cls(**fields)
+        except ValidationError as exc:
+            original = exc.errors()[0].get("ctx", {}).get("error")
+            if isinstance(original, ValueError):
+                raise original from None
+            raise
+
+
+class TaggedResource(_TagInput):
     """A pipe or a database table, addressed by its UUID."""
 
     resource_type: TagResourceType
     resource_uuid: str
 
-    def __post_init__(self) -> None:
+    @model_validator(mode="after")
+    def _check(self) -> Self:
         if not looks_like_uuid(self.resource_uuid):
             raise ValueError(
                 f"resource_uuid must be a pipe or table UUID: received "
@@ -94,6 +123,7 @@ class TaggedResource:
                 "'550e8400-e29b-41d4-a716-446655440000'. The API does not "
                 "accept a numeric pipe id or a table id here."
             )
+        return self
 
     @classmethod
     def parse(cls, resource_type: str, resource_uuid: str) -> TaggedResource:
@@ -103,20 +133,21 @@ class TaggedResource:
             ValueError: The type is not ``pipe`` or ``database``, or the UUID is
                 not a UUID.
         """
-        return cls(
-            parse_tag_resource_type(resource_type), _strip_unless_blank(resource_uuid)
+        return cls._build(
+            resource_type=parse_tag_resource_type(resource_type),
+            resource_uuid=_strip_unless_blank(resource_uuid),
         )
 
 
-@dataclass(frozen=True)
-class ResourceTagsChange:
+class ResourceTagsChange(_TagInput):
     """Tags to add to one resource or to remove from it."""
 
     resource: TaggedResource
     operation: TagOperation
     tag_uuids: tuple[str, ...]
 
-    def __post_init__(self) -> None:
+    @model_validator(mode="after")
+    def _check(self) -> Self:
         if not self.tag_uuids:
             raise ValueError(
                 "tag_uuids is empty: received [], expected at least one tag UUID"
@@ -127,6 +158,7 @@ class ResourceTagsChange:
                     f"tag_uuids[{index}] is blank: received {tag_uuid!r}, "
                     "expected a tag UUID"
                 )
+        return self
 
     @classmethod
     def parse(
@@ -141,13 +173,13 @@ class ResourceTagsChange:
 
         Raises:
             ValueError: A value has the wrong form: see :meth:`TaggedResource.parse`,
-                an operation other than ``ADD`` or ``REMOVE``, or an empty or
+                an operation other than ``add`` or ``remove``, or an empty or
                 blank tag UUID.
         """
-        return cls(
-            TaggedResource.parse(resource_type, resource_uuid),
-            parse_tag_operation(operation),
-            tuple(_strip_unless_blank(raw) for raw in tag_uuids),
+        return cls._build(
+            resource=TaggedResource.parse(resource_type, resource_uuid),
+            operation=parse_tag_operation(operation),
+            tag_uuids=tuple(_strip_unless_blank(raw) for raw in tag_uuids),
         )
 
     def to_graphql_input(self) -> dict[str, Any]:
@@ -170,8 +202,7 @@ def _reject_blank_category_uuid(
     )
 
 
-@dataclass(frozen=True)
-class NewTag:
+class NewTag(_TagInput):
     """A tag to create. The API uses its own value for a ``None`` field."""
 
     name: str
@@ -179,12 +210,14 @@ class NewTag:
     tag_category_uuid: str | None = None
     visible_to_members: bool | None = None
 
-    def __post_init__(self) -> None:
+    @model_validator(mode="after")
+    def _check(self) -> Self:
         parse_tag_name(self.name)
         _reject_blank_category_uuid(
             self.tag_category_uuid,
             when_omitted="use the default category of the organization",
         )
+        return self
 
     @classmethod
     def parse(
@@ -200,8 +233,8 @@ class NewTag:
         Raises:
             ValueError: ``name`` or ``tag_category_uuid`` is blank.
         """
-        return cls(
-            _strip_unless_blank(name),
+        return cls._build(
+            name=_strip_unless_blank(name),
             description=description,
             tag_category_uuid=(
                 None
@@ -212,8 +245,7 @@ class NewTag:
         )
 
 
-@dataclass(frozen=True)
-class TagUpdate:
+class TagUpdate(_TagInput):
     """New values for a tag. ``None`` keeps the current value."""
 
     tag_uuid: str
@@ -222,7 +254,8 @@ class TagUpdate:
     tag_category_uuid: str | None = None
     visible_to_members: bool | None = None
 
-    def __post_init__(self) -> None:
+    @model_validator(mode="after")
+    def _check(self) -> Self:
         if not self.tag_uuid.strip():
             raise ValueError(
                 f"tag_uuid is blank: received {self.tag_uuid!r}, expected a tag UUID"
@@ -244,6 +277,7 @@ class TagUpdate:
         _reject_blank_category_uuid(
             self.tag_category_uuid, when_omitted="keep the current category"
         )
+        return self
 
     @classmethod
     def parse(
@@ -261,8 +295,8 @@ class TagUpdate:
             ValueError: ``tag_uuid``, ``name`` or ``tag_category_uuid`` is blank,
                 or nothing changes.
         """
-        return cls(
-            _strip_unless_blank(tag_uuid),
+        return cls._build(
+            tag_uuid=_strip_unless_blank(tag_uuid),
             name=None if name is None else _strip_unless_blank(name),
             description=description,
             tag_category_uuid=(

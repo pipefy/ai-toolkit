@@ -71,13 +71,15 @@ Organization tags mark a whole table or pipe. Each tag belongs to a tag category
 | `get_resource_tags` | Yes | List every tag of the organization for one table. The tags on the table have `onResource: true`. |
 | `create_tag` | No | Create a tag in the organization. |
 | `update_tag` | No | Change the name, description, category, or member visibility of a tag. |
-| `update_resource_tags` | No | Add tags to a table or remove tags from it, with `operation` ADD or REMOVE. |
+| `update_resource_tags` | No | Add tags to a table or remove tags from it. Use `add` or `remove` for `operation`. |
 
 Address a table with `resource_type="database"` and the table UUID, not the `table_id`. The table UUID is the `uuid` field of `get_table` or `get_tables`. Tag UUIDs come from `get_tags`.
 
-Operation: `update_resource_tags(resource_type="database", resource_uuid="<table_uuid>", operation="ADD", tag_uuids=["<tag_uuid>"])`
+Operation: `update_resource_tags(resource_type="database", resource_uuid="<table_uuid>", operation="add", tag_uuids=["<tag_uuid>"])`
 
-`update_resource_tags` changes only the tags that you send. ADD keeps the other tags on the table. REMOVE takes the tag off the table, and the tag stays in the organization. The `tags` list in the result holds the tags that the call added or removed, not the tags on the table. To see the tags on the table, read `get_resource_tags` again.
+In the SDK, put `resource_type` and `resource_uuid` under `resource` for `ResourceTagsChange.model_validate()`.
+
+`add` and `remove` change only the tags in `tag_uuids`. Other tags stay on the table. `remove` keeps the tag in the organization. In the result, `tags` lists the tags that the call added or removed. Read `get_resource_tags` to see which tags remain on the table.
 
 No operation deletes a tag or creates a tag category. Before `create_tag`, look in `get_tags` for a tag with the same name. If `create_tag` fails with code `TAG_CATEGORY_MISMATCH`, the API created the tag in another category. Do not create the tag again: change its category with `update_tag`. If the API returns `Permission denied`, check the access of the caller to the table.
 
