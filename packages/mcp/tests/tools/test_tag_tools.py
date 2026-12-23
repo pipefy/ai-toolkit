@@ -155,7 +155,7 @@ async def test_resource_tag_tools_list_the_allowed_values_in_the_schema(tag_sess
         resource_type = tools[name].input_schema["properties"]["resource_type"]
         assert resource_type["enum"] == ["pipe", "database"]
     operation = tools["update_resource_tags"].input_schema["properties"]["operation"]
-    assert operation["enum"] == ["ADD", "REMOVE"]
+    assert set(operation["enum"]) == {"add", "remove", "ADD", "REMOVE"}
 
 
 @pytest.mark.anyio
@@ -227,7 +227,7 @@ async def test_create_tag_sends_name_and_category(
     )
 
     mock_tag_client.create_tag.assert_awaited_once_with(
-        ORG_UUID, NewTag("Finance", tag_category_uuid="c1")
+        ORG_UUID, NewTag(name="Finance", tag_category_uuid="c1")
     )
     assert extract_payload(result)["data"] == {"createTag": tag}
 
@@ -343,7 +343,7 @@ async def test_update_resource_tags_normalizes_the_operation(
         pytest.param(
             "replace",
             [TAG_UUID],
-            "'ADD' or 'REMOVE': received 'replace'",
+            "'add' or 'remove': received 'replace'",
             id="unknown-operation",
         ),
         pytest.param("ADD", [], "tag_uuids is empty", id="empty-tag-uuids"),

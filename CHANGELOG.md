@@ -12,6 +12,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Writes (`update_card`, `fill_card_phase_fields`, CLI `card update` / `card fill`)**: `updateFieldsValues` validates each `field_updates` entry separately, so one bad entry could leave the rest written while the response reported a flat failure and named nothing. The SDK card path now reads `userErrors` and raises `PartialCardUpdateError`, which the MCP tools lift into a `CARD_UPDATE_PARTIALLY_APPLIED` envelope carrying `applied_field_ids`, `rejected_fields` (with the API's per-field message, decoded from its JSON-encoded form) and `verified`. `applied_field_ids` comes from re-reading the card rather than from the mutation's `updatedNode`, which has been observed omitting a field that did persist. An unattributed `userErrors` path (empty or null) fail-closes `applied_field_ids` rather than treating a pre-filled field as written by this batch. When the confirming read does not run, recovery is retry-only-rejected from the envelope, not a follow-up `get_card`. Retrying the whole batch after a partial write duplicated items on `operation: "ADD"`. `update_card` also gained the `try/except` envelope and the `debug` argument it lacked against `update_card_field`.
 
+## [0.6.0-beta.4] - 2026-12-18
+
+### Added
+
+- **SDK / MCP / CLI `get_pipe`, final phases**: each phase in `phases[]` also returns `done`, which is `true` for a final phase. After `update_phase` with `done`, a caller can read the pipe again and confirm the change. `pipefy pipe get` prints it too.
+
+### Changed
+
+- **SDK tag inputs, Pydantic models**: `NewTag`, `TagUpdate`, `TaggedResource` and `ResourceTagsChange` are frozen Pydantic models. A caller can build one from JSON data with `model_validate` and read its JSON schema with `model_json_schema`. A schema refuses unknown keys, and `operation` and `resource_type` take the lower case values `add`, `remove`, `pipe` and `database`. Build a model with keyword arguments or with `parse()`, because positional arguments no longer work. A direct build or `model_validate` with a value that breaks a rule raises `pydantic.ValidationError`, a `ValueError` whose text contains the message of the rule. When a value breaks a rule, `parse()` still raises a plain `ValueError` with only that message. `parse()` removes the spaces around the tag UUIDs and the tag category UUIDs. `model_validate` and a direct build keep those spaces. Send each UUID exactly as `get_tags` returns it.
+
+## [0.6.0-beta.3] - 2026-12-17
+
+### Fixed
+
+- **SDK / MCP / CLI `update_ai_agent`, behavior ids**: an update dropped the `id` of each behavior. Pipefy then deleted every behavior of the agent and created each one again with a new id. A behavior now keeps the `id` that `get_ai_agent` returns, and the update changes that behavior in place. A behavior without `id` is created, and a behavior whose id is not in the list is deleted, as before. An action keeps its `id` while the agent still has it under that behavior. On a behavior that keeps its `id`, a field that the caller leaves out is cleared: `condition`, `eventParams`, and `providerId`, `systemProviderId` and `dataSourceIds` in `aiBehaviorParams`. Before any change, the SDK rejects a behavior id that is not on the agent. It also rejects one behavior id on two behaviors, and one action id on two actions of a behavior that keeps its `id`. `create_ai_agent` and `pipefy agent create` drop behavior ids, so behaviors read from another agent become new behaviors. If an update with behavior ids fails, the MCP tool error tells the caller to call `get_ai_agent` again and send the ids it returns.
+
+## [0.6.0-beta.2] - 2026-12-15
+
+### Added
+
+- **SDK / MCP / CLI `get_pipe`, phase field labels**: each field in `phases[].fields` also returns its `label` and `type`, next to the `id` (slug) and the `internal_id`. A slug keeps the name a field was created with, so a renamed field could not be matched from `get_pipe` without one `get_phase_fields` call per phase. `pipefy pipe get` prints them too.
+- **SDK / MCP / CLI `get_interface_html_guidelines`, organization**: an optional `organization_uuid` (a UUID or a numeric organization id) returns that organization's rules, and `pipefy portal html-interface guidelines` takes it as `--organization-uuid`. An organization can allow more than the defaults, for example `<iframe>` embeds: then `allowedTags` lists `iframe` and the new `embedRule` (`tag`, `attributes`, `urlRule`, `instructions`) says how to write one. Without an organization, or for one that allows nothing extra, the result is the default rules and `embedRule` is null. The call sends `organizationUuid`, which needs an API that supports it: against an API without it, the whole call fails, with or without an organization. The `pipefy-html-interfaces` skill passes the organization and says embeds are allowed when `allowedTags` lists `iframe`, written as `embedRule` says.
+
 ## [0.6.0-beta.1] - 2026-12-11
 
 ### Added
