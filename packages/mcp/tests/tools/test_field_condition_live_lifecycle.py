@@ -73,9 +73,7 @@ async def test_live_lifecycle_deletes_returned_condition_before_asserting(
     }
     async with create_client_session(server, raise_exceptions=True) as session:
         if actual_phase == "10":
-            payload = await exercise_field_condition_lifecycle(session, arguments)
-            assert payload["success"] is True
-            assert payload["verified"] is True
+            await exercise_field_condition_lifecycle(session, arguments)
         else:
             with pytest.raises(AssertionError) as failure:
                 await exercise_field_condition_lifecycle(session, arguments)

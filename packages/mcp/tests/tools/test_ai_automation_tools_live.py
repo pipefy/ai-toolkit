@@ -102,7 +102,7 @@ async def test_live_create_ai_automation_omits_condition_uses_default_placeholde
                     },
                 )
                 payload = extract_payload(create_result)
-                automation_id = (payload.get("data") or {}).get("automation_id")
+                automation_id = (payload.get("data") or payload).get("automation_id")
                 assert create_result.is_error is False, create_result
                 assert payload.get("success") is True, payload
                 assert automation_id, f"Missing automation_id in payload: {payload!r}"
