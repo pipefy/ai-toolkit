@@ -1252,7 +1252,7 @@ class PipeTools:
                     exc,
                     "Update card failed.",
                     debug=debug,
-                    resource_kind="phase_field",
+                    resource_kind="phase_field" if field_updates else "card",
                 )
 
         @mcp.tool(

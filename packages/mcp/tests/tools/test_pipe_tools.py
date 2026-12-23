@@ -2339,6 +2339,32 @@ class TestUpdateCardTool:
         assert payload["success"] is False
         assert "get_phase_fields" in tool_error_message(payload)
 
+    async def test_attribute_mode_not_found_names_the_card(
+        self,
+        client_session,
+        mock_pipefy_client,
+        extract_payload,
+    ):
+        mock_pipefy_client.update_card = AsyncMock(
+            side_effect=PipefyGraphQLError(
+                [
+                    {
+                        "message": "Card not found with id: 123",
+                        "extensions": {"code": "RESOURCE_NOT_FOUND"},
+                    }
+                ]
+            )
+        )
+
+        async with client_session as session:
+            result = await session.call_tool(
+                "update_card", {"card_id": 123, "title": "New"}
+            )
+
+        message = tool_error_message(extract_payload(result))
+        assert "find_cards" in message
+        assert "get_phase_fields" not in message
+
     async def test_accepts_debug_argument(
         self,
         client_session,
