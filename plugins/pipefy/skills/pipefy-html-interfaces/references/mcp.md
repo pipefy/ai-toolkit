@@ -9,7 +9,7 @@
 - **Deleting a duplicate.** `delete_portal` is a two-step call: the first returns a preview with a `confirmation_token`. Show the preview to the user, and only after their approval call again with `confirm=true` and that token.
 
 ```text
-get_interface_html_guidelines
+get_interface_html_guidelines organization_uuid=<org_id>
 list_interface_repos organization_id=<org_id> interface_uuid=<interface_uuid>
 write_interface_html page_id=<page_id> element_id=<element_id> content=<document>
 delete_portal portal_uuid=<interface_uuid>
