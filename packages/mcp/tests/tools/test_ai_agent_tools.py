@@ -2404,6 +2404,57 @@ class TestValidateAiAgentBehaviorsErrorPaths:
         assert payload["valid"] is True
 
 
+def _move_behavior(**extra: object) -> dict:
+    return {
+        "name": "Move",
+        "event_id": "card_created",
+        "actionParams": {
+            "aiBehaviorParams": {
+                "instruction": "go",
+                "actionsAttributes": [
+                    {
+                        "name": "m",
+                        "actionType": "move_card",
+                        "metadata": {"destinationPhaseId": "ph-1"},
+                    },
+                ],
+            }
+        },
+        **extra,
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("behavior", "has_hint"),
+    [(_move_behavior(id="308"), True), (_move_behavior(), False)],
+    ids=["with-behavior-id", "without-behavior-id"],
+)
+async def test_update_ai_agent_failure_hints_to_read_again_when_ids_were_sent(
+    client_session, mock_pipefy_client, extract_payload, behavior, has_hint
+):
+    """Ids from an earlier read can be out of date; the error says to read again."""
+    mock_pipefy_client.update_ai_agent.side_effect = PipefyGraphQLError(
+        [{"message": "RECORD_NOT_SAVED"}]
+    )
+
+    async with client_session as session:
+        result = await session.call_tool(
+            "update_ai_agent",
+            {
+                "uuid": "agent-uuid",
+                "name": "Agent",
+                "repo_uuid": "repo-1",
+                "instruction": "Do things",
+                "behaviors": [behavior],
+            },
+        )
+
+    message = tool_error_message(extract_payload(result))
+    assert "RECORD_NOT_SAVED" in message
+    assert ("call get_ai_agent again" in message) is has_hint
+
+
 @pytest.mark.anyio
 class TestEnrichWithValidation:
     """Cover _enrich_with_validation internal paths via update_ai_agent error flow."""

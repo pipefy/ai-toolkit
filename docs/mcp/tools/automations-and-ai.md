@@ -165,7 +165,7 @@ On **create**, if the caller omits `condition`, the MCP layer supplies `DEFAULT_
 | Tool | Read-only | Role |
 |------|-----------|------|
 | `create_ai_agent` | No | Creates and configures an AI agent with `instruction` (= Pipefy UI "Description") and 1–5 `behaviors` in one call. `repo_uuid` is the pipe UUID from `get_pipe`. Optional: `data_source_ids`; optional `active` (default `true`; `false` = inactive-on-create via `disabled_at`). Success payload includes `disabled_at` / `active`. |
-| `update_ai_agent` | No | Replaces full agent config; send the complete `behaviors` list (1-5). Preserves disabled status (optional `disabled_at` pass-through from `get_ai_agent` skips the re-read). Use `toggle_ai_agent_status` to activate or deactivate. Success payload includes `disabled_at` / `active`. |
+| `update_ai_agent` | No | Replaces full agent config; send the complete `behaviors` list (1-5). Keep each behavior's `id` from `get_ai_agent` to update that behavior in place; leave `id` out to create a behavior. A behavior whose id is not in the list is deleted. An `id` that is not on the agent is rejected before any change. Preserves disabled status (optional `disabled_at` pass-through from `get_ai_agent` skips the re-read). Use `toggle_ai_agent_status` to activate or deactivate. Success payload includes `disabled_at` / `active`. |
 | `toggle_ai_agent_status` | No | Enable/disable without resending configuration. |
 
 **Knowledge bases:** Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it.

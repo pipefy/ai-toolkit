@@ -18,7 +18,7 @@ from pipefy_sdk.models.ai_automation import (
     AutomationEventParamsInput,
     FieldMapInput,
 )
-from pipefy_sdk.models.validators import NonBlankStr
+from pipefy_sdk.models.validators import NonBlankStr, PipefyId
 
 ACTION_ID_AI_BEHAVIOR = "ai_behavior"
 MAX_BEHAVIORS = 5
@@ -339,6 +339,14 @@ class BehaviorInput(BaseModel):
 
     Optional ``eventParams`` configures the trigger.
 
+    Optional ``id`` is the behavior id from ``get_ai_agent``. With it, an update changes
+    that behavior in place and keeps its id. Without it, the update creates a new behavior.
+    An update deletes each behavior of the agent whose id is not in the list. Create
+    ignores ``id``, so behaviors read from another agent can seed a new one. On a
+    behavior with ``id``, leave out ``condition``, ``eventParams``, or ``providerId``,
+    ``systemProviderId`` or ``dataSourceIds`` in ``aiBehaviorParams`` to clear it, as
+    on a new behavior.
+
     Optional ``actionParams.aiBehaviorParams.capabilitiesAttributes`` is a list of capability
     entries in the canonical shape ``{"capabilityType": "<type>", "enabled": true|false}``.
     Both keys are required per entry; legacy shapes (bare string lists, ``{"type": ...}``)
@@ -360,6 +368,7 @@ class BehaviorInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    id: PipefyId | None = None
     name: NonBlankStr
     event_id: NonBlankStr = Field(alias="eventId")
     action_id: str = Field(default=ACTION_ID_AI_BEHAVIOR, alias="actionId")
@@ -566,4 +575,41 @@ class UpdateAiAgentInput(BaseModel):
     def behavior_sources_must_be_agent_sources(self) -> Self:
         if self.data_source_ids is not None:
             _raise_for_behavior_only_sources(self.behaviors, self.data_source_ids)
+        return self
+
+    @model_validator(mode="after")
+    def behavior_ids_must_be_unique(self) -> Self:
+        """Reject one ``id`` on two behaviors: the update would save only one of them."""
+        ids = [b.id for b in self.behaviors if b.id is not None]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            raise ValueError(
+                f"Behavior id(s) {', '.join(duplicates)} appear on more than one "
+                "behavior. Keep the id on the behavior you update, and leave id out "
+                "on each copy."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def action_ids_must_be_unique_per_behavior(self) -> Self:
+        """Reject one action ``id`` on two actions of a behavior that keeps its ``id``.
+
+        The update would save only one of those actions. A behavior without ``id``
+        is created again, with new actions, so its action ids do not matter.
+        """
+        for behavior in self.behaviors:
+            if behavior.id is None:
+                continue
+            ai_params = (
+                behavior.action_params or AiBehaviorActionParams()
+            ).ai_behavior_params
+            actions = (ai_params.actions_attributes if ai_params else None) or []
+            ids = [a.id for a in actions if a.id and a.id.strip()]
+            duplicates = sorted({i for i in ids if ids.count(i) > 1})
+            if duplicates:
+                raise ValueError(
+                    f"Action id(s) {', '.join(duplicates)} appear on more than one "
+                    f"action of behavior {behavior.id}. Keep the id on the action you "
+                    "update, and leave id out on each copy."
+                )
         return self
