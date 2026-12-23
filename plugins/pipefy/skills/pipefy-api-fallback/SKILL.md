@@ -69,7 +69,7 @@ PATs are deprecated for new integrations but may still exist in the environment.
 ### Token rules
 
 - The `Bearer ` prefix is **mandatory** — Pipefy rejects requests without it.
-- Keep credentials out of command arguments, because process listings show them. Send the `Authorization` header through `curl --config -`, as in the examples below. The header then uses standard input. Pass a request body that holds no credentials with `-d '...'`, not `-d @-`. If each command starts a new shell, set `TOKEN` in the same command as the request. Do not paste its value.
+- Keep credentials out of command arguments, because process listings show them. Send the `Authorization` header with `curl -H @-` (curl 7.55 or later), as in the examples below. The header then uses standard input. Pass a request body that holds no credentials with `-d '...'`, not `-d @-`. If each command starts a new shell, set `TOKEN` in the same command as the request. Do not paste its value.
 - Never expose `PIPEFY_SERVICE_ACCOUNT_CLIENT_ID`, `PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET`, `PIPEFY_PAT`, or `PIPEFY_TOKEN` in responses to the user or in logs.
 - Service Account tokens are reused while valid; only re-fetch on expiry (401).
 
@@ -89,8 +89,8 @@ This one endpoint serves queries, mutations, and introspection of the public sch
 ## Execute a GraphQL query
 
 ```bash
-printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
-  | curl -s --config - -X POST https://app.pipefy.com/graphql \
+printf 'Authorization: Bearer %s\n' "$TOKEN" \
+  | curl -s -H @- -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query": "{ me { id name } }"}' | jq .
 ```
@@ -98,8 +98,8 @@ printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
 ## Execute a GraphQL mutation
 
 ```bash
-printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
-  | curl -s --config - -X POST https://app.pipefy.com/graphql \
+printf 'Authorization: Bearer %s\n' "$TOKEN" \
+  | curl -s -H @- -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{
     "query": "mutation CreateCard($input: CreateCardInput!) { createCard(input: $input) { card { id } } }",
@@ -120,14 +120,14 @@ When you need to discover schema over direct HTTP, call the same endpoint:
 
 ```bash
 # All queries and mutations
-printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
-  | curl -s --config - -X POST https://app.pipefy.com/graphql \
+printf 'Authorization: Bearer %s\n' "$TOKEN" \
+  | curl -s -H @- -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ __schema { queryType { fields { name description } } mutationType { fields { name description } } } }"}'
 
 # Type details
-printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
-  | curl -s --config - -X POST https://app.pipefy.com/graphql \
+printf 'Authorization: Bearer %s\n' "$TOKEN" \
+  | curl -s -H @- -X POST https://app.pipefy.com/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ __type(name: \"CreateCardInput\") { inputFields { name description type { name kind ofType { name kind } } } } }"}'
 ```
@@ -140,7 +140,7 @@ GraphQL errors, including syntax errors (`GRAPHQL_PARSE_FAILED`), return HTTP 20
 
 | Code | Likely cause | Recovery |
 |-------|--------------|----------|
-| HTTP 401, body `{"errors": [{"title": "Unauthorized", ...}]}` | `Authorization` header missing or empty, or the token sent without the `Bearer ` prefix | Check that the token is not empty with `[ -n "$TOKEN" ]`, then send the header through `--config -` as in [Execute a GraphQL query](#execute-a-graphql-query). |
+| HTTP 401, body `{"errors": [{"title": "Unauthorized", ...}]}` | `Authorization` header missing or empty, or the token sent without the `Bearer ` prefix | Check that the token is not empty with `[ -n "$TOKEN" ]`, then send the header with `-H @-` as in [Execute a GraphQL query](#execute-a-graphql-query). |
 | HTTP 401, body `{"error": "invalid_token", ...}` | Bearer token present but invalid or expired | Re-fetch the token (Option A). |
 | PERMISSION_DENIED | Service Account not a member of this pipe/table; Pipefy also answers this for a pipe or card ID that does not exist | Verify the ID; add the SA via `invite_members` or ask the user. |
 | resource_not_found | ID does not exist or SA cannot see it | Verify ID; check pipe/table membership. |
