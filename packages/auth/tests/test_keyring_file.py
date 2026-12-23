@@ -10,6 +10,7 @@ import time
 import types
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import IO
 
 import keyring
 import keyrings.alt.Windows
@@ -156,6 +157,26 @@ def test_replace_retries_while_another_process_holds_the_store(
     loaded = load_session(issuer=_ISSUER, client_id=_CLIENT_ID)
     assert loaded is not None
     assert loaded.token.access_token == "B" * 1514
+
+
+@pytest.mark.unit
+def test_read_retries_while_another_process_replaces_the_store(
+    installed: PlaintextKeyring,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows can refuse to open a file that another process is replacing."""
+    stored = store_session(issuer=_ISSUER, client_id=_CLIENT_ID, token=_token())
+    refusals = [PermissionError(13, "in use"), PermissionError(13, "in use")]
+
+    def _busy_then_free(path: str, **kwargs: str) -> IO[str]:
+        if refusals:
+            raise refusals.pop()
+        return open(path, **kwargs)
+
+    monkeypatch.setattr(keyring_file, "open", _busy_then_free, raising=False)
+    monkeypatch.setattr(keyring_file.time, "sleep", lambda _s: None)
+
+    assert load_session(issuer=_ISSUER, client_id=_CLIENT_ID) == stored
 
 
 @pytest.mark.unit
