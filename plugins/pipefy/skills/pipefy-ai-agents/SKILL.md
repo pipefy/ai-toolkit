@@ -233,7 +233,7 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 - Output field IDs (`fieldsAttributes[].fieldId`) exist in the pipe
 - Phase IDs exist
 - The behavior list holds 1 to 5 behaviors, the same bound `create_ai_agent` and `update_ai_agent` enforce, so a length they would reject does not pass here
-- A `field_updated` trigger field is not one of the behavior's own `fill_with_ai` outputs (that pairing makes each run trigger the next). A field written as a slug on one side is matched against the same field written as an internal id on the other
+- A `field_updated` trigger field is not one of the behavior's own `fill_with_ai` outputs **in the same pipe** (that pairing makes each run trigger the next). A field written as a slug on one side is matched against the same field written as an internal id on the other. An output that writes **another** pipe (`metadata.pipeId`) or a table (`create_table_record`) cannot retrigger this pipe, so it is not flagged. The remedy is to **choose a different trigger or output field**: the save refuses to write the trigger field with `RECORD_NOT_SAVED` whatever the `inputMode` (a static `fixed_value` is rejected the same as `fill_with_ai`), so switching the mode does not clear it
 - Pipe relations exist for `create_connected_card`
 - Action types are valid (`KNOWN_AI_ACTION_TYPES`; `create_table_record` `fieldsAttributes` are **table** field IDs, so they are not checked against the pipe and surface a warning to verify with `get_table`; `send_email_template` metadata runs no pipe field-ID checks)
 - Behavior structure passes Pydantic validation (including canonical `capabilitiesAttributes` shape and at most one of `providerId` / `systemProviderId`)
