@@ -821,3 +821,73 @@ def test_validate_behaviors_ignores_a_statically_written_trigger_field() -> None
     )
 
     assert problems == []
+
+
+@pytest.mark.unit
+def test_validate_behaviors_ignores_a_trigger_field_written_into_a_table() -> None:
+    """A create_table_record writes a database table row, not a card in this pipe.
+
+    Its fieldsAttributes are table field ids, so even when one equals the
+    trigger field id it cannot retrigger the pipe's field_updated trigger and
+    must not be reported as a self-trigger loop.
+    """
+    behavior = {
+        "name": "Log the briefing to a table",
+        "event_id": "field_updated",
+        "eventParams": {"triggerFieldIds": [EXAMPLE_FIELD_INTERNAL_ID]},
+        "actionParams": {
+            "aiBehaviorParams": {
+                "instruction": "Fill the table row",
+                "actionsAttributes": [
+                    {
+                        "name": "act",
+                        "actionType": "create_table_record",
+                        "metadata": {
+                            "tableId": "table-abc-123",
+                            "fieldsAttributes": [
+                                {
+                                    "fieldId": EXAMPLE_FIELD_INTERNAL_ID,
+                                    "inputMode": "fill_with_ai",
+                                    "value": "",
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        },
+    }
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert not any("trigger the next one" in p for p in problems)
+
+
+@pytest.mark.unit
+def test_validate_behaviors_loop_message_points_to_a_different_field() -> None:
+    """The remedy is a different trigger/output field, never a static value."""
+    behavior = _field_updated_behavior(
+        trigger_field_ids=[EXAMPLE_FIELD_INTERNAL_ID],
+        output_field_id=EXAMPLE_FIELD_INTERNAL_ID,
+    )
+
+    problems, _ = validate_behaviors_against_pipe(
+        [behavior],
+        pipe_id=EXAMPLE_PIPE_ID,
+        pipe_field_ids={EXAMPLE_FIELD_INTERNAL_ID},
+        pipe_phase_ids=set(),
+        related_pipe_ids=set(),
+        pipe_event_ids={"field_updated"},
+    )
+
+    assert len(problems) == 1
+    assert "different trigger or output field" in problems[0]
+    assert "static value" in problems[0] and "does not break" in problems[0]
+    assert "write that field with a static value" not in problems[0]
