@@ -88,9 +88,13 @@ def _ai_filled_field_ids(
 ) -> dict[str, str]:
     """Map canonical-input ``fieldId`` to its spelling for AI-filled fields of this pipe.
 
-    Only ``fill_with_ai`` entries whose action targets the source pipe can retrigger
-    a ``field_updated`` behavior of that pipe, so entries aimed at another pipe
-    (``metadata.pipeId``) are left out.
+    Only a ``fill_with_ai`` entry whose action writes a card field *in the source
+    pipe* can retrigger a ``field_updated`` behavior of that pipe. An action aimed
+    at another pipe (``metadata.pipeId`` set to a different id) cannot, and neither
+    can one that is not a source-pipe card write at all — a ``create_table_record``
+    writes a database table row (``metadata.tableId``, no ``pipeId``), so its
+    ``fieldsAttributes`` are table field ids that never fire this pipe's trigger.
+    Both are left out: the entry counts only when its action targets this pipe.
     """
     filled: dict[str, str] = {}
     for action in actions:
@@ -98,7 +102,7 @@ def _ai_filled_field_ids(
         if metadata is None:
             continue
         action_pipe = str(metadata.pipe_id or "")
-        if action_pipe and pipe_id and action_pipe != pipe_id:
+        if not action_pipe or action_pipe != pipe_id:
             continue
         for fa in metadata.fields_attributes or []:
             fid = str(fa.field_id or "")
@@ -243,8 +247,11 @@ def validate_behaviors_against_pipe(
                     f"{prefix}: eventParams.triggerFieldIds "
                     f'"{trigger_spelling}" {also} by this behavior '
                     f"(inputMode {FILL_WITH_AI_INPUT_MODE}), so each run would "
-                    f"trigger the next one. Trigger on a different field, or "
-                    f"write that field with a static value."
+                    f"trigger the next one. Choose a different trigger or output "
+                    f"field so the two no longer overlap; writing the trigger "
+                    f"field as an output does not break the loop even with a "
+                    f"static value — the save is rejected with a RECORD_NOT_SAVED "
+                    f"loop error whatever the inputMode."
                 )
 
         for j, action in enumerate(attrs):
