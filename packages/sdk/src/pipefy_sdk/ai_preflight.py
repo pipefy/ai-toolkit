@@ -54,8 +54,16 @@ def _behavior_count_problem(count: int) -> str | None:
     )
 
 
-def _field_updated_field_ids(behavior: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Trigger field ids and AI-filled field ids of one ``field_updated`` behavior."""
+def _field_updated_field_ids(
+    behavior: dict[str, Any], *, pipe_id: str
+) -> tuple[list[str], list[str]]:
+    """Trigger field ids and source-pipe AI-filled field ids of one ``field_updated`` behavior.
+
+    ``filled`` lists only ``fill_with_ai`` outputs whose action writes a card
+    field in ``pipe_id``. An output aimed at another pipe or a database table
+    cannot retrigger this pipe's trigger, so it must not stand in for a real
+    source-pipe output when deciding whether the slug map is worth reading.
+    """
     payload = behavior if isinstance(behavior, dict) else {}
     event_id = str(payload.get("event_id") or payload.get("eventId") or "")
     if event_id != FIELD_UPDATED_EVENT_ID:
@@ -79,6 +87,9 @@ def _field_updated_field_ids(behavior: dict[str, Any]) -> tuple[list[str], list[
         metadata = action.get("metadata") if isinstance(action, dict) else None
         if not isinstance(metadata, dict):
             continue
+        action_pipe = str(metadata.get("pipeId") or metadata.get("pipe_id") or "")
+        if not action_pipe or action_pipe != pipe_id:
+            continue
         entries = metadata.get("fieldsAttributes") or metadata.get("fields_attributes")
         for entry in entries or []:
             if not isinstance(entry, dict):
@@ -90,15 +101,17 @@ def _field_updated_field_ids(behavior: dict[str, Any]) -> tuple[list[str], list[
     return triggers, filled
 
 
-def _needs_field_slug_map(behaviors: list[dict[str, Any]]) -> bool:
+def _needs_field_slug_map(behaviors: list[dict[str, Any]], *, pipe_id: str) -> bool:
     """True when a slug map could reveal a trigger/output match the spellings hide.
 
     Comparing as written already catches a field spelled the same way on both
     sides, so the extra read is only worth it when one side is a slug and the
-    other an internal id.
+    other an internal id. Only source-pipe outputs are weighed: a same-spelling
+    output in another pipe or a table must not mask a real slug-vs-internal-id
+    overlap in ``pipe_id``.
     """
     for behavior in behaviors:
-        triggers, filled = _field_updated_field_ids(behavior)
+        triggers, filled = _field_updated_field_ids(behavior, pipe_id=pipe_id)
         if not triggers or not filled:
             continue
         if set(triggers) & set(filled):
@@ -560,7 +573,7 @@ async def validate_ai_agent_behaviors_sdk(
                     )
 
     field_slug_map: dict[str, str] | None = None
-    if _needs_field_slug_map(behaviors):
+    if _needs_field_slug_map(behaviors, pipe_id=pid):
         try:
             field_slug_map = await asyncio.wait_for(
                 build_field_slug_map(client, pid),
