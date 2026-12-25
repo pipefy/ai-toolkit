@@ -9,6 +9,7 @@ from _shared.ai_agent_test_payloads import minimal_behavior_dict
 from _shared.fixture_ids import EXAMPLE_PIPE_ID
 
 from pipefy_sdk import PipefyClient
+from pipefy_sdk.ai_preflight import _needs_field_slug_map
 from pipefy_sdk.models.ai_agent import MAX_BEHAVIORS
 
 FIELD_ID = "900000001"
@@ -277,3 +278,70 @@ async def test_validate_ai_agent_behaviors_skips_the_slug_read_when_ids_match_as
 
     assert result["valid"] is False
     assert facade_client.get_pipe.await_count == 1
+
+
+OTHER_PIPE_ID = "111111111"
+SLUG_TRIGGER = "status"
+
+
+def _field_updated_raw(
+    trigger_field_ids: list[str],
+    outputs: list[tuple[str | None, str]],
+) -> dict:
+    """A raw ``field_updated`` behavior with one ``fill_with_ai`` output per ``outputs`` entry.
+
+    Each entry is ``(pipe_id, field_id)``. A ``None`` pipe_id stands for an output that
+    targets a database table (``tableId`` set, ``pipeId`` absent) rather than a card field
+    in a pipe. Shaped for a direct unit test of ``_needs_field_slug_map``.
+    """
+    actions = []
+    for pipe_id, field_id in outputs:
+        metadata: dict = {
+            "destinationPhaseId": "",
+            "fieldsAttributes": [
+                {"fieldId": field_id, "inputMode": "fill_with_ai", "value": ""}
+            ],
+        }
+        if pipe_id is None:
+            metadata["tableId"] = "301300200"
+            action_type = "create_table_record"
+        else:
+            metadata["pipeId"] = pipe_id
+            action_type = "update_card"
+        actions.append(
+            {"name": "Write fields", "actionType": action_type, "metadata": metadata}
+        )
+    return {
+        "name": "On field update",
+        "event_id": "field_updated",
+        "eventParams": {"triggerFieldIds": trigger_field_ids},
+        "actionParams": {
+            "aiBehaviorParams": {"instruction": "x", "actionsAttributes": actions}
+        },
+    }
+
+
+def test_needs_slug_map_ignores_a_same_spelling_output_in_another_pipe():
+    """A same-spelling output in another pipe must not mask a real source-pipe slug/id overlap.
+
+    The other-pipe output shares the trigger's spelling, which would read as an
+    already-matched pair and skip the slug read; scoping to the source pipe drops it
+    and leaves the real slug-vs-internal-id output that does need the map.
+    """
+    behavior = _field_updated_raw(
+        [SLUG_TRIGGER],
+        [(OTHER_PIPE_ID, SLUG_TRIGGER), (EXAMPLE_PIPE_ID, FIELD_ID)],
+    )
+    assert _needs_field_slug_map([behavior], pipe_id=EXAMPLE_PIPE_ID) is True
+
+
+def test_needs_slug_map_true_for_a_source_pipe_slug_against_internal_id():
+    """A slug trigger and an internal-id output on the source pipe could be one field."""
+    behavior = _field_updated_raw([SLUG_TRIGGER], [(EXAMPLE_PIPE_ID, FIELD_ID)])
+    assert _needs_field_slug_map([behavior], pipe_id=EXAMPLE_PIPE_ID) is True
+
+
+def test_needs_slug_map_false_when_the_only_output_targets_a_table():
+    """A table output carries no source-pipe card field, so no slug map is read for it."""
+    behavior = _field_updated_raw([SLUG_TRIGGER], [(None, FIELD_ID)])
+    assert _needs_field_slug_map([behavior], pipe_id=EXAMPLE_PIPE_ID) is False
