@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **SDK / MCP / CLI `create_ai_agent` and `update_ai_agent`, field slugs in two pipes**: an agent can have card actions in two pipes that share a field slug. Before, an action could send the field id of the other pipe, and the agent could then fail when it ran. Each `fieldId` slug now resolves only against the `pipeId` of its action. If that pipe cannot be read or does not have the slug, the SDK sends the slug as written. A `create_table_record` action keeps its own `fieldId` values. An instruction token `%{field:<slug>}` has no pipe id, so use the numeric id there when two pipes share the slug. To correct an agent that already has a wrong id, update it with the field slug or the numeric id of the right pipe.
+
 ## [0.6.0-beta.4] - 2026-12-18
 
 ### Added
