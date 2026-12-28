@@ -16,6 +16,7 @@ GET_TABLE_QUERY = gql(
             table_fields {
                 id
                 uuid
+                internal_id
                 label
                 type
                 required
@@ -39,6 +40,7 @@ GET_TABLES_QUERY = gql(
             table_fields {
                 id
                 uuid
+                internal_id
                 label
                 type
                 required

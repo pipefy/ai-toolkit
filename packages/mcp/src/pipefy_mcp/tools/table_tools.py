@@ -146,8 +146,10 @@ class TableTools:
             Returns:
                 On success, a structured payload with ``success``, ``message``, and ``data``
                 (GraphQL ``table`` object: ``id``, ``uuid``, ``internal_id`` (numeric table ID),
-                ``name``, ``description``, ``table_fields`` (each with its ``uuid``),
-                ``authorization``). The tag tools take ``uuid`` as ``resource_uuid``.
+                ``name``, ``description``, ``table_fields`` (each with its ``uuid`` and
+                numeric ``internal_id``), ``authorization``). The tag tools take ``uuid`` as
+                ``resource_uuid``. An AI agent's ``create_table_record`` action takes the
+                ``internal_id`` of the table and of each field.
                 On validation or GraphQL errors, ``success: False`` with an
                 ``error`` message.
             """

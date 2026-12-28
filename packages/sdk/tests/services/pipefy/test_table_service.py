@@ -39,9 +39,9 @@ def _service_raising(exc: Exception) -> TableService:
 @pytest.mark.parametrize(
     ("query", "root"), [(GET_TABLE_QUERY, "table"), (GET_TABLES_QUERY, "tables")]
 )
-def test_table_queries_select_internal_id_and_field_uuid(query, root):
+def test_table_queries_select_table_and_field_ids(query, root):
     assert "internal_id" in selected_field_names(query, root)
-    assert "uuid" in selected_field_names(query, root, "table_fields")
+    assert {"uuid", "internal_id"} <= selected_field_names(query, root, "table_fields")
 
 
 @pytest.mark.unit
