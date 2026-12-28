@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **SDK / MCP / CLI tables and pipes**: `search_tables`, `get_table`, and `get_tables` return the table's numeric `internal_id`, and `get_table` and `get_tables` return the `uuid` of each table field. `get_pipe` returns the `uuid` of each phase field. A data lookup on a database table takes the numeric `internal_id` as its source, and record filters take field uuids. Before, no read returned a table's `internal_id`.
+- **SDK / MCP / CLI `get_table` and `get_tables`, field `internal_id`**: each field in `table_fields[]` also returns its numeric `internal_id`, next to the `id` (slug) and the `uuid`. An AI agent's `create_table_record` action takes this id. `pipefy table get` and `pipefy table list --ids` print it too.
 
 ### Changed
 

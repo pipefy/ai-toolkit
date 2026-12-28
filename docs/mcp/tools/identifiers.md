@@ -48,6 +48,7 @@ A field is addressed by **slug** for one-off card edits, and by **internal_id** 
 | Automation / AI-automation `condition.expressions[].field_address` | **internal_id** (the last dotted segment for a connected-card field) |
 | Field condition `condition.expressions[].field_address` and `actions[].phaseFieldId` | **internal_id** |
 | AI automation prompt / AI agent behavior `%{…}` references | **internal_id** |
+| AI agent action `create_table_record`: `metadata.tableId` and `fieldsAttributes[].fieldId` | **internal_id** of the table and of each field, from `get_table`. The `create_table_record` tool is different: it takes the table `id` and field **slugs**. |
 | Data-lookup `output_fields` / `conditions[].field` | **slug** (plus statics like `id`, `title`, `current_phase`) |
 | `set_interface_sources` `data_sources[].fieldKeys` | **uuid** from `get_interface_repo_fields`, plus built-in keys such as `title` (`get_interface_html_guidelines` lists them as `filters.fixedColumnNames`). In a source's `filters`, a custom field's `columnName` is `field-<uuid>`. |
 | `set_interface_actions` `actions[].fieldKeys` | keys from the `fieldKeys` of the action's own source (`get_interface_html` → `dataSources[].fieldKeys`): custom field **uuids** and built-in keys such as `title`. |
@@ -84,7 +85,7 @@ A field is addressed by **slug** for one-off card edits, and by **internal_id** 
 
 ### Tables and records
 - `table_id` and record ids are strings — numeric or an opaque token (e.g. `"fIVcd19N"`). Record field references use the field **slug**.
-- `search_tables`, `get_table`, and `get_tables` also return the table's numeric `internal_id`. `get_table` and `get_tables` also return each `table_fields[].uuid`.
+- `search_tables`, `get_table`, and `get_tables` also return the table's numeric `internal_id`. `get_table` and `get_tables` also return the `uuid` and the numeric `internal_id` of each field in `table_fields[]`.
 
 ### LLM providers
 - List / dependencies / create / update / delete: `organization_uuid` (**UUID**).
