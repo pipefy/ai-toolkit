@@ -258,3 +258,23 @@ async def test_update_adds_a_token_field_to_a_supplied_referenced_list():
     await _update(api, behavior)
 
     assert api.saved_ai_params()["referencedFieldIds"] == ["101", "103"]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_resolves_a_copy_from_slug_in_the_agent_pipe():
+    api = _AgentApi()
+    action = _action("create_connected_card", "onboarding_status", pipeId="2")
+    fields = action["metadata"]["fieldsAttributes"]
+    fields[0].update(inputMode="copy_from", value="Lead %{field:email}")
+    fields.append(
+        {"fieldId": "email", "inputMode": "fixed_value", "value": "Lead %{field:email}"}
+    )
+
+    await _update(api, _behavior(action))
+
+    saved = api.saved_ai_params()["actionsAttributes"][0]["metadata"]
+    assert [(f["fieldId"], f["value"]) for f in saved["fieldsAttributes"]] == [
+        ("204", "Lead %{field:101}"),
+        ("202", "Lead %{field:email}"),
+    ]
