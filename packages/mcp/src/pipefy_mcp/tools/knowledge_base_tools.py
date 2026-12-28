@@ -13,6 +13,7 @@ from typing import Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import KnowledgeBaseDocumentUploadError, classify_exception
+from pipefy_sdk.models.validators import parse_pipe_uuid
 
 from pipefy_mcp.core.tool_error_envelope import (
     is_unified_envelope_enabled,
@@ -105,6 +106,18 @@ def _kb_tool_error_from_exception(
 def _blank_error(value: str, field: str) -> dict[str, Any] | None:
     if not value.strip():
         return tool_error(f"'{field}' must be non-empty.")
+    return None
+
+
+def _delete_pipe_uuid_error(pipe_uuid: str) -> dict[str, Any] | None:
+    """Reject a blank or numeric ``pipe_uuid`` before a delete gives a confirmation token."""
+    err = _blank_error(pipe_uuid, "pipe_uuid")
+    if err is not None:
+        return err
+    try:
+        parse_pipe_uuid(pipe_uuid)
+    except ValueError as exc:
+        return tool_error(str(exc))
     return None
 
 
@@ -319,9 +332,9 @@ class KnowledgeBaseTools:
                 confirmation_token: Token from the preview response.
             """
             client = get_pipefy_client(ctx)
-            err = _blank_error(plain_text_id, "plain_text_id") or _blank_error(
-                pipe_uuid, "pipe_uuid"
-            )
+            err = _blank_error(
+                plain_text_id, "plain_text_id"
+            ) or _delete_pipe_uuid_error(pipe_uuid)
             if err is not None:
                 return err
 
@@ -519,8 +532,8 @@ class KnowledgeBaseTools:
                 confirmation_token: Token from the preview response.
             """
             client = get_pipefy_client(ctx)
-            err = _blank_error(document_id, "document_id") or _blank_error(
-                pipe_uuid, "pipe_uuid"
+            err = _blank_error(document_id, "document_id") or _delete_pipe_uuid_error(
+                pipe_uuid
             )
             if err is not None:
                 return err
@@ -766,9 +779,9 @@ class KnowledgeBaseTools:
                 confirmation_token: Token from the preview response.
             """
             client = get_pipefy_client(ctx)
-            err = _blank_error(data_lookup_id, "data_lookup_id") or _blank_error(
-                pipe_uuid, "pipe_uuid"
-            )
+            err = _blank_error(
+                data_lookup_id, "data_lookup_id"
+            ) or _delete_pipe_uuid_error(pipe_uuid)
             if err is not None:
                 return err
 

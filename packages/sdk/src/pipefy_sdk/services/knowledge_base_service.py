@@ -40,6 +40,7 @@ from pipefy_sdk.graphql_problem import (
     classify_graphql_error_dicts,
 )
 from pipefy_sdk.models.knowledge_base import DataLookupCondition
+from pipefy_sdk.models.validators import parse_pipe_uuid
 from pipefy_sdk.queries.attachment_queries import CREATE_PRESIGNED_URL_MUTATION
 from pipefy_sdk.queries.knowledge_base_queries import (
     CREATE_AI_KNOWLEDGE_BASE_DATA_LOOKUP_MUTATION,
@@ -107,6 +108,10 @@ def _require_non_blank(value: str, name: str) -> str:
     return stripped
 
 
+def _require_pipe_uuid(pipe_uuid: str) -> str:
+    return parse_pipe_uuid(_require_non_blank(pipe_uuid, "pipe_uuid"))
+
+
 def _require_bounded(value: str, name: str, max_length: int) -> str:
     """Require a non-blank, length-capped field (name/content/description on write)."""
     stripped = value.strip()
@@ -154,7 +159,7 @@ class KnowledgeBaseService:
         Returns:
             The pipe's knowledge base items; empty list when the pipe has none.
         """
-        variables = {"pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid")}
+        variables = {"pipeUuid": _require_pipe_uuid(pipe_uuid)}
         response = await self._executor.execute_query(
             GET_AI_KNOWLEDGE_BASES_QUERY, variables
         )
@@ -175,7 +180,7 @@ class KnowledgeBaseService:
         """
         variables = {
             "id": _require_non_blank(plain_text_id, "plain_text_id"),
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
         }
         response = await self._executor.execute_query(
             GET_AI_KNOWLEDGE_BASE_PLAIN_TEXT_QUERY, variables
@@ -203,7 +208,7 @@ class KnowledgeBaseService:
             The created plain text dict.
         """
         input_obj = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "name": _require_bounded(name, "name", MAX_KB_NAME_LENGTH),
             "content": _require_bounded(
                 content, "content", MAX_PLAIN_TEXT_CONTENT_LENGTH
@@ -251,7 +256,7 @@ class KnowledgeBaseService:
                 "Provide at least one of name, content, or description to update."
             )
         input_obj: dict[str, Any] = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "plainTextId": _require_non_blank(plain_text_id, "plain_text_id"),
         }
         if name is not None:
@@ -287,7 +292,7 @@ class KnowledgeBaseService:
             ``success`` and any backend ``errors``.
         """
         input_obj = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "plainTextId": _require_non_blank(plain_text_id, "plain_text_id"),
         }
         response = await self._executor.execute_query(
@@ -310,7 +315,7 @@ class KnowledgeBaseService:
         """
         variables = {
             "id": _require_non_blank(document_id, "document_id"),
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
         }
         response = await self._executor.execute_query(
             GET_AI_KNOWLEDGE_BASE_DOCUMENT_QUERY, variables
@@ -350,7 +355,7 @@ class KnowledgeBaseService:
                 identifies the stage: ``file_read``/``presigned_url``/
                 ``s3_upload``/``kb_create``).
         """
-        pipe_uuid = _require_non_blank(pipe_uuid, "pipe_uuid")
+        pipe_uuid = _require_pipe_uuid(pipe_uuid)
         name = _require_bounded(name, "name", MAX_KB_NAME_LENGTH)
         description = _require_bounded(
             description, "description", MAX_KB_DESCRIPTION_LENGTH
@@ -407,7 +412,7 @@ class KnowledgeBaseService:
         if name is None and description is None:
             raise ValueError("Provide at least one of name or description to update.")
         input_obj: dict[str, Any] = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "documentId": _require_non_blank(document_id, "document_id"),
         }
         if name is not None:
@@ -439,7 +444,7 @@ class KnowledgeBaseService:
             ``success`` and any backend ``errors``.
         """
         input_obj = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "documentId": _require_non_blank(document_id, "document_id"),
         }
         response = await self._executor.execute_query(
@@ -463,7 +468,7 @@ class KnowledgeBaseService:
         """
         variables = {
             "id": _require_non_blank(data_lookup_id, "data_lookup_id"),
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
         }
         response = await self._executor.execute_query(
             GET_AI_KNOWLEDGE_BASE_DATA_LOOKUP_QUERY, variables
@@ -508,7 +513,7 @@ class KnowledgeBaseService:
             The created data lookup dict (without ``conditions``).
         """
         input_obj = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "name": _require_bounded(name, "name", MAX_KB_NAME_LENGTH),
             "description": _require_bounded(
                 description, "description", MAX_KB_DESCRIPTION_LENGTH
@@ -562,7 +567,7 @@ class KnowledgeBaseService:
             The updated data lookup dict (without ``conditions``).
         """
         input_obj: dict[str, Any] = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "dataLookupId": _require_non_blank(data_lookup_id, "data_lookup_id"),
         }
         if name is not None:
@@ -621,7 +626,7 @@ class KnowledgeBaseService:
             ``success`` and any backend ``errors``.
         """
         input_obj = {
-            "pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid"),
+            "pipeUuid": _require_pipe_uuid(pipe_uuid),
             "dataLookupId": _require_non_blank(data_lookup_id, "data_lookup_id"),
         }
         response = await self._executor.execute_query(
@@ -740,7 +745,7 @@ class KnowledgeBaseService:
         only (``read_ai_agents``), never the ``manage_ai_agents`` entitlement the
         knowledge base writes require — spelled out in ``note``.
         """
-        variables = {"pipeUuid": _require_non_blank(pipe_uuid, "pipe_uuid")}
+        variables = {"pipeUuid": _require_pipe_uuid(pipe_uuid)}
         result = await self._executor.execute(GET_AI_KNOWLEDGE_BASES_QUERY, variables)
         items = result.data.get("aiKnowledgeBases")
         if items is None:
