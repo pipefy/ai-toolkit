@@ -82,6 +82,44 @@ async def test_validate_ai_agent_behaviors_reports_unknown_field(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("instruction", "source", "reported"),
+    [
+        pytest.param(
+            "Read %{field:103}.", "%{field:101}", "%{field:103}", id="other-id"
+        ),
+        pytest.param(
+            "Read %{field:notes}.", "%{field:email}", "%{field:notes}", id="other-slug"
+        ),
+        pytest.param("Read %{field:101}.", "%{field:101}", None, id="same-field"),
+        pytest.param(
+            "Read %{field:slug}.",
+            f"%{{field:{FIELD_ID}}}",
+            None,
+            id="same-field-as-slug-and-id",
+        ),
+        pytest.param("Copy the value.", "%{field:101}", None, id="no-token"),
+    ],
+)
+async def test_validate_ai_agent_behaviors_warns_when_copy_from_can_write_another_field(
+    facade_client: PipefyClient, instruction, source, reported
+):
+    behavior = minimal_behavior_dict(pipe_id=EXAMPLE_PIPE_ID, field_id=FIELD_ID)
+    params = behavior["actionParams"]["aiBehaviorParams"]
+    params["instruction"] = instruction
+    target = params["actionsAttributes"][0]["metadata"]["fieldsAttributes"][0]
+    target.update(inputMode="copy_from", value=source)
+
+    result = await facade_client.validate_ai_agent_behaviors(
+        EXAMPLE_PIPE_ID, [behavior]
+    )
+
+    assert result["valid"] is True
+    assert len(result["warnings"]) == (1 if reported else 0)
+    assert all(reported in warning for warning in result["warnings"])
+
+
+@pytest.mark.anyio
 async def test_validate_ai_automation_prompt_runs_pipe_checks(
     facade_client: PipefyClient,
 ):

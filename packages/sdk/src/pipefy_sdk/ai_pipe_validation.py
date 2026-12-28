@@ -124,6 +124,16 @@ def validate_behaviors_against_pipe(
         abp = _ai_behavior_params(b)
         attrs = (abp.actions_attributes if abp else None) or []
 
+        uncopied = _uncopied_instruction_fields(abp) if abp else []
+        if uncopied:
+            tokens = ", ".join(f"%{{field:{field}}}" for field in uncopied)
+            warnings.append(
+                f"{prefix}: the instruction names {tokens}, but a copy_from value "
+                "copies a different field. The action can write the value of the "
+                "instruction field, even when the run reports success. When an action "
+                "uses copy_from, remove the other field tokens from the instruction."
+            )
+
         ep = payload.event_params if payload else None
         to_phase = ep.to_phase_id if ep else None
         if to_phase and str(to_phase) not in pipe_phase_ids:
@@ -293,6 +303,25 @@ def _card_templates(abp: AiBehaviorParams) -> list[str]:
         fields = (action.metadata.fields_attributes if action.metadata else None) or []
         texts += [fa.value for fa in fields if fa.input_mode == "copy_from"]
     return [text for text in texts if text]
+
+
+def _field_tokens(text: str | None) -> set[str]:
+    return {key.strip() for key in _INSTRUCTION_FIELD_TOKEN_RE.findall(text or "")}
+
+
+def _uncopied_instruction_fields(abp: AiBehaviorParams) -> list[str]:
+    """Instruction fields that differ from the source of a ``copy_from`` value.
+
+    A slug and a numeric id can name the same field, so a slug is compared only
+    with slugs, and an id only with ids.
+    """
+    named = _field_tokens(abp.instruction)
+    uncopied: set[str] = set()
+    for text in _card_templates(abp):
+        source = _field_tokens(text)
+        forms = {field.isdigit() for field in source}
+        uncopied |= {f for f in named - source if f.isdigit() in forms}
+    return sorted(uncopied)
 
 
 def pipe_ids_from_behavior(behavior: dict[str, Any]) -> set[str]:
