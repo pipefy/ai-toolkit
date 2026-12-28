@@ -9,6 +9,7 @@ from typing import Any
 
 from pipefy_sdk.graphql_executor import GraphQLExecutor
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
+from pipefy_sdk.models.validators import parse_pipe_uuid
 from pipefy_sdk.queries.ai_agent_queries import (
     CREATE_AI_AGENT_MUTATION,
     DELETE_AI_AGENT_MUTATION,
@@ -344,7 +345,7 @@ class AiAgentService:
             List of agent dicts from `aiAgents`.
         """
         response = await self._executor.execute_query(
-            GET_AI_AGENTS_QUERY, {"repoUuid": repo_uuid}
+            GET_AI_AGENTS_QUERY, {"repoUuid": parse_pipe_uuid(repo_uuid)}
         )
         return unwrap_relay_connection_nodes(response.get("aiAgents"))
 

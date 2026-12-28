@@ -18,7 +18,7 @@ from pipefy_sdk.models.ai_automation import (
     AutomationEventParamsInput,
     FieldMapInput,
 )
-from pipefy_sdk.models.validators import NonBlankStr, PipefyId
+from pipefy_sdk.models.validators import NonBlankStr, PipefyId, PipeUuid
 
 ACTION_ID_AI_BEHAVIOR = "ai_behavior"
 MAX_BEHAVIORS = 5
@@ -549,7 +549,7 @@ class CreateAiAgentInput(BaseModel):
     """
 
     name: NonBlankStr
-    repo_uuid: NonBlankStr
+    repo_uuid: PipeUuid
     instruction: Annotated[NonBlankStr, BeforeValidator(_normalize_agent_instruction)]
     behaviors: _AgentBehaviors
     data_source_ids: list[str] = Field(default_factory=list)
@@ -581,7 +581,7 @@ class UpdateAiAgentInput(BaseModel):
 
     uuid: NonBlankStr
     name: NonBlankStr
-    repo_uuid: NonBlankStr
+    repo_uuid: PipeUuid
     behaviors: _AgentBehaviors
     instruction: _AgentInstruction | None = None
     data_source_ids: list[str] | None = None

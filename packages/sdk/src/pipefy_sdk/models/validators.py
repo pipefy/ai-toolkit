@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BeforeValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field
 
 
 def _strip_if_str(v: object) -> object:
@@ -71,3 +71,7 @@ def parse_pipe_uuid(value: str) -> str:
             "Read the uuid of the pipe from get_pipe (CLI: pipefy pipe get)."
         )
     return value
+
+
+PipeUuid = Annotated[NonBlankStr, AfterValidator(parse_pipe_uuid)]
+"""Pipe uuid, as ``get_pipe`` returns it. Rejects a numeric pipe id."""

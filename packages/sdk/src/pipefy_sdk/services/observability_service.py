@@ -10,6 +10,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 from pipefy_sdk.automation_list_filters import automation_list_filter_variables
 from pipefy_sdk.graphql_executor import GraphQLExecutor, GraphQLResult
+from pipefy_sdk.models.validators import parse_pipe_uuid
 from pipefy_sdk.queries.observability_queries import (
     CREATE_AUTOMATION_JOBS_EXPORT_MUTATION,
     GET_AGENTS_USAGE_QUERY,
@@ -252,7 +253,7 @@ class ObservabilityService:
         """
         variables = _build_log_variables(
             "repoUuid",
-            repo_uuid,
+            parse_pipe_uuid(repo_uuid),
             first=first,
             after=after,
             status=status,
