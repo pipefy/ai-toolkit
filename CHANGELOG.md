@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **SDK / MCP / CLI `create_ai_agent` and `update_ai_agent`, field slugs in two pipes**: an agent can have card actions in two pipes that share a field slug. Before, an action could send the field id of the other pipe, and the agent could then fail when it ran. Each `fieldId` slug now resolves only against the `pipeId` of its action. If that pipe cannot be read or does not have the slug, the SDK sends the slug as written. A `create_table_record` action keeps its own `fieldId` values. An instruction token `%{field:<slug>}` has no pipe id, so use the numeric id there when two pipes share the slug. To correct an agent that already has a wrong id, update it with the field slug or the numeric id of the right pipe.
+- **SDK / MCP / CLI `create_ai_agent` and `update_ai_agent`, inactive agents**: an agent saved as inactive still started a run on each trigger event. Each run failed and showed as `failed` in `get_ai_agent_logs`. An update of an agent that `toggle_ai_agent_status` had turned off started these runs again. Now the SDK turns the agent off with a status call after a save that has an active behavior, and its events start no runs. If that call fails, the SDK raises the new `AiAgentDeactivateError`. The error says that the agent was saved and that `toggle_ai_agent_status` with `active=false` stops the runs. An agent saved as inactive before this fix needs that same call once.
 
 ## [0.6.0-beta.4] - 2026-12-18
 
