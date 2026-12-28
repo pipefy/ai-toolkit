@@ -319,10 +319,10 @@ Instructions accept five token aliases — all normalize to canonical `%{field:<
 | `%{<internal_id>}` | Canonical short form. |
 | `{<internal_id>}` | Bare; auto-prefixed with `%`. |
 | `{field:<internal_id>}` | Bare-with-prefix; auto-`%`. |
-| `{field:<slug>}` | Bare slug; resolved to numeric when behavior action carries `pipeId`. |
+| `{field:<slug>}` | Bare slug. The save resolves it in the agent's own pipe (`repo_uuid`). |
 | `%{field:<internal_id>}` | Canonical full form. |
 
-`%{field:<slug>}` is rewritten to `%{field:<internal_id>}` when an action in the behavior supplies `pipeId`. If the Pipefy UI shows plain text instead of chips in token slots, the payload probably still has non-canonical tokens.
+`%{field:<slug>}` is rewritten to `%{field:<internal_id>}`. The slug must be a field of the agent's own pipe (`repo_uuid`). The agent reads the value from the card that fired the event. A slug that exists only in the pipe of an action stays as written, and the agent does not get a value for it. When you change a token in a behavior that you read with `get_ai_agent`, leave out `referencedFieldIds`. The SDK fills it from the tokens only when it is empty. If the Pipefy UI shows plain text instead of chips in token slots, the payload probably still has non-canonical tokens.
 
 ---
 

@@ -1732,7 +1732,9 @@ class PipefyClient:
         # the checks on the whole input, such as the duplicate-id checks.
         agent_input = UpdateAiAgentInput.model_validate(agent_input)
         raw_behaviors = [b.model_dump(by_alias=True) for b in agent_input.behaviors]
-        resolved_dicts = await resolve_and_populate_field_refs(self, raw_behaviors)
+        resolved_dicts = await resolve_and_populate_field_refs(
+            self, raw_behaviors, repo_uuid=agent_input.repo_uuid
+        )
         resolved_behaviors = [BehaviorInput.model_validate(d) for d in resolved_dicts]
         prepared = agent_input.model_copy(update={"behaviors": resolved_behaviors})
         return await self._ai_agent_service.update_agent(prepared)

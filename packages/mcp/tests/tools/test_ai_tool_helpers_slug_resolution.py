@@ -21,6 +21,8 @@ from pipefy_mcp.tools.ai_tool_helpers import (
     resolve_field_slugs_to_numeric,
 )
 
+_REPO_UUID = "agent-pipe-uuid"
+
 
 def _behavior_with_fields(pipe_id, field_ids, action_type="update_card"):
     """Build a minimal behavior dict with fieldsAttributes targeting pipe_id."""
@@ -201,7 +203,9 @@ async def test_resolve_replaces_slug_with_numeric_id():
 
     pipe_id = make_pipe_id()
     behaviors = [_behavior_with_fields(pipe_id, ["resumo_de_briefing_ia"])]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     fa = resolved[0]["actionParams"]["aiBehaviorParams"]["actionsAttributes"][0][
         "metadata"
@@ -220,7 +224,9 @@ async def test_resolve_leaves_numeric_ids_untouched():
             [EXAMPLE_FIELD_INTERNAL_ID_2, EXAMPLE_FIELD_INTERNAL_ID_3],
         )
     ]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     # No API calls because all fieldIds are already numeric
     client.get_pipe.assert_not_called()
@@ -248,7 +254,9 @@ async def test_resolve_does_not_mutate_original():
 
     behaviors = [_behavior_with_fields("1", ["slug_x"])]
     original = copy.deepcopy(behaviors)
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     assert behaviors == original
     assert (
@@ -275,7 +283,9 @@ async def test_resolve_leaves_unresolvable_slugs_as_is():
     )
 
     behaviors = [_behavior_with_fields("1", ["known_slug", "unknown_slug"])]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     fa = resolved[0]["actionParams"]["aiBehaviorParams"]["actionsAttributes"][0][
         "metadata"
@@ -314,7 +324,9 @@ async def test_resolve_handles_multiple_pipes():
         _behavior_with_fields("100", ["field_a"]),
         _behavior_with_fields("200", ["field_b"]),
     ]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     fa0 = resolved[0]["actionParams"]["aiBehaviorParams"]["actionsAttributes"][0][
         "metadata"
@@ -333,7 +345,9 @@ async def test_resolve_survives_api_failure():
     client.get_pipe = AsyncMock(side_effect=Exception("API down"))
 
     behaviors = [_behavior_with_fields("1", ["some_slug"])]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     # Falls back gracefully — slug left as-is
     fa = resolved[0]["actionParams"]["aiBehaviorParams"]["actionsAttributes"][0][
@@ -384,7 +398,9 @@ async def test_resolve_handles_snake_case_keys():
             },
         }
     ]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     # snake_case inner keys are normalized to their declared wire names on the way
     # out (the API only accepts the declared spelling); the slug is resolved too.
@@ -417,7 +433,7 @@ async def test_resolve_rewrites_instruction_field_slug_to_numeric():
     b["actionParams"]["aiBehaviorParams"]["instruction"] = (
         "Read %{field:resumo_de_briefing_ia} then stop."
     )
-    resolved = await resolve_field_slugs_to_numeric(client, [b])
+    resolved = await resolve_field_slugs_to_numeric(client, [b], repo_uuid=_REPO_UUID)
 
     assert (
         resolved[0]["actionParams"]["aiBehaviorParams"]["instruction"]
@@ -427,7 +443,7 @@ async def test_resolve_rewrites_instruction_field_slug_to_numeric():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_skips_behaviors_without_pipe_id():
+async def test_resolve_reads_no_pipe_when_no_slug_needs_one():
     client = AsyncMock()
 
     behaviors = [
@@ -448,7 +464,9 @@ async def test_resolve_skips_behaviors_without_pipe_id():
             },
         }
     ]
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=_REPO_UUID
+    )
 
     # No API calls, behaviors returned as-is
     client.get_pipe.assert_not_called()
@@ -467,7 +485,7 @@ async def test_resolve_and_populate_pure_numeric_instruction():
     b["actionParams"]["aiBehaviorParams"]["instruction"] = (
         "Use %{field:111} and %{field:222}"
     )
-    resolved = await resolve_and_populate_field_refs(client, [b])
+    resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
 
     # No slug → no API call
     client.get_pipe.assert_not_called()
@@ -494,7 +512,7 @@ async def test_resolve_and_populate_pure_slug_instruction():
 
     b = _behavior_with_fields(make_pipe_id(), ["111"])
     b["actionParams"]["aiBehaviorParams"]["instruction"] = "Read %{field:briefing}"
-    resolved = await resolve_and_populate_field_refs(client, [b])
+    resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
 
     abp = resolved[0]["actionParams"]["aiBehaviorParams"]
     assert abp["instruction"] == "Read %{field:111}"
@@ -526,7 +544,7 @@ async def test_resolve_and_populate_mixed_numeric_and_slug_instruction():
     b["actionParams"]["aiBehaviorParams"]["instruction"] = (
         "Use %{field:111} and %{field:briefing}"
     )
-    resolved = await resolve_and_populate_field_refs(client, [b])
+    resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
 
     abp = resolved[0]["actionParams"]["aiBehaviorParams"]
     assert abp["instruction"] == "Use %{field:111} and %{field:222}"
@@ -541,7 +559,7 @@ async def test_resolve_and_populate_preserves_caller_supplied_refs():
     b = _behavior_with_fields(make_pipe_id(), ["111"])
     b["actionParams"]["aiBehaviorParams"]["instruction"] = "Use %{field:111}"
     b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] = ["999"]
-    resolved = await resolve_and_populate_field_refs(client, [b])
+    resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
 
     assert resolved[0]["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] == [
         "999"
