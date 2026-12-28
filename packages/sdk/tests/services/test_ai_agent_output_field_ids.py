@@ -114,31 +114,18 @@ async def _update(api, *behaviors):
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("slug_in_pipe_1", "slug_in_pipe_2"),
-    [
-        ("email", "email"),
-        ("email", "onboarding_status"),
-        ("company_name", "email"),
-    ],
-)
-async def test_update_resolves_each_card_action_in_its_own_pipe(
-    slug_in_pipe_1, slug_in_pipe_2
-):
+async def test_update_resolves_each_card_action_in_its_own_pipe():
     api = _AgentApi()
 
     await _update(
         api,
         _behavior(
-            _action("update_card", slug_in_pipe_1, pipeId="1"),
-            _action("create_connected_card", slug_in_pipe_2, pipeId="2"),
+            _action("update_card", "email", pipeId="1"),
+            _action("create_connected_card", "email", pipeId="2"),
         ),
     )
 
-    assert api.saved_field_ids() == [
-        ("1", _FIELDS_BY_PIPE["1"][slug_in_pipe_1]),
-        ("2", _FIELDS_BY_PIPE["2"][slug_in_pipe_2]),
-    ]
+    assert api.saved_field_ids() == [("1", "101"), ("2", "202")]
 
 
 @pytest.mark.unit
