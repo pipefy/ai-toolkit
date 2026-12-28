@@ -376,7 +376,7 @@ async def build_field_slug_map(
 
     Args:
         client: PipefyClient instance.
-        pipe_id: Numeric pipe ID.
+        pipe_id: Numeric pipe ID or pipe UUID.
 
     Returns:
         Dict mapping field slug to its numeric ``internal_id`` string.
@@ -417,14 +417,19 @@ async def build_field_slug_map(
 async def resolve_field_slugs_to_numeric(
     client: PipefyClient,
     behaviors: list[dict[str, Any]],
+    *,
+    repo_uuid: str,
 ) -> list[dict[str, Any]]:
     """Resolve slug ``fieldId`` values and ``%{field:<slug>}`` tokens to numeric internal ids.
 
     A ``fieldId`` resolves only against the pipe in its action's ``metadata.pipeId``.
+    A token resolves only against the agent's pipe, because the agent reads its value
+    from the card that fired the event.
 
     Args:
         client: PipefyClient for fetching pipe field data.
         behaviors: Behavior dicts (same shape as ``create_ai_agent`` / ``update_ai_agent``).
+        repo_uuid: UUID of the agent's pipe.
 
     Returns:
         New list when any pipe fetch ran; otherwise the original list. Unresolved slugs unchanged.
@@ -438,19 +443,17 @@ async def resolve_field_slugs_to_numeric(
             continue
         instr = abp.instruction
         if isinstance(instr, str) and _instruction_has_non_numeric_field_tokens(instr):
-            pipes_needed.update(pipe_ids_from_behavior(b))
+            pipes_needed.add(repo_uuid)
 
     if not pipes_needed:
         return behaviors
 
     field_maps_by_pipe: dict[str, dict[str, str]] = {}
-    # Instruction tokens carry no pipe id, so they resolve across every pipe read.
-    slug_to_numeric: dict[str, str] = {}
     for pipe_id_str in pipes_needed:
         try:
-            field_map = await build_field_slug_map(client, pipe_id_str)
-            field_maps_by_pipe[pipe_id_str] = field_map
-            slug_to_numeric.update(field_map)
+            field_maps_by_pipe[pipe_id_str] = await build_field_slug_map(
+                client, pipe_id_str
+            )
         except Exception:  # noqa: BLE001
             logger.debug(
                 "Failed to fetch field map for pipe %s; slugs left as-is",
@@ -458,7 +461,7 @@ async def resolve_field_slugs_to_numeric(
                 exc_info=True,
             )
 
-    if not slug_to_numeric:
+    if not any(field_maps_by_pipe.values()):
         return behaviors
 
     resolved: list[dict[str, Any]] = []
@@ -487,7 +490,7 @@ async def resolve_field_slugs_to_numeric(
                     fa.field_id = field_map[fid]
         if isinstance(abp.instruction, str):
             abp.instruction = _rewrite_instruction_field_tokens(
-                abp.instruction, slug_to_numeric
+                abp.instruction, field_maps_by_pipe.get(repo_uuid, {})
             )
         resolved.append(payload.model_dump(by_alias=True, exclude_none=True))
 
@@ -497,17 +500,22 @@ async def resolve_field_slugs_to_numeric(
 async def resolve_and_populate_field_refs(
     client: PipefyClient,
     behaviors: list[dict[str, Any]],
+    *,
+    repo_uuid: str,
 ) -> list[dict[str, Any]]:
     """Resolve slug fieldIds to numeric and populate ``referencedFieldIds``.
 
     Args:
         client: PipefyClient for fetching field-slug maps.
         behaviors: Behavior dicts (same shape as ``create_ai_agent``).
+        repo_uuid: UUID of the agent's pipe.
 
     Returns:
         Resolved-and-populated behavior dicts.
     """
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=repo_uuid
+    )
     for b in resolved:
         populate_referenced_field_ids(b)
     return resolved

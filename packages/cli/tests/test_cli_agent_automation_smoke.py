@@ -537,7 +537,7 @@ def test_agent_update_invokes_field_ref_resolution_via_facade(
         "message": "ok",
     }
 
-    resolve_mock = AsyncMock(side_effect=lambda _c, behaviors: behaviors)
+    resolve_mock = AsyncMock(side_effect=lambda _c, behaviors, *, repo_uuid: behaviors)
     with (
         patch(
             "pipefy_cli.commands._common.get_authenticated_client",

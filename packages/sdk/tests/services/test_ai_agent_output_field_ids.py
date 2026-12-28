@@ -1,4 +1,4 @@
-"""Field ids that ``PipefyClient`` writes for the actions of an AI agent."""
+"""Field ids that ``PipefyClient`` writes for the actions and instructions of an AI agent."""
 
 import pytest
 from _shared.mock_clients import mock_executor
@@ -8,7 +8,9 @@ from pipefy_sdk.client import Executors, PipefyClient
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
 from pipefy_sdk.settings import PipefySettings
 
+_AGENT_PIPE_UUID = "repo"
 _FIELDS_BY_PIPE = {
+    _AGENT_PIPE_UUID: {"email": "101", "company_name": "103"},
     "1": {"email": "101", "company_name": "103"},
     "2": {"email": "202", "onboarding_status": "204"},
 }
@@ -46,6 +48,9 @@ class _AgentApi:
     def saved_field_ids(self):
         return _field_ids(self.saved_behaviors)
 
+    def saved_ai_params(self):
+        return self.saved_behaviors[0]["actionParams"]["aiBehaviorParams"]
+
 
 def _field_ids(behaviors):
     """``(pipeId, fieldId)`` of each output field, in order."""
@@ -78,13 +83,13 @@ def _action(action_type, field_id, **target):
     }
 
 
-def _behavior(*actions):
+def _behavior(*actions, instruction="Fill the destination fields."):
     return {
         "name": "Process lead",
         "eventId": "card_created",
         "actionParams": {
             "aiBehaviorParams": {
-                "instruction": "Fill the destination fields.",
+                "instruction": instruction,
                 "actionsAttributes": list(actions),
             }
         },
@@ -94,7 +99,10 @@ def _behavior(*actions):
 async def _update(api, *behaviors):
     await _client(api).update_ai_agent(
         UpdateAiAgentInput(
-            uuid="agent", name="Agent", repo_uuid="repo", behaviors=list(behaviors)
+            uuid="agent",
+            name="Agent",
+            repo_uuid=_AGENT_PIPE_UUID,
+            behaviors=list(behaviors),
         )
     )
 
@@ -136,7 +144,7 @@ async def test_create_resolves_the_same_slug_per_pipe_across_behaviors():
     await _client(api).create_ai_agent(
         CreateAiAgentInput(
             name="Agent",
-            repo_uuid="repo",
+            repo_uuid=_AGENT_PIPE_UUID,
             instruction="Process leads.",
             behaviors=[
                 _behavior(_action("create_connected_card", "email", pipeId="2")),
@@ -180,6 +188,61 @@ async def test_slug_resolution_skips_the_fields_of_a_table_record(target):
         _action("create_table_record", "email", **target),
     )
 
-    resolved = await resolve_field_slugs_to_numeric(_client(_AgentApi()), [behavior])
+    resolved = await resolve_field_slugs_to_numeric(
+        _client(_AgentApi()), [behavior], repo_uuid=_AGENT_PIPE_UUID
+    )
 
     assert _field_ids(resolved) == [("1", "101"), (target.get("pipeId"), "email")]
+
+
+_CARD_IN_PIPE_2 = _action("create_connected_card", "onboarding_status", pipeId="2")
+_MOVE_CARD = {
+    "name": "move_card",
+    "actionType": "move_card",
+    "metadata": {"destinationPhaseId": "9"},
+}
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("slug", "action"),
+    [
+        pytest.param("email", _CARD_IN_PIPE_2, id="slug-also-in-the-action-pipe"),
+        pytest.param("company_name", _CARD_IN_PIPE_2, id="slug-only-in-the-agent-pipe"),
+        pytest.param("email", _MOVE_CARD, id="action-without-a-pipe"),
+    ],
+)
+async def test_update_resolves_an_instruction_slug_in_the_agent_pipe(slug, action):
+    api = _AgentApi()
+
+    await _update(api, _behavior(action, instruction=f"Read %{{field:{slug}}}."))
+
+    field_id = _FIELDS_BY_PIPE[_AGENT_PIPE_UUID][slug]
+    saved = api.saved_ai_params()
+    assert f"Read %{{field:{field_id}}}." in saved["instruction"]
+    assert saved["referencedFieldIds"] == [field_id]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("slug", "unreadable_pipe"),
+    [
+        pytest.param("email", _AGENT_PIPE_UUID, id="agent-pipe-read-fails"),
+        pytest.param("onboarding_status", None, id="slug-only-in-the-action-pipe"),
+    ],
+)
+async def test_update_keeps_an_instruction_slug_the_agent_pipe_does_not_resolve(
+    slug, unreadable_pipe
+):
+    api = _AgentApi(unreadable_pipe=unreadable_pipe)
+
+    await _update(
+        api, _behavior(_CARD_IN_PIPE_2, instruction=f"Read %{{field:{slug}}}.")
+    )
+
+    saved = api.saved_ai_params()
+    assert f"Read %{{field:{slug}}}." in saved["instruction"]
+    assert not saved.get("referencedFieldIds")
+    assert api.saved_field_ids() == [("2", "204")]
