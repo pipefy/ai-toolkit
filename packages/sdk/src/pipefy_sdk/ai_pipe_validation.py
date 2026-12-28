@@ -420,6 +420,8 @@ async def resolve_field_slugs_to_numeric(
 ) -> list[dict[str, Any]]:
     """Resolve slug ``fieldId`` values and ``%{field:<slug>}`` tokens to numeric internal ids.
 
+    A ``fieldId`` resolves only against the pipe in its action's ``metadata.pipeId``.
+
     Args:
         client: PipefyClient for fetching pipe field data.
         behaviors: Behavior dicts (same shape as ``create_ai_agent`` / ``update_ai_agent``).
@@ -441,10 +443,13 @@ async def resolve_field_slugs_to_numeric(
     if not pipes_needed:
         return behaviors
 
+    field_maps_by_pipe: dict[str, dict[str, str]] = {}
+    # Instruction tokens carry no pipe id, so they resolve across every pipe read.
     slug_to_numeric: dict[str, str] = {}
     for pipe_id_str in pipes_needed:
         try:
             field_map = await build_field_slug_map(client, pipe_id_str)
+            field_maps_by_pipe[pipe_id_str] = field_map
             slug_to_numeric.update(field_map)
         except Exception:  # noqa: BLE001
             logger.debug(
@@ -472,12 +477,14 @@ async def resolve_field_slugs_to_numeric(
             continue
         for a in abp.actions_attributes or []:
             metadata = a.metadata
-            if metadata is None:
+            # A table action's fieldIds name table fields, even with a pipeId set.
+            if metadata is None or a.action_type == "create_table_record":
                 continue
+            field_map = field_maps_by_pipe.get(str(metadata.pipe_id or ""), {})
             for fa in metadata.fields_attributes or []:
                 fid = str(fa.field_id or "")
-                if fid in slug_to_numeric:
-                    fa.field_id = slug_to_numeric[fid]
+                if fid in field_map:
+                    fa.field_id = field_map[fid]
         if isinstance(abp.instruction, str):
             abp.instruction = _rewrite_instruction_field_tokens(
                 abp.instruction, slug_to_numeric
