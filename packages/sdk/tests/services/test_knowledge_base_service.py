@@ -1651,3 +1651,69 @@ class TestDataLookupConditionEdgeCases:
                 output_fields=["title"],
                 conditions=[dict(STATIC_CONDITION)],
             )
+
+
+_NUMERIC_PIPE_ID = "306000001"
+
+_CALLS_WITH_A_PIPE_UUID = {
+    "get_ai_knowledge_bases": lambda s, pipe: s.get_ai_knowledge_bases(pipe),
+    "validate_knowledge_base_access": lambda s, pipe: (
+        s.validate_knowledge_base_access(pipe)
+    ),
+    "get_plain_text": lambda s, pipe: s.get_ai_knowledge_base_plain_text("kb-1", pipe),
+    "create_plain_text": lambda s, pipe: s.create_ai_knowledge_base_plain_text(
+        pipe, name="FAQ", content="Q and A", description="d"
+    ),
+    "update_plain_text": lambda s, pipe: s.update_ai_knowledge_base_plain_text(
+        "kb-1", pipe, name="FAQ"
+    ),
+    "delete_plain_text": lambda s, pipe: s.delete_ai_knowledge_base_plain_text(
+        "kb-1", pipe
+    ),
+    "get_document": lambda s, pipe: s.get_ai_knowledge_base_document("kb-2", pipe),
+    "create_document": lambda s, pipe: s.create_ai_knowledge_base_document(
+        pipe, name="Handbook", description="d", file_path="/no/such/handbook.pdf"
+    ),
+    "update_document": lambda s, pipe: s.update_ai_knowledge_base_document(
+        "kb-2", pipe, name="Handbook"
+    ),
+    "delete_document": lambda s, pipe: s.delete_ai_knowledge_base_document(
+        "kb-2", pipe
+    ),
+    "get_data_lookup": lambda s, pipe: s.get_ai_knowledge_base_data_lookup(
+        "kb-3", pipe
+    ),
+    "create_data_lookup": lambda s, pipe: s.create_ai_knowledge_base_data_lookup(
+        pipe,
+        name="Open orders",
+        description="d",
+        source_repo_id="123",
+        output_fields=["title"],
+        conditions=[dict(STATIC_CONDITION)],
+    ),
+    "update_data_lookup": lambda s, pipe: s.update_ai_knowledge_base_data_lookup(
+        "kb-3",
+        pipe,
+        source_repo_id="123",
+        output_fields=["title"],
+        conditions=[dict(STATIC_CONDITION)],
+    ),
+    "delete_data_lookup": lambda s, pipe: s.delete_ai_knowledge_base_data_lookup(
+        "kb-3", pipe
+    ),
+}
+
+
+class TestNumericPipeIdAsPipeUuid:
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "call", _CALLS_WITH_A_PIPE_UUID.values(), ids=list(_CALLS_WITH_A_PIPE_UUID)
+    )
+    async def test_numeric_pipe_id_rejected_before_wire(self, call):
+        executor = mock_executor({})
+        service = KnowledgeBaseService(executor=executor)
+
+        with pytest.raises(ValueError, match="expected the pipe uuid"):
+            await call(service, _NUMERIC_PIPE_ID)
+        executor.execute_query.assert_not_awaited()
+        executor.execute.assert_not_awaited()

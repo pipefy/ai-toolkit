@@ -985,3 +985,25 @@ async def test_non_empty_exception_message_preserved(
     payload = extract_payload(result)
     assert payload["success"] is False
     assert "socket closed" in tool_error_message(payload)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "id_argument"),
+    [
+        ("delete_ai_knowledge_base_plain_text", "plain_text_id"),
+        ("delete_ai_knowledge_base_document", "document_id"),
+        ("delete_ai_knowledge_base_data_lookup", "data_lookup_id"),
+    ],
+)
+async def test_delete_with_numeric_pipe_id_gives_no_confirmation_token(
+    kb_session, extract_payload, tool, id_argument
+):
+    async with kb_session as session:
+        result = await session.call_tool(
+            tool, {id_argument: "kb-1", "pipe_uuid": "306000001"}
+        )
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert "expected the pipe uuid" in tool_error_message(payload)
+    assert "confirmation_token" not in payload

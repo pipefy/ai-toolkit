@@ -57,3 +57,17 @@ Mitigates clients (e.g. mcporter) that send ``25901`` instead of ``"25901"``
 for ID parameters. ``float``, ``bool``, and other types are rejected at the
 Pydantic boundary. Empty strings and whitespace-only values are rejected.
 """
+
+
+def parse_pipe_uuid(value: str) -> str:
+    """Return ``value`` unless it is a numeric pipe id.
+
+    The calls that take a pipe uuid find the pipe by that uuid. For a numeric
+    id, the API error does not say that the id has the wrong form.
+    """
+    if value.strip().isdigit():
+        raise ValueError(
+            f"received the numeric pipe id {value!r}, expected the pipe uuid. "
+            "Read the uuid of the pipe from get_pipe (CLI: pipefy pipe get)."
+        )
+    return value
