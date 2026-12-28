@@ -20,7 +20,7 @@ def facade_client() -> PipefyClient:
         return_value={
             "pipe": {
                 "uuid": "pipe-uuid-1",
-                "phases": [],
+                "phases": [{"id": "100", "fields": []}],
                 "start_form_fields": [{"id": "slug", "internal_id": FIELD_ID}],
             }
         }
@@ -63,6 +63,7 @@ async def test_validate_ai_agent_behaviors_runs_pipe_checks(
     assert result["valid"] is True
     assert any("kb-missing" in w for w in result["warnings"])
     facade_client.get_ai_knowledge_bases.assert_awaited_once_with("pipe-uuid-1")
+    facade_client.get_phase_fields.assert_not_awaited()
 
 
 @pytest.mark.anyio

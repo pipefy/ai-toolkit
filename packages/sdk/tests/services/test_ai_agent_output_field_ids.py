@@ -21,12 +21,16 @@ class _AgentApi:
 
     def __init__(self, *, unreadable_pipe=None):
         self.unreadable_pipe = unreadable_pipe
+        self.phase_reads = []
         self.saved_behaviors = None
 
     def respond(self, request, variables):
         field = request.document.definitions[0].selection_set.selections[0].name.value
         if field == "pipe":
             return self._pipe(str(variables["pipe_id"]))
+        if field == "phase":
+            self.phase_reads.append(variables["phase_id"])
+            return {"phase": {"id": variables["phase_id"], "fields": []}}
         if field == "aiAgent":
             return {"aiAgent": {"uuid": "agent", "behaviors": []}}
         if field == "createAiAgent":
@@ -43,7 +47,8 @@ class _AgentApi:
             {"id": slug, "internal_id": internal_id}
             for slug, internal_id in _FIELDS_BY_PIPE[pipe_id].items()
         ]
-        return {"pipe": {"id": pipe_id, "phases": [], "start_form_fields": fields}}
+        phases = [{"id": "9", "fields": []}]
+        return {"pipe": {"id": pipe_id, "phases": phases, "start_form_fields": fields}}
 
     def saved_field_ids(self):
         return _field_ids(self.saved_behaviors)
@@ -222,6 +227,7 @@ async def test_update_resolves_an_instruction_slug_in_the_agent_pipe(slug, actio
     saved = api.saved_ai_params()
     assert f"Read %{{field:{field_id}}}." in saved["instruction"]
     assert saved["referencedFieldIds"] == [field_id]
+    assert api.phase_reads == []
 
 
 @pytest.mark.unit

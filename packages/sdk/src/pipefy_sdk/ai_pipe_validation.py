@@ -404,7 +404,7 @@ async def build_field_slug_map(
             for field in embedded_fields:
                 add_slug_from_field(slug_map, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     if phases_to_fetch:
@@ -594,7 +594,7 @@ async def collect_field_ids_for_pipe(
             for field in embedded_fields:
                 add_field_identifiers(field_ids, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     failed_phase_ids: list[str] = []
