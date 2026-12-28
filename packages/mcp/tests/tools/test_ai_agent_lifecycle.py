@@ -9,9 +9,10 @@ from _mcp_compat import (
     create_connected_server_and_client_session as create_client_session,
 )
 from _shared.ai_agent_test_payloads import minimal_behavior_dict
-from pipefy_sdk import PipefyClient
+from pipefy_sdk import AiAgentDeactivateError, PipefyClient
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
 
+from pipefy_mcp.core.tool_error_envelope import tool_error_message
 from pipefy_mcp.tools.ai_agent_tools import AiAgentTools
 from tools.conftest import build_tool_test_server
 
@@ -196,3 +197,35 @@ class TestUpdateAiAgentLifecycle:
         else:
             assert payload["disabled_at"] == stub_disabled_at
             assert payload["active"] is False
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "target"),
+    [("create_ai_agent", {"active": False}), ("update_ai_agent", {"uuid": "agent-1"})],
+)
+async def test_failed_deactivation_does_not_report_a_rejected_save(
+    client_session, mock_pipefy_client, extract_payload, tool, target
+):
+    """RECORD_NOT_SAVED here is about the status call, so no hint may blame the behaviors."""
+    error = AiAgentDeactivateError(agent_uuid="agent-1", reason="RECORD_NOT_SAVED")
+    mock_pipefy_client._ai_agent_service.create_agent.return_value = {
+        "agent_uuid": "agent-1",
+        "disabled_at": "2026-08-04T13:00:00+00:00",
+    }
+    mock_pipefy_client.update_ai_agent.side_effect = error
+    async with client_session as session:
+        result = await session.call_tool(
+            tool,
+            {
+                "name": "Agent",
+                "repo_uuid": "repo-456",
+                "instruction": "Purpose",
+                "behaviors": [minimal_behavior_dict(name="B1", behavior_id="308")],
+                **target,
+            },
+        )
+    payload = extract_payload(result)
+    assert payload["success"] is False
+    assert tool_error_message(payload) == str(error)
+    assert payload["agent_uuid"] == "agent-1"

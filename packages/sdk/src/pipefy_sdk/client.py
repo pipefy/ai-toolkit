@@ -23,7 +23,7 @@ from pipefy_sdk.automation_preflight import (
     validate_traditional_automation_move_transition,
 )
 from pipefy_sdk.automation_simulation import SIMULATION_DEFAULT_WAIT_SECONDS
-from pipefy_sdk.exceptions import AiAgentConfigureError
+from pipefy_sdk.exceptions import AiAgentConfigureError, AiAgentDeactivateError
 from pipefy_sdk.field_condition_planner import (
     field_condition_actions_from_payload,
     phase_fields_from_payload,
@@ -1681,6 +1681,8 @@ class PipefyClient:
         Raises:
             AiAgentConfigureError: The agent was created but the update failed. It
                 carries ``agent_uuid`` for recovery; the update's error is ``__cause__``.
+            AiAgentDeactivateError: The agent was created and configured as inactive,
+                but the call that turns it off failed.
         """
         created = await self._ai_agent_service.create_agent(agent_input)
         agent_uuid = created["agent_uuid"]
@@ -1699,6 +1701,8 @@ class PipefyClient:
                     preserve_disabled_at=False,
                 )
             )
+        except AiAgentDeactivateError:
+            raise
         except Exception as exc:
             raise AiAgentConfigureError(
                 agent_uuid=agent_uuid,

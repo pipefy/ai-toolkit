@@ -7,6 +7,7 @@ import re
 import uuid
 from typing import Any
 
+from pipefy_sdk.exceptions import AiAgentDeactivateError
 from pipefy_sdk.graphql_executor import GraphQLExecutor
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
 from pipefy_sdk.queries.ai_agent_queries import (
@@ -214,12 +215,16 @@ class AiAgentService:
     async def update_agent(self, agent_input: UpdateAiAgentInput) -> AgentServiceResult:
         """Update an AI Agent with instruction and behaviors.
 
+        An update that sends ``disabledAt`` and an active behavior is followed by a
+        status toggle, so trigger events start no runs of the disabled agent.
+
         Args:
             agent_input: Validated update input with uuid, name, repo_uuid, behaviors.
 
         Raises:
             ValueError: When a behavior id is not on the agent (before any write),
                 or when API response is missing agent.uuid.
+            AiAgentDeactivateError: The update was saved but the toggle failed.
         """
         behaviors_raw = [
             b.model_dump(by_alias=True, exclude_none=True)
@@ -285,6 +290,14 @@ class AiAgentService:
             )
 
         agent_uuid = str(agent["uuid"])
+        if disabled_at is not None and any(b.active for b in agent_input.behaviors):
+            # An active behavior starts the triggers even when the update sends disabledAt.
+            try:
+                await self.toggle_agent_status(agent_uuid, active=False)
+            except Exception as exc:
+                raise AiAgentDeactivateError(
+                    agent_uuid=agent_uuid, reason=str(exc)
+                ) from exc
         return {
             "agent_uuid": agent_uuid,
             "message": f"AI Agent updated successfully. UUID: {agent_uuid}",

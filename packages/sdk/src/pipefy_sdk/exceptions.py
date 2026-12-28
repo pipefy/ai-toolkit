@@ -69,6 +69,25 @@ class AiAgentConfigureError(PipefyError):
         super().__init__(message)
 
 
+class AiAgentDeactivateError(PipefyError):
+    """Raised when an AI agent was saved as inactive but the call that turns it off failed.
+
+    ``create_ai_agent`` and ``update_ai_agent`` raise it. The agent has the new
+    configuration, and a trigger event can still start a run, which then fails.
+    Call ``toggle_ai_agent_status(agent_uuid, active=False)`` to stop the runs.
+    The error of the failed call is the ``__cause__``.
+    """
+
+    def __init__(self, *, agent_uuid: str, reason: str) -> None:
+        self.agent_uuid = agent_uuid
+        super().__init__(
+            f"AI Agent {agent_uuid} was saved with the new configuration, but the "
+            f"call that turns it off failed: {reason.strip().rstrip('.')}. A trigger "
+            "event can still start a run, which then fails. Call "
+            "toggle_ai_agent_status with active=false to stop the runs."
+        )
+
+
 class PipePhaseSetupError(PipefyError):
     """Raised when ``create_pipe`` created the pipe but setting up its phases failed.
 

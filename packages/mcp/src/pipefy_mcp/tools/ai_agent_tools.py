@@ -8,6 +8,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
     AiAgentConfigureError,
+    AiAgentDeactivateError,
     BehaviorInput,
     BehaviorPayload,
     CreateAiAgentInput,
@@ -108,6 +109,10 @@ class AiAgentTools:
             msgs = extract_error_strings(exc)
             text = "; ".join(msgs) if msgs else str(exc)
             return build_ai_tool_error(text)
+
+        def deactivate_failure_payload(exc: AiAgentDeactivateError) -> dict:
+            """Failure without behavior hints, because the API accepted the behaviors."""
+            return {**build_ai_tool_error(str(exc)), "agent_uuid": exc.agent_uuid}
 
         async def _enrich_with_validation(
             exc: BaseException, behaviors: list[dict], client: PipefyClient
@@ -383,6 +388,8 @@ class AiAgentTools:
                     ),
                     disabled_at=exc.disabled_at,
                 )
+            except AiAgentDeactivateError as exc:
+                return deactivate_failure_payload(exc)
             except Exception as exc:  # noqa: BLE001
                 behavior_dicts = [
                     b.model_dump(by_alias=True, exclude_none=True)
@@ -428,6 +435,10 @@ class AiAgentTools:
             ``toggle_ai_agent_status`` to activate or deactivate. Confirm status from the response
             ``disabled_at`` / ``active`` fields. An agent with no active behavior is disabled by the
             API regardless of preserve (``BehaviorInput.active`` defaults to true).
+
+            While an agent is disabled, ``get_ai_agent`` returns ``active: false`` on each behavior.
+            It does not show which behaviors run after activation. When you add or change a behavior
+            on a disabled agent, set ``active: true`` on each behavior that must run after activation.
 
             To modify an existing agent: call ``get_ai_agent`` first, edit the returned config,
             and send the full payload back. Keep each behavior's ``id`` from ``get_ai_agent`` to
@@ -524,6 +535,8 @@ class AiAgentTools:
 
             try:
                 result = await client.update_ai_agent(validated)
+            except AiAgentDeactivateError as exc:
+                return deactivate_failure_payload(exc)
             except Exception as exc:  # noqa: BLE001
                 error_text = await _describe_update_error(
                     exc, validated.behaviors, client

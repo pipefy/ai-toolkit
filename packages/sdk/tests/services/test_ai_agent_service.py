@@ -736,7 +736,14 @@ async def test_update_agent_includes_disabled_at_when_provided():
     """update_agent sends disabledAt in the agent payload when input.disabled_at is set."""
     disabled_at = "2026-08-01T12:00:00Z"
     service, executor = _create_mock_service(
-        {"updateAiAgent": {"agent": {"uuid": "agent-uuid", "disabledAt": disabled_at}}}
+        side_effect=[
+            {
+                "updateAiAgent": {
+                    "agent": {"uuid": "agent-uuid", "disabledAt": disabled_at}
+                }
+            },
+            {"updateAiAgentStatus": {"success": True}},
+        ]
     )
     inp = UpdateAiAgentInput(
         uuid="agent-uuid",
@@ -749,8 +756,7 @@ async def test_update_agent_includes_disabled_at_when_provided():
 
     result = await service.update_agent(inp)
 
-    executor.execute_query.assert_called_once()
-    variables = executor.execute_query.call_args[0][1]
+    variables = executor.execute_query.call_args_list[0][0][1]
     assert variables["agent"]["disabledAt"] == disabled_at
     assert result["disabled_at"] == disabled_at
     assert result["active"] is False
@@ -769,6 +775,7 @@ async def test_update_agent_preserves_current_disabled_at_when_omitted():
                     "agent": {"uuid": "agent-uuid", "disabledAt": disabled_at}
                 }
             },
+            {"updateAiAgentStatus": {"success": True}},
         ]
     )
     inp = UpdateAiAgentInput(
@@ -781,7 +788,6 @@ async def test_update_agent_preserves_current_disabled_at_when_omitted():
 
     result = await service.update_agent(inp)
 
-    assert executor.execute_query.await_count == 2
     get_query, get_vars = executor.execute_query.call_args_list[0][0]
     assert get_query is GET_AI_AGENT_QUERY
     assert get_vars == {"uuid": "agent-uuid"}

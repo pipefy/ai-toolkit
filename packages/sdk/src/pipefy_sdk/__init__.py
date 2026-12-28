@@ -12,6 +12,7 @@ from pipefy_sdk.automation_simulation import (
 from pipefy_sdk.client import PipefyClient, PipefyEngine
 from pipefy_sdk.exceptions import (
     AiAgentConfigureError,
+    AiAgentDeactivateError,
     HtmlValidationError,
     HtmlViolation,
     MeasureInUseError,
@@ -150,6 +151,7 @@ from pipefy_sdk.settings import PipefySettings
 __all__ = [
     "__version__",
     "AiAgentConfigureError",
+    "AiAgentDeactivateError",
     "AiAgentGraphPayload",
     "AUTOMATION_EVENT_IDS",
     "AUTOMATION_EXECUTION_METRICS_MAX_PAGE_SIZE",
