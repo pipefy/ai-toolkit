@@ -123,12 +123,12 @@ For `card_moved` and `field_updated`, you MUST include `event_params`. Omitting 
 | move_card | `destinationPhaseId` |
 | create_card | `pipeId` + `fieldsAttributes` |
 | create_connected_card | `pipeId` + `fieldsAttributes` (requires pipe relation) |
-| create_table_record | `tableId` + `fieldsAttributes` (table field IDs; **no** `pipeId`) |
+| create_table_record | `tableId` + `fieldsAttributes` (numeric `internal_id` of the table and of each table field; **no** `pipeId`) |
 | send_email_template | `emailTemplateId`; optional `allowTemplateModifications` (bool) |
 | human_validation | `emails` (recipient list) and `title`. The API accepts either one alone but rejects empty `metadata` |
 | mcp_tool | `mcpServerId` + `toolName`; optional `toolInputs`, each with `name` and `source`: `fixed_value` with a `value`, or `card_field` with a `fieldId` |
 
-`fieldId` values for card actions accept slug or numeric `internal_id`; for `create_table_record` they are **table** field IDs (validate with `get_table` / `get_table_record`, not the pipe).
+`fieldId` values for card actions accept slug or numeric `internal_id`. For `create_table_record`, `tableId` and each `fieldId` must be the numeric `internal_id` from `get_table`. A value that is not numeric, such as a field slug or a uuid, is rejected before any API call.
 
 Leave `pipeId` and `tableId` out of an action that does not need them. Never send either as an empty string: Pipefy reads it as an id you cannot access and rejects the agent with "references a pipe or table you do not have access to". Any `pipeId` or `tableId` you send must be in the same organization, and one where the caller can create cards.
 
@@ -184,8 +184,8 @@ Use real values from `get_pipe` / `get_start_form_fields` for your org. Placehol
 // create_card
 { "pipeId": "900000301", "fieldsAttributes": [{ "fieldId": "title", "inputMode": "fill_with_ai", "value": "" }] }
 
-// create_table_record (fieldsAttributes are TABLE field IDs; no pipeId)
-{ "tableId": "<table_id>", "fieldsAttributes": [{ "fieldId": "<table_field_id>", "inputMode": "fill_with_ai", "value": "" }] }
+// create_table_record (numeric internal_id values from get_table; no pipeId)
+{ "tableId": "<table_internal_id>", "fieldsAttributes": [{ "fieldId": "<table_field_internal_id>", "inputMode": "fill_with_ai", "value": "" }] }
 
 // send_email_template
 { "emailTemplateId": "<template_id>", "allowTemplateModifications": false }
@@ -233,7 +233,8 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 - Output field IDs (`fieldsAttributes[].fieldId`) exist in the pipe
 - Phase IDs exist
 - Pipe relations exist for `create_connected_card`
-- Action types are valid (`KNOWN_AI_ACTION_TYPES`; `create_table_record` `fieldsAttributes` are **table** field IDs, so they are not checked against the pipe and surface a warning to verify with `get_table`; `send_email_template` metadata runs no pipe field-ID checks)
+- Action types are valid (`KNOWN_AI_ACTION_TYPES`; `send_email_template` metadata runs no pipe field-ID checks)
+- For `create_table_record`, `tableId` and each `fieldId` are numeric. The tool does not check that the ids exist. It adds a warning to compare them with `get_table`.
 - Behavior structure passes Pydantic validation (including canonical `capabilitiesAttributes` shape and at most one of `providerId` / `systemProviderId`)
 - `fieldsAttributes[].fieldId` values (outputs) are checked against start-form and phase fields, accepting both slug `id` and numeric `internal_id`. Instruction `%{field:...}` tokens (inputs) are **not** existence-checked: a missing id/slug still yields `valid: true`. Slug → numeric rewrite happens only on create/update, not here.
 - Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.

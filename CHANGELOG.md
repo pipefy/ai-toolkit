@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **MCP / CLI / skills knowledge bases**: the tool descriptions, CLI help, docs, and the `pipefy-ai-agents` skill said that one of two lists was enough for a knowledge base `id`. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it.
 - **SDK / MCP / CLI AI agents**: create and update reject a behavior `dataSourceIds` entry that the agent-level `data_source_ids` leaves out, before any API call. The API cannot save that agent, and a create left a disabled agent behind. `validate_ai_agent_behaviors` reports the same entry as a problem when it gets `data_source_ids`, and as a warning when it does not. An update without `data_source_ids` keeps the agent's current list and skips this check.
+- **SDK / MCP / CLI AI agents, `create_table_record` action**: this action needs the numeric `internal_id` of the table and of each field. Create and update now reject a `tableId` or `fieldId` that is not numeric, before any API call. `validate_ai_agent_behaviors` reports the same ids as a problem. Before, it called them valid. The tool descriptions, docs, and the `pipefy-ai-agents` skill now name `internal_id`.
 
 ## [0.6.0-beta.4] - 2026-12-18
 
