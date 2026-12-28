@@ -263,12 +263,18 @@ def test_populate_sets_referenced_field_ids_when_missing():
 
 
 @pytest.mark.unit
-def test_populate_leaves_caller_supplied_non_empty_list_alone():
+def test_populate_adds_token_ids_to_a_caller_supplied_list():
     b = _minimal_behavior()
-    b["actionParams"]["aiBehaviorParams"]["instruction"] = "Hi %{field:159}"
-    b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] = ["999"]
+    b["actionParams"]["aiBehaviorParams"]["instruction"] = (
+        "Hi %{field:159} %{field:160}"
+    )
+    b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] = ["160", "999"]
     populate_referenced_field_ids(b)
-    assert b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] == ["999"]
+    assert b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] == [
+        "160",
+        "999",
+        "159",
+    ]
 
 
 @pytest.mark.unit

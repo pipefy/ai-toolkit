@@ -279,11 +279,20 @@ def _extract_slug_field_ids_by_pipe(
 _INSTRUCTION_FIELD_TOKEN_RE = re.compile(r"%\{field:([^}]+)\}")
 
 
-def _instruction_has_non_numeric_field_tokens(instruction: str) -> bool:
-    for m in _INSTRUCTION_FIELD_TOKEN_RE.finditer(instruction):
+def _has_slug_field_token(text: str) -> bool:
+    for m in _INSTRUCTION_FIELD_TOKEN_RE.finditer(text):
         if m.group(1) and not m.group(1).strip().isdigit():
             return True
     return False
+
+
+def _card_templates(abp: AiBehaviorParams) -> list[str]:
+    """Texts whose ``%{field:<id>}`` tokens read the card that fired the event."""
+    texts = [abp.instruction]
+    for action in abp.actions_attributes or []:
+        fields = (action.metadata.fields_attributes if action.metadata else None) or []
+        texts += [fa.value for fa in fields if fa.input_mode == "copy_from"]
+    return [text for text in texts if text]
 
 
 def pipe_ids_from_behavior(behavior: dict[str, Any]) -> set[str]:
@@ -323,9 +332,7 @@ def collect_pipe_ids_from_behaviors(behaviors: list[dict[str, Any]]) -> list[str
     return list(ids)
 
 
-def _rewrite_instruction_field_tokens(
-    instruction: str, slug_to_numeric: dict[str, str]
-) -> str:
+def _rewrite_slug_field_tokens(text: str, slug_to_numeric: dict[str, str]) -> str:
     def repl(m: re.Match[str]) -> str:
         key = m.group(1).strip()
         if key.isdigit():
@@ -334,7 +341,7 @@ def _rewrite_instruction_field_tokens(
             return f"%{{field:{slug_to_numeric[key]}}}"
         return m.group(0)
 
-    return _INSTRUCTION_FIELD_TOKEN_RE.sub(repl, instruction)
+    return _INSTRUCTION_FIELD_TOKEN_RE.sub(repl, text)
 
 
 def add_slug_from_field(slug_map: dict[str, str], field: Any) -> None:
@@ -423,8 +430,8 @@ async def resolve_field_slugs_to_numeric(
     """Resolve slug ``fieldId`` values and ``%{field:<slug>}`` tokens to numeric internal ids.
 
     A ``fieldId`` resolves only against the pipe in its action's ``metadata.pipeId``.
-    A token resolves only against the agent's pipe, because the agent reads its value
-    from the card that fired the event.
+    A token in an instruction or in a ``copy_from`` value resolves only against the
+    agent's pipe, because the agent reads its value from the card that fired the event.
 
     Args:
         client: PipefyClient for fetching pipe field data.
@@ -441,8 +448,7 @@ async def resolve_field_slugs_to_numeric(
         abp = _ai_behavior_params(b)
         if abp is None:
             continue
-        instr = abp.instruction
-        if isinstance(instr, str) and _instruction_has_non_numeric_field_tokens(instr):
+        if any(_has_slug_field_token(text) for text in _card_templates(abp)):
             pipes_needed.add(repo_uuid)
 
     if not pipes_needed:
@@ -478,20 +484,23 @@ async def resolve_field_slugs_to_numeric(
         if abp is None:
             resolved.append(b)
             continue
+        agent_fields = field_maps_by_pipe.get(repo_uuid, {})
         for a in abp.actions_attributes or []:
             metadata = a.metadata
-            # A table action's fieldIds name table fields, even with a pipeId set.
-            if metadata is None or a.action_type == "create_table_record":
+            if metadata is None:
                 continue
             field_map = field_maps_by_pipe.get(str(metadata.pipe_id or ""), {})
+            # A table action's fieldIds name table fields, even with a pipeId set.
+            if a.action_type == "create_table_record":
+                field_map = {}
             for fa in metadata.fields_attributes or []:
                 fid = str(fa.field_id or "")
                 if fid in field_map:
                     fa.field_id = field_map[fid]
+                if fa.input_mode == "copy_from" and fa.value:
+                    fa.value = _rewrite_slug_field_tokens(fa.value, agent_fields)
         if isinstance(abp.instruction, str):
-            abp.instruction = _rewrite_instruction_field_tokens(
-                abp.instruction, field_maps_by_pipe.get(repo_uuid, {})
-            )
+            abp.instruction = _rewrite_slug_field_tokens(abp.instruction, agent_fields)
         resolved.append(payload.model_dump(by_alias=True, exclude_none=True))
 
     return resolved
