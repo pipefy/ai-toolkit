@@ -328,7 +328,7 @@ def finalize_internal_api_mutation(
 
     Args:
         result: Raw GraphQL response dict from the SDK.
-        mutation_key: Top-level mutation field name (e.g. ``updateSubPortalElement``).
+        mutation_key: Top-level mutation field name (e.g. ``deleteSubPortalElement``).
         failure_message: User-visible message when ``success`` is not true.
 
     Returns:
@@ -346,8 +346,6 @@ async def run_sub_portal_internal_api_tool(
     debug_message: str,
     ctx_debug: Callable[[str], Awaitable[None]],
     invoke: Callable[[dict[str, str]], Awaitable[dict[str, Any]]],
-    mutation_key: str,
-    failure_message: str,
 ) -> dict[str, object]:
     """Shared shell for sub-portal Internal API write tools.
 
@@ -355,9 +353,8 @@ async def run_sub_portal_internal_api_tool(
         ids: Tool ID parameters to validate (name -> raw value).
         debug_message: Message passed to ``ctx.debug``.
         ctx_debug: Async debug hook from the MCP tool context.
-        invoke: Callable receiving validated IDs and calling ``PipefyClient``.
-        mutation_key: Top-level mutation field in the GraphQL response.
-        failure_message: User-visible message when ``success`` is not true.
+        invoke: Callable receiving validated IDs and calling ``PipefyClient``,
+            which raises when the API does not confirm the write.
 
     Returns:
         MCP tool result envelope.
@@ -370,11 +367,7 @@ async def run_sub_portal_internal_api_tool(
         result = await invoke(cleaned)
     except Exception as exc:  # noqa: BLE001
         return build_error_payload(map_portal_error_to_message(exc))
-    return finalize_internal_api_mutation(
-        result,
-        mutation_key,
-        failure_message.format(**cleaned),
-    )
+    return build_success_payload(result, include_parsed=True)
 
 
 def validate_portal_optional_string(

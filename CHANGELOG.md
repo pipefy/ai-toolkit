@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sub-portals (`update_sub_portal_element`, `publish_sub_portal`, `unpublish_sub_portal`)**: the SDK and the CLI reported a rejected write as a success. The MCP error did not give the reason. The SDK now raises `PipefyAPIError` with the reason from the API, for example `Page already added`. MCP returns a failure with that reason. The CLI prints it and exits with code 1.
+
 ## [0.6.0-beta.4] - 2026-12-18
 
 ### Added

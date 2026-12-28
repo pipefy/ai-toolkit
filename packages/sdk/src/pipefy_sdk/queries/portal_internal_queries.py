@@ -12,6 +12,7 @@ UPDATE_SUB_PORTAL_ELEMENT_MUTATION = gql("""
 mutation UpdateSubPortalElement($input: UpdateSubPortalElementInput!) {
   updateSubPortalElement(input: $input) {
     success
+    errors
   }
 }
 """)

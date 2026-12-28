@@ -29,6 +29,7 @@ from pipefy_sdk.exceptions import (
     HtmlValidationError,
     HtmlViolation,
     MeasureInUseError,
+    PipefyAPIError,
     PipefyError,
     PortalPermissionError,
 )
@@ -2572,6 +2573,52 @@ async def test_unpublish_sub_portal_sends_null_sub_portal_uuid() -> None:
             "subPortalUuid": None,
         }
     }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method_name",
+    ["update_sub_portal_element", "publish_sub_portal", "unpublish_sub_portal"],
+)
+@pytest.mark.parametrize("payload", [{"success": False}, {"success": None}, {}, None])
+async def test_sub_portal_attachment_rejects_unconfirmed_success(method_name, payload):
+    service, _, _ = _make_portal_service_with_clients(
+        internal_return={"updateSubPortalElement": payload},
+    )
+    args = [_MAIN_PORTAL_UUID, _FORMS_ELEMENT_ID]
+    if method_name != "unpublish_sub_portal":
+        args.append(_SUB_PORTAL_UUID)
+
+    with pytest.raises(PipefyAPIError, match="first portal page") as exc_info:
+        await getattr(service, method_name)(*args)
+
+    message = str(exc_info.value)
+    assert _MAIN_PORTAL_UUID in message
+    assert _FORMS_ELEMENT_ID in message
+    assert "did not confirm success" in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["Page already added.", "Element not found"])
+async def test_sub_portal_attachment_error_gives_the_api_reason_before_the_rule(reason):
+    service, _, internal = _make_portal_service_with_clients(
+        internal_return={
+            "updateSubPortalElement": {"success": False, "errors": [reason]}
+        },
+    )
+
+    with pytest.raises(PipefyAPIError) as exc_info:
+        await service.publish_sub_portal(
+            _MAIN_PORTAL_UUID, _FORMS_ELEMENT_ID, _SUB_PORTAL_UUID
+        )
+
+    sent = internal.execute_query.await_args.args[0].document.definitions[0]
+    payload = sent.selection_set.selections[0].selection_set
+    assert "errors" in {field.name.value for field in payload.selections}
+    expected = f"API errors: {reason.rstrip('.')}. A sub-portal can be on only one"
+    assert expected in str(exc_info.value)
 
 
 @pytest.mark.unit

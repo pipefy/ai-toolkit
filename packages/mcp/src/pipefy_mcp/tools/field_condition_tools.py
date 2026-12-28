@@ -335,6 +335,12 @@ class FieldConditionTools:
             unavailable) -> success with a warning that verification was
             unavailable (no ``verified`` key).
 
+            The API can place a rule requested for an ordinary phase on the
+            pipe's start form. The tool then returns ``FIELD_CONDITION_WRONG_PHASE``.
+            If the stored phase is the start form phase of the same pipe
+            (``get_pipe`` -> ``pipe.startFormPhaseId``), the rule exists. Do not
+            delete it or create it again.
+
             The toolkit **rejects** ``hide`` on a ``required=true`` field before
             calling the API (``success: false`` listing field ids), even though the
             Pipefy API may accept that combo. ``phaseFieldId`` may be
