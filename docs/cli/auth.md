@@ -69,12 +69,10 @@ The CLI loads `.env` from the current working directory; see [`docs/config.md#pr
 For a single command — or to override the precedence chain on the fly:
 
 ```bash
-uv run pipefy --token "$MY_BEARER" pipe list
-# or
 PIPEFY_TOKEN="$MY_BEARER" uv run pipefy pipe list
 ```
 
-`--token` wins over every other source, including a stored session and `PIPEFY_SERVICE_ACCOUNT_*`.
+`PIPEFY_TOKEN` wins over a stored session and `PIPEFY_SERVICE_ACCOUNT_*`. `--token` wins over every other source, but process listings show its value, even when you pass it as a quoted variable. Prefer `PIPEFY_TOKEN`.
 
 ---
 
@@ -193,9 +191,8 @@ The PKCE flow needs a loopback HTTP server on `127.0.0.1:<ephemeral>` and a brow
 
 Options today:
 
-1. **Run `pipefy auth login` on your laptop**, then copy `.env` plus the relevant secrets over. The keychain entry itself doesn't transfer between machines.
-2. **Use a service account** (`PIPEFY_SERVICE_ACCOUNT_*`) on the headless box — this is the canonical answer for CI and servers.
-3. **Static bearer** via `PIPEFY_TOKEN` for short-lived debugging.
+1. **Use a service account** (`PIPEFY_SERVICE_ACCOUNT_*`) on the headless box: this is the canonical answer for CI and servers.
+2. **Static bearer** via `PIPEFY_TOKEN` for short-lived debugging.
 
 Forthcoming: an OAuth 2.0 Device Authorization Grant (`pipefy auth login --device`) that swaps the loopback callback for a code you paste into a browser elsewhere.
 
@@ -205,7 +202,7 @@ Forthcoming: an OAuth 2.0 Device Authorization Grant (`pipefy auth login --devic
 
 ### `Stored Pipefy session could not be refreshed: <reason>`
 
-The keychain has a session but its refresh token won't exchange. Most common causes: the refresh token's absolute lifetime expired, you signed out of the IdP, or the issuer URL changed (e.g. you switched between prod and piporacle without re-logging). Re-run `pipefy auth login`.
+The keychain has a session but its refresh token won't exchange. Most common causes: the refresh token's absolute lifetime expired, you signed out of the IdP, or the issuer URL changed (e.g. you switched between environments without re-logging). Re-run `pipefy auth login`.
 
 ### `String should match pattern '<regex>'` (any `PIPEFY_*` env var)
 
@@ -240,7 +237,7 @@ When `PIPEFY_KEYCHAIN_BACKEND=file` is active the backend reports as `PlaintextK
 
 ### `Missing Pipefy authentication. Set PIPEFY_TOKEN, configure PIPEFY_SERVICE_ACCOUNT_*, or run \`pipefy auth login\`.`
 
-No source resolved. Pick one from [Credential precedence](#credential-precedence). You can also pass `--token <bearer>` for a one-off override.
+No source resolved. Pick one from [Credential precedence](#credential-precedence). For a single command, set `PIPEFY_TOKEN` as in [Static bearer (one-off)](#static-bearer-one-off).
 
 ### `Note: PIPEFY_SERVICE_ACCOUNT_* is set in your environment; other pipefy commands will continue to use it ...`
 

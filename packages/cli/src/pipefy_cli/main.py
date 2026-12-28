@@ -65,7 +65,10 @@ def main(
     token: str | None = typer.Option(
         None,
         "--token",
-        help="Bearer token for GraphQL (skips OAuth). Overrides PIPEFY_TOKEN if both are set.",
+        help=(
+            "Bearer token for GraphQL (skips OAuth). Overrides PIPEFY_TOKEN if both "
+            "are set. Prefer PIPEFY_TOKEN, because process listings show this value."
+        ),
     ),
     allow_insecure_urls: bool | None = typer.Option(
         None,

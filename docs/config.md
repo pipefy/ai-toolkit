@@ -65,7 +65,7 @@ The same fields populate from environment variables in upper-case `PIPEFY_<NAME>
 | `PIPEFY_AUTH_URL` | `https://signin.pipefy.com/realms/pipefy` | OIDC issuer for `pipefy auth login`. Non-prod realm names don't follow a derivable convention, so this stays a separate full URL. |
 | `PIPEFY_SERVICE_ACCOUNT_CLIENT_ID` | unset | Service-account OAuth client id. Required for unattended (CI / MCP server) auth unless `PIPEFY_TOKEN` is set. |
 | `PIPEFY_SERVICE_ACCOUNT_CLIENT_SECRET` | unset | Companion secret. Treat as sensitive. |
-| `PIPEFY_TOKEN` | unset | Static bearer token. Bypasses OAuth entirely. Intended for CI / scripted use; the CLI also accepts `--token`. |
+| `PIPEFY_TOKEN` | unset | Static bearer token. Bypasses OAuth entirely. Intended for CI / scripted use. The CLI also accepts `--token`, but process listings show its value. |
 | `PIPEFY_AUTH_CLIENT_ID` | `pipefy-cli` | OIDC client id for the interactive `pipefy auth login` browser flow. Rarely set. |
 
 URL variables must match `https?://` plus non-whitespace and resolve to a public host. `localhost` and RFC1918 ranges are rejected at construction (SSRF policy). Override with `PIPEFY_ALLOW_INSECURE_URLS=true` for local development against non-public hosts.
