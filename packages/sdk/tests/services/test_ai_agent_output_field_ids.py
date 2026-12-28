@@ -246,3 +246,15 @@ async def test_update_keeps_an_instruction_slug_the_agent_pipe_does_not_resolve(
     assert f"Read %{{field:{slug}}}." in saved["instruction"]
     assert not saved.get("referencedFieldIds")
     assert api.saved_field_ids() == [("2", "204")]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_update_adds_a_token_field_to_a_supplied_referenced_list():
+    api = _AgentApi()
+    behavior = _behavior(_MOVE_CARD, instruction="Read %{field:company_name}.")
+    behavior["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] = ["101"]
+
+    await _update(api, behavior)
+
+    assert api.saved_ai_params()["referencedFieldIds"] == ["101", "103"]

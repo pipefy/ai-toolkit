@@ -137,21 +137,16 @@ def extract_referenced_field_ids(instruction: str | None) -> list[str]:
 
 
 def populate_referenced_field_ids(behavior: dict[str, Any]) -> None:
-    """Set ``aiBehaviorParams.referencedFieldIds`` from the behavior's instruction.
-
-    Idempotent and conservative: if ``referencedFieldIds`` is already a non-empty
-    list (caller-supplied), leaves it alone. Otherwise overwrites with the
-    extracted ids — including the empty list when no tokens are present.
+    """Add the field ids of the instruction's tokens to ``aiBehaviorParams.referencedFieldIds``.
 
     Pipefy reads this stored list to pick which card field values the behavior
-    receives when it triggers. When it is null or empty, the behavior receives
-    only the field values its actions use, so an instruction placeholder for any
-    other field has no value to substitute.
+    receives when it triggers. A token whose id is not in the list has no value
+    to substitute, so each token id is added after the ids the caller supplied.
+    The supplied ids stay in the list, in their order. An instruction without
+    tokens and without a supplied list gives the empty list.
 
     Should run **after** slug resolution so that slug-form refs already became
-    numeric. Running it before slug resolution would capture only the numeric
-    subset and the non-empty guard would then prevent a second pass from filling
-    in the resolved slugs.
+    numeric. Before slug resolution it would capture only the numeric subset.
 
     Runs after :func:`expand_behavior_placeholders` has normalized behavior keys to
     their declared wire names, so it reads the declared ``actionParams`` /
@@ -163,12 +158,13 @@ def populate_referenced_field_ids(behavior: dict[str, Any]) -> None:
     abp = ap.get("aiBehaviorParams")
     if not isinstance(abp, dict):
         return
-    existing = abp.get("referencedFieldIds")
-    if isinstance(existing, list) and existing:
-        return
     instruction = abp.get("instruction")
-    if isinstance(instruction, str):
-        abp["referencedFieldIds"] = extract_referenced_field_ids(instruction)
+    if not isinstance(instruction, str):
+        return
+    supplied = abp.get("referencedFieldIds") or []
+    abp["referencedFieldIds"] = list(
+        dict.fromkeys([*supplied, *extract_referenced_field_ids(instruction)])
+    )
 
 
 def _normalize_instruction_in_behavior(behavior: dict[str, Any]) -> None:

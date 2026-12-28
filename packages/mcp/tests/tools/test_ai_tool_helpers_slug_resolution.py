@@ -553,7 +553,7 @@ async def test_resolve_and_populate_mixed_numeric_and_slug_instruction():
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_and_populate_preserves_caller_supplied_refs():
+async def test_resolve_and_populate_adds_token_ids_to_caller_supplied_refs():
     client = AsyncMock()
 
     b = _behavior_with_fields(make_pipe_id(), ["111"])
@@ -562,5 +562,6 @@ async def test_resolve_and_populate_preserves_caller_supplied_refs():
     resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
 
     assert resolved[0]["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] == [
-        "999"
+        "999",
+        "111",
     ]
