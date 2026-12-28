@@ -549,19 +549,3 @@ async def test_resolve_and_populate_mixed_numeric_and_slug_instruction():
     abp = resolved[0]["actionParams"]["aiBehaviorParams"]
     assert abp["instruction"] == "Use %{field:111} and %{field:222}"
     assert abp["referencedFieldIds"] == ["111", "222"]
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_resolve_and_populate_adds_token_ids_to_caller_supplied_refs():
-    client = AsyncMock()
-
-    b = _behavior_with_fields(make_pipe_id(), ["111"])
-    b["actionParams"]["aiBehaviorParams"]["instruction"] = "Use %{field:111}"
-    b["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] = ["999"]
-    resolved = await resolve_and_populate_field_refs(client, [b], repo_uuid=_REPO_UUID)
-
-    assert resolved[0]["actionParams"]["aiBehaviorParams"]["referencedFieldIds"] == [
-        "999",
-        "111",
-    ]

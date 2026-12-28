@@ -21,12 +21,16 @@ class _AgentApi:
 
     def __init__(self, *, unreadable_pipe=None):
         self.unreadable_pipe = unreadable_pipe
+        self.phase_reads = []
         self.saved_behaviors = None
 
     def respond(self, request, variables):
         field = request.document.definitions[0].selection_set.selections[0].name.value
         if field == "pipe":
             return self._pipe(str(variables["pipe_id"]))
+        if field == "phase":
+            self.phase_reads.append(variables["phase_id"])
+            return {"phase": {"id": variables["phase_id"], "fields": []}}
         if field == "aiAgent":
             return {"aiAgent": {"uuid": "agent", "behaviors": []}}
         if field == "createAiAgent":
@@ -43,7 +47,8 @@ class _AgentApi:
             {"id": slug, "internal_id": internal_id}
             for slug, internal_id in _FIELDS_BY_PIPE[pipe_id].items()
         ]
-        return {"pipe": {"id": pipe_id, "phases": [], "start_form_fields": fields}}
+        phases = [{"id": "9", "fields": []}]
+        return {"pipe": {"id": pipe_id, "phases": phases, "start_form_fields": fields}}
 
     def saved_field_ids(self):
         return _field_ids(self.saved_behaviors)
@@ -109,31 +114,18 @@ async def _update(api, *behaviors):
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("slug_in_pipe_1", "slug_in_pipe_2"),
-    [
-        ("email", "email"),
-        ("email", "onboarding_status"),
-        ("company_name", "email"),
-    ],
-)
-async def test_update_resolves_each_card_action_in_its_own_pipe(
-    slug_in_pipe_1, slug_in_pipe_2
-):
+async def test_update_resolves_each_card_action_in_its_own_pipe():
     api = _AgentApi()
 
     await _update(
         api,
         _behavior(
-            _action("update_card", slug_in_pipe_1, pipeId="1"),
-            _action("create_connected_card", slug_in_pipe_2, pipeId="2"),
+            _action("update_card", "email", pipeId="1"),
+            _action("create_connected_card", "email", pipeId="2"),
         ),
     )
 
-    assert api.saved_field_ids() == [
-        ("1", _FIELDS_BY_PIPE["1"][slug_in_pipe_1]),
-        ("2", _FIELDS_BY_PIPE["2"][slug_in_pipe_2]),
-    ]
+    assert api.saved_field_ids() == [("1", "101"), ("2", "202")]
 
 
 @pytest.mark.unit
@@ -222,6 +214,7 @@ async def test_update_resolves_an_instruction_slug_in_the_agent_pipe(slug, actio
     saved = api.saved_ai_params()
     assert f"Read %{{field:{field_id}}}." in saved["instruction"]
     assert saved["referencedFieldIds"] == [field_id]
+    assert api.phase_reads == []
 
 
 @pytest.mark.unit

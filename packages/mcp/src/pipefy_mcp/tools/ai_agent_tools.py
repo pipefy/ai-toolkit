@@ -255,6 +255,10 @@ class AiAgentTools:
 
             Input vs output fields:
               - ``inputMode: "fill_with_ai"`` marks **output** fields the model writes.
+              - ``inputMode: "copy_from"`` copies the field that ``value`` names as
+                ``%{field:<internal_id>}``. When an action uses it, do not name another field
+                in the behavior ``instruction``. The action can write the value of that other
+                field, even when the run reports success.
               - **Input** field references (``%{field:<internal_id>}`` in
                 ``aiBehaviorParams.instruction``, auto-populated into ``referencedFieldIds`` on
                 create/update) are needed **only when** the model must read card field values.
@@ -491,6 +495,11 @@ class AiAgentTools:
             hallucination); confirm ids with ``get_start_form_fields`` /
             ``get_phase_fields``. Dotted connected-pipe refs (``%{field:<parent>.<child>}``)
             are not forwarded at runtime; use a field on the current pipe instead.
+
+            ``inputMode: "copy_from"`` copies the field that ``value`` names as
+            ``%{field:<internal_id>}``. When an action uses it, do not name another field
+            in the behavior ``instruction``. The action can write the value of that other
+            field, even when the run reports success.
 
             Optional ``capabilitiesAttributes`` / ``providerId`` / ``systemProviderId`` inside
             ``actionParams.aiBehaviorParams`` — same rules as ``create_ai_agent``; see its

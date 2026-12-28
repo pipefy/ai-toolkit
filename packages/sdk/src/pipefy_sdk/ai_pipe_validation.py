@@ -124,6 +124,16 @@ def validate_behaviors_against_pipe(
         abp = _ai_behavior_params(b)
         attrs = (abp.actions_attributes if abp else None) or []
 
+        uncopied = _uncopied_instruction_fields(abp) if abp else []
+        if uncopied:
+            tokens = ", ".join(f"%{{field:{field}}}" for field in uncopied)
+            warnings.append(
+                f"{prefix}: the instruction names {tokens}, but a copy_from value "
+                "copies a different field. The action can write the value of the "
+                "instruction field, even when the run reports success. When an action "
+                "uses copy_from, remove the other field tokens from the instruction."
+            )
+
         ep = payload.event_params if payload else None
         to_phase = ep.to_phase_id if ep else None
         if to_phase and str(to_phase) not in pipe_phase_ids:
@@ -295,6 +305,25 @@ def _card_templates(abp: AiBehaviorParams) -> list[str]:
     return [text for text in texts if text]
 
 
+def _field_tokens(text: str | None) -> set[str]:
+    return {key.strip() for key in _INSTRUCTION_FIELD_TOKEN_RE.findall(text or "")}
+
+
+def _uncopied_instruction_fields(abp: AiBehaviorParams) -> list[str]:
+    """Instruction fields that differ from the source of a ``copy_from`` value.
+
+    A slug and a numeric id can name the same field, so a slug is compared only
+    with slugs, and an id only with ids.
+    """
+    named = _field_tokens(abp.instruction)
+    uncopied: set[str] = set()
+    for text in _card_templates(abp):
+        source = _field_tokens(text)
+        forms = {field.isdigit() for field in source}
+        uncopied |= {f for f in named - source if f.isdigit() in forms}
+    return sorted(uncopied)
+
+
 def pipe_ids_from_behavior(behavior: dict[str, Any]) -> set[str]:
     """Extract target pipe IDs from a single behavior's action metadata.
 
@@ -404,7 +433,7 @@ async def build_field_slug_map(
             for field in embedded_fields:
                 add_slug_from_field(slug_map, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     if phases_to_fetch:
@@ -594,7 +623,7 @@ async def collect_field_ids_for_pipe(
             for field in embedded_fields:
                 add_field_identifiers(field_ids, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     failed_phase_ids: list[str] = []
