@@ -71,6 +71,22 @@ def client_session(mcp_server):
     )
 
 
+PUBLIC_TABLE_IDS_ERROR = "tableId 'Ab12CdEf', fieldsAttributes[0].fieldId 'due_date'"
+
+
+def _behavior_with_public_table_ids():
+    """The ``id`` values of a table and its field, which an agent action cannot use."""
+    return behavior_with_action(
+        "create_table_record",
+        {
+            "tableId": "Ab12CdEf",
+            "fieldsAttributes": [
+                {"fieldId": "due_date", "inputMode": "fill_with_ai", "value": ""}
+            ],
+        },
+    )
+
+
 @pytest.mark.anyio
 class TestCreateAiAgent:
     async def test_data_source_ids_defaults_to_empty_list(
@@ -626,6 +642,28 @@ class TestUpdateAiAgent:
         assert payload["success"] is False
         assert 'eventId "scheduler" is not available' in str(payload["error"])
 
+    async def test_rejects_non_numeric_table_ids_before_replacing_behaviors(
+        self,
+        client_session,
+        mock_pipefy_client,
+        extract_payload,
+    ):
+        async with client_session as session:
+            result = await session.call_tool(
+                "update_ai_agent",
+                {
+                    "uuid": "agent-uuid",
+                    "name": "Agent",
+                    "repo_uuid": "repo-456",
+                    "instruction": "Do things",
+                    "behaviors": [_behavior_with_public_table_ids()],
+                },
+            )
+        mock_pipefy_client.update_ai_agent.assert_not_called()
+        payload = extract_payload(result)
+        assert payload["success"] is False
+        assert PUBLIC_TABLE_IDS_ERROR in tool_error_message(payload)
+
     async def test_blank_uuid_returns_error_before_api_call(
         self,
         client_session,
@@ -1074,10 +1112,10 @@ class TestValidateAiAgentBehaviors:
         behavior = behavior_with_action(
             "create_table_record",
             {
-                "tableId": "tbl-1",
+                "tableId": "900000501",
                 "fieldsAttributes": [
                     {
-                        "fieldId": "not-on-pipe-999",
+                        "fieldId": "900000999",
                         "inputMode": "fill_with_ai",
                         "value": "",
                     },
@@ -1815,6 +1853,21 @@ class TestValidateAiAgentBehaviorsErrorPaths:
         assert any(
             'eventId "scheduler" is not available' in p for p in payload["problems"]
         )
+
+    async def test_create_table_record_with_non_numeric_ids_is_a_problem(
+        self,
+        client_session,
+        extract_payload,
+    ):
+        async with client_session as session:
+            result = await session.call_tool(
+                "validate_ai_agent_behaviors",
+                {"pipe_id": "1", "behaviors": [_behavior_with_public_table_ids()]},
+            )
+        payload = extract_payload(result)
+        assert payload["success"] is True
+        assert payload["valid"] is False
+        assert any(PUBLIC_TABLE_IDS_ERROR in p for p in payload["problems"])
 
     async def test_pydantic_validation_missing_name_hint(
         self,

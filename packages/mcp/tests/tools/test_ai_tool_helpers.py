@@ -384,7 +384,7 @@ def _connected_card_behavior(target_pipe_id="child-pipe"):
     }
 
 
-def _create_table_record_behavior(field_id="tbl-field-999", table_id="tbl-1"):
+def _create_table_record_behavior(field_id="900000999", table_id="900000501"):
     return {
         "name": "Insert table row",
         "event_id": "card_created",
@@ -572,7 +572,7 @@ def test_validate_create_table_record_skips_pipe_field_id_check():
     assert problems == []
     assert len(warnings) == 1
     assert "create_table_record" in warnings[0]
-    assert "get_table" in warnings[0] and "get_table_record" in warnings[0]
+    assert "table_fields[].internal_id from get_table." in warnings[0]
 
 
 @pytest.mark.unit

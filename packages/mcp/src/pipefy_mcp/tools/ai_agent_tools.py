@@ -269,8 +269,10 @@ class AiAgentTools:
               - ``create_connected_card`` → ``{"pipeId": "<pipe_id>", "fieldsAttributes": [...]}``
                 Requires a pipe relation between source and destination pipes
                 (verify with ``get_pipe_relations``).
-              - ``create_table_record`` → ``{"tableId": "<table_id>", "fieldsAttributes": [{"fieldId": "...", "inputMode": "...", ...}, ...]}``
-                (``pipeId`` not required; field IDs belong to the table.)
+              - ``create_table_record`` → ``{"tableId": "<table_internal_id>", "fieldsAttributes": [{"fieldId": "<table_field_internal_id>", "inputMode": "...", ...}, ...]}``
+                (``pipeId`` not required. ``tableId`` and each ``fieldId`` must be the numeric
+                ``internal_id`` from ``get_table``. A value that is not numeric, such as a
+                field slug or a uuid, is rejected before any API call.)
               - ``send_email_template`` → ``{"emailTemplateId": "<template_id>"}``;
                 optional ``allowTemplateModifications`` (boolean).
               - ``human_validation`` → ``{"emails": ["<email>"], "title": "<task title>"}``
@@ -460,8 +462,10 @@ class AiAgentTools:
               - ``create_card`` → ``{"pipeId": "<pipe_id>", "fieldsAttributes": [...]}``
               - ``create_connected_card`` → ``{"pipeId": "<pipe_id>", "fieldsAttributes": [...]}``
                 (requires a pipe relation — verify with ``get_pipe_relations``).
-              - ``create_table_record`` → ``{"tableId": "<table_id>", "fieldsAttributes": [...]}``
-                (``pipeId`` not required; field IDs belong to the table.)
+              - ``create_table_record`` → ``{"tableId": "<table_internal_id>", "fieldsAttributes": [...]}``
+                (``pipeId`` not required. ``tableId`` and each ``fieldId`` must be the numeric
+                ``internal_id`` from ``get_table``. A value that is not numeric, such as a
+                field slug or a uuid, is rejected before any API call.)
               - ``send_email_template`` → ``{"emailTemplateId": "<template_id>"}``;
                 optional ``allowTemplateModifications`` (boolean).
               - ``human_validation`` → ``{"emails": ["<email>"], "title": "<task title>"}``
@@ -707,9 +711,10 @@ class AiAgentTools:
             (``cards_can_be_moved_to_phases``).
             For ``all_children_in_phase``, ``eventParams.to_phase_id`` must be a phase
             of this pipe.
-            For ``create_table_record``, ``fieldsAttributes`` hold **table** field IDs — they are not
-            validated against the source pipe; the tool adds a **warning** to verify IDs with
-            ``get_table`` / ``get_table_record`` instead. ``send_email_template`` does not run
+            For ``create_table_record``, ``tableId`` and each ``fieldId`` must be the numeric
+            ``internal_id`` from ``get_table``. A value that is not numeric, such as a field slug
+            or a uuid, is a **problem**. The tool does not check that the ids exist. It adds a
+            **warning** to compare them with ``get_table``. ``send_email_template`` does not run
             pipe field-ID checks on its metadata.
 
             Runs Pydantic model validation (same as the mutation tools) plus cross-references

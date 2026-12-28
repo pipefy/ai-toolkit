@@ -208,7 +208,8 @@ def validate_behaviors_against_pipe(
                 warnings.append(
                     f"{prefix}, action [{j}] (create_table_record): "
                     "fieldsAttributes reference table field IDs, which cannot be validated "
-                    "against this pipe. Verify IDs with get_table or get_table_record."
+                    "against this pipe. Compare tableId and each fieldId with the table's "
+                    "internal_id and table_fields[].internal_id from get_table."
                 )
 
             if action_type == "create_connected_card" and related_pipe_ids is not None:

@@ -79,11 +79,27 @@ def _validate_create_table_record_metadata(metadata: AiBehaviorMetadataInput) ->
     if not metadata.table_id:
         raise ValueError(
             "actionType 'create_table_record' requires metadata.tableId "
-            "(target database table ID)."
+            "(the table's numeric internal_id from get_table)."
         )
     _validate_fields_attributes_entries(
         "create_table_record", metadata.fields_attributes
     )
+    ids = [("tableId", metadata.table_id)] + [
+        (f"fieldsAttributes[{i}].fieldId", entry.field_id)
+        for i, entry in enumerate(metadata.fields_attributes or [])
+    ]
+    # ASCII digits only: str.isdigit() also accepts Unicode digit characters.
+    rejected = [
+        f"{path} {value!r}"
+        for path, value in ids
+        if value and not (value.isascii() and value.isdigit())
+    ]
+    if rejected:
+        raise ValueError(
+            f"actionType 'create_table_record': {', '.join(rejected)} must be a "
+            "numeric internal_id. Read the table's internal_id and "
+            "table_fields[].internal_id from get_table."
+        )
 
 
 def _validate_send_email_template_metadata(metadata: AiBehaviorMetadataInput) -> None:
@@ -361,7 +377,8 @@ class BehaviorInput(BaseModel):
     ``update_card`` / ``create_card`` / ``create_connected_card`` need ``pipeId`` and non-empty
     ``fieldsAttributes`` (each entry needs ``fieldId`` and ``inputMode``); ``move_card`` needs
     ``destinationPhaseId``; ``create_table_record`` needs ``tableId`` and non-empty
-    ``fieldsAttributes`` (same entry shape as card actions; ``pipeId`` not required);
+    ``fieldsAttributes`` (same entry shape as card actions; ``pipeId`` not required), and
+    ``tableId`` and each ``fieldId`` must be the numeric ``internal_id`` from ``get_table``;
     ``send_email_template`` needs ``emailTemplateId`` and optional ``allowTemplateModifications``
     (boolean). Other types are not validated here.
     """

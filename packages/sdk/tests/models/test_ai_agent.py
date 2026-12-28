@@ -665,13 +665,13 @@ def test_metadata_allows_empty_dict_for_unknown_action_type():
 @pytest.mark.unit
 def test_metadata_valid_for_create_table_record():
     metadata = {
-        "tableId": "tbl-999",
+        "tableId": "900000501",
         "fieldsAttributes": [VALID_FIELDS_ATTR],
     }
     payload = behavior_with_action("create_table_record", metadata)
     inp = BehaviorInput.model_validate(payload)
     action = inp.action_params.ai_behavior_params.actions_attributes[0]
-    assert action.metadata.table_id == "tbl-999"
+    assert action.metadata.table_id == "900000501"
 
 
 @pytest.mark.unit
@@ -686,7 +686,7 @@ def test_metadata_rejects_missing_table_id_for_create_table_record():
 
 @pytest.mark.unit
 def test_metadata_rejects_missing_fields_attributes_for_create_table_record():
-    payload = behavior_with_action("create_table_record", {"tableId": "tbl-1"})
+    payload = behavior_with_action("create_table_record", {"tableId": "900000501"})
     with pytest.raises(ValidationError, match="fieldsAttributes"):
         BehaviorInput.model_validate(payload)
 
@@ -694,7 +694,7 @@ def test_metadata_rejects_missing_fields_attributes_for_create_table_record():
 @pytest.mark.unit
 def test_metadata_create_table_record_does_not_require_pipe_id():
     metadata = {
-        "tableId": "tbl-1",
+        "tableId": "900000501",
         "fieldsAttributes": [VALID_FIELDS_ATTR],
     }
     payload = behavior_with_action("create_table_record", metadata)
@@ -704,12 +704,48 @@ def test_metadata_create_table_record_does_not_require_pipe_id():
 @pytest.mark.unit
 def test_metadata_rejects_field_entry_missing_field_id_for_create_table_record():
     metadata = {
-        "tableId": "tbl-1",
+        "tableId": "900000501",
         "fieldsAttributes": [{"inputMode": "fill_with_ai", "value": ""}],
     }
     payload = behavior_with_action("create_table_record", metadata)
     with pytest.raises(ValidationError, match="fieldId"):
         BehaviorInput.model_validate(payload)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("table_id", "field_id", "rejected"),
+    [
+        ("Ab12CdEf", "900000101", "tableId 'Ab12CdEf'"),
+        (
+            "00000000-0000-4000-8000-000000000501",
+            "900000101",
+            "tableId '00000000-0000-4000-8000-000000000501'",
+        ),
+        ("900000501", "due_date", "fieldsAttributes[1].fieldId 'due_date'"),
+        (
+            "Ab12CdEf",
+            "due_date",
+            "tableId 'Ab12CdEf', fieldsAttributes[1].fieldId 'due_date'",
+        ),
+    ],
+)
+def test_metadata_rejects_non_numeric_ids_for_create_table_record(
+    table_id, field_id, rejected
+):
+    metadata = {
+        "tableId": table_id,
+        "fieldsAttributes": [
+            VALID_FIELDS_ATTR,
+            {**VALID_FIELDS_ATTR, "fieldId": field_id},
+        ],
+    }
+    payload = behavior_with_action("create_table_record", metadata)
+    with pytest.raises(ValidationError) as exc_info:
+        BehaviorInput.model_validate(payload)
+    message = str(exc_info.value)
+    assert f"'create_table_record': {rejected} must be" in message
+    assert "table_fields[].internal_id from get_table" in message
 
 
 @pytest.mark.unit
