@@ -127,6 +127,8 @@ class TestToRecordsConditions:
             ("id", DataLookupAttribute.ID),
             ("title", DataLookupAttribute.TITLE),
             ("created_by", DataLookupAttribute.CREATOR),
+            ("due_date", DataLookupAttribute.DUE_DATE),
+            ("finished_at", DataLookupAttribute.FINISHED_AT),
             ("current_phase", DataLookupAttribute.CURRENT_PHASE),
         ],
     )

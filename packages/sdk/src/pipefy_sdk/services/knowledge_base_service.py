@@ -19,7 +19,7 @@ attachment upload pipeline.
 
 Data lookups carry a full definition (source pipe or table, output fields,
 conditions) that the API stores but never returns on reads, and every update
-replaces that definition wholesale — see the data lookup methods for the
+replaces that definition wholesale. See the data lookup methods for the
 resulting contract. Every write uses the records search, the same shape the
 Pipefy UI writes, because it is the only search that can read a table.
 """
@@ -551,7 +551,7 @@ class KnowledgeBaseService:
             data_lookup_id: Data lookup ID to update.
             pipe_uuid: Pipe UUID (not the numeric id).
             source_repo_id: Numeric ID of the source pipe or table
-                ``internal_id`` (required — omitting it would silently strip the
+                ``internal_id`` (required: omitting it would silently strip the
                 source from the stored definition).
             output_fields: Field IDs returned from matching records (1-30).
             conditions: Record-filter conditions (at least one).
@@ -783,7 +783,7 @@ def _parse_data_lookup_definition(
 
     - ``source_repo_id`` must be the numeric pipe ID or table ``internal_id``.
       The API would accept a pipe UUID on create, but the lookup then breaks
-      when an agent runs it — long after the write succeeded.
+      when an agent runs it, long after the write succeeded.
     - Static conditions must carry a string ``value`` (write-time validation
       only checks ``field``/``operator``; the runtime hard-fails on a missing
       or non-string value). AI-filled conditions need their input trio. Both
