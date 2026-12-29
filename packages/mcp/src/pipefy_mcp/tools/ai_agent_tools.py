@@ -251,9 +251,10 @@ class AiAgentTools:
             Input vs output fields:
               - ``inputMode: "fill_with_ai"`` marks **output** fields the model writes.
               - ``inputMode: "copy_from"`` copies the field that ``value`` names as
-                ``%{field:<internal_id>}``. When an action uses it, do not name another field
-                in the behavior ``instruction``. The action can then fail to copy the value,
-                even when the run reports success.
+                ``%{field:<internal_id>}``. When the behavior ``instruction`` names other
+                fields, prefer ``fill_with_ai``. If you keep ``copy_from``, name its source
+                field in the instruction too. The copy can fail without it, and in some runs
+                even with it, while the run reports success.
               - **Input** field references (``%{field:<internal_id>}`` in
                 ``aiBehaviorParams.instruction``, auto-populated into ``referencedFieldIds`` on
                 create/update) are needed **only when** the model must read card field values.
@@ -486,9 +487,10 @@ class AiAgentTools:
             are not forwarded at runtime; use a field on the current pipe instead.
 
             ``inputMode: "copy_from"`` copies the field that ``value`` names as
-            ``%{field:<internal_id>}``. When an action uses it, do not name another field
-            in the behavior ``instruction``. The action can then fail to copy the value,
-            even when the run reports success.
+            ``%{field:<internal_id>}``. When the behavior ``instruction`` names other
+            fields, prefer ``fill_with_ai``. If you keep ``copy_from``, name its source
+            field in the instruction too. The copy can fail without it, and in some runs
+            even with it, while the run reports success.
 
             Optional ``capabilitiesAttributes`` / ``providerId`` / ``systemProviderId`` inside
             ``actionParams.aiBehaviorParams`` — same rules as ``create_ai_agent``; see its

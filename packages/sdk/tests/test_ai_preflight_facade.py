@@ -86,22 +86,34 @@ async def test_validate_ai_agent_behaviors_reports_unknown_field(
     ("instruction", "source", "reported"),
     [
         pytest.param(
-            "Read %{field:103}.", "%{field:101}", "%{field:103}", id="other-id"
+            "Read %{field:103}.", "%{field:101}", "%{field:101}", id="other-id"
         ),
         pytest.param(
-            "Read %{field:notes}.", "%{field:email}", "%{field:notes}", id="other-slug"
+            "Read %{field:notes}.", "%{field:email}", "%{field:email}", id="other-slug"
         ),
-        pytest.param("Read %{field:101}.", "%{field:101}", None, id="same-field"),
+        pytest.param("Read %{field:101}.", "%{field:101}", None, id="source"),
+        pytest.param(
+            "Read %{field:103} and %{field:101}.",
+            "%{field:101}",
+            None,
+            id="other-and-source",
+        ),
+        pytest.param(
+            "Read %{field:101}.",
+            "%{field:101} %{field:102}",
+            "%{field:102}",
+            id="one-of-two-sources",
+        ),
         pytest.param(
             "Read %{field:slug}.",
             f"%{{field:{FIELD_ID}}}",
             None,
-            id="same-field-as-slug-and-id",
+            id="slug-can-be-the-source-id",
         ),
         pytest.param("Copy the value.", "%{field:101}", None, id="no-token"),
     ],
 )
-async def test_validate_ai_agent_behaviors_warns_when_copy_from_can_write_another_field(
+async def test_validate_ai_agent_behaviors_warns_when_instruction_omits_copy_from_source(
     facade_client: PipefyClient, instruction, source, reported
 ):
     behavior = minimal_behavior_dict(pipe_id=EXAMPLE_PIPE_ID, field_id=FIELD_ID)
@@ -116,7 +128,7 @@ async def test_validate_ai_agent_behaviors_warns_when_copy_from_can_write_anothe
 
     assert result["valid"] is True
     assert len(result["warnings"]) == (1 if reported else 0)
-    assert all(reported in warning for warning in result["warnings"])
+    assert all(f"does not name {reported}," in w for w in result["warnings"])
 
 
 @pytest.mark.anyio
