@@ -5,10 +5,11 @@ from __future__ import annotations
 import copy
 import re
 import uuid
+from contextlib import suppress
 from typing import Any
 
 from pipefy_sdk.exceptions import AiAgentDeactivateError
-from pipefy_sdk.graphql_executor import GraphQLExecutor
+from pipefy_sdk.graphql_executor import GraphQLExecutor, PipefyGraphQLError
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
 from pipefy_sdk.queries.ai_agent_queries import (
     CREATE_AI_AGENT_MUTATION,
@@ -216,7 +217,10 @@ class AiAgentService:
         """Update an AI Agent with instruction and behaviors.
 
         An update that sends ``disabledAt`` and an active behavior is followed by a
-        status toggle, so trigger events start no runs of the disabled agent.
+        status toggle. After the toggle, trigger events start no runs of the disabled
+        agent. After a rejected update, the agent is read again and gets the same
+        toggle if it is disabled and the API left a behavior active. If that read or
+        toggle fails, the caller gets only the error of the update.
 
         Args:
             agent_input: Validated update input with uuid, name, repo_uuid, behaviors.
@@ -279,9 +283,14 @@ class AiAgentService:
             "agent": agent_payload,
         }
 
-        response = await self._executor.execute_query(
-            UPDATE_AI_AGENT_MUTATION, variables
-        )
+        try:
+            response = await self._executor.execute_query(
+                UPDATE_AI_AGENT_MUTATION, variables
+            )
+        except PipefyGraphQLError:
+            with suppress(Exception):
+                await self._stop_runs_if_disabled(agent_input.uuid)
+            raise
 
         agent = response.get("updateAiAgent", {}).get("agent")
         if not agent or not agent.get("uuid"):
@@ -304,6 +313,14 @@ class AiAgentService:
             "disabled_at": agent.get("disabledAt"),
             "active": agent.get("disabledAt") is None,
         }
+
+    async def _stop_runs_if_disabled(self, agent_uuid: str) -> None:
+        """Turn a disabled agent off again when a behavior still reads as active."""
+        agent = await self.get_agent(agent_uuid)
+        if agent.get("disabledAt") and any(
+            b.get("active") for b in agent.get("behaviors") or []
+        ):
+            await self.toggle_agent_status(agent_uuid, active=False)
 
     async def toggle_agent_status(
         self, agent_uuid: str, active: bool

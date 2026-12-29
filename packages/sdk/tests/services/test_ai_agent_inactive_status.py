@@ -4,7 +4,11 @@ import pytest
 from _shared.ai_agent_test_payloads import behavior_with_action
 from _shared.mock_clients import mock_executor
 
-from pipefy_sdk import AiAgentDeactivateError, PipefyGraphQLError
+from pipefy_sdk import (
+    AiAgentConfigureError,
+    AiAgentDeactivateError,
+    PipefyGraphQLError,
+)
 from pipefy_sdk.client import Executors, PipefyClient
 from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
 from pipefy_sdk.settings import PipefySettings
@@ -16,11 +20,13 @@ _TOGGLED_AT = "2026-08-04T10:00:05Z"
 class _AgentApi:
     """Executor stand-in for one agent. An active behavior starts its triggers, and only the toggle stops them."""
 
-    def __init__(self, *, disabled_at=None, toggle_error=None):
+    def __init__(self, *, disabled_at=None, toggle_error=None, update_error=None):
         self.name = "Agent"
         self.disabled_at = disabled_at
         self.triggers_fire = disabled_at is None
         self.toggle_error = toggle_error
+        self.update_error = update_error
+        self.toggles = []
 
     def respond(self, request, variables):
         field = request.document.definitions[0].selection_set.selections[0].name.value
@@ -31,12 +37,15 @@ class _AgentApi:
             self.triggers_fire = False
             return {"createAiAgent": {"agent": self._agent()}}
         if field == "updateAiAgent":
-            self.name = variables["agent"]["name"]
-            self.disabled_at = variables["agent"].get("disabledAt")
             if any(b["active"] for b in variables["agent"]["behaviors"]):
                 self.triggers_fire = True
+            if self.update_error is not None:
+                raise self.update_error
+            self.name = variables["agent"]["name"]
+            self.disabled_at = variables["agent"].get("disabledAt")
             return {"updateAiAgent": {"agent": self._agent()}}
         if field == "updateAiAgentStatus":
+            self.toggles.append(variables["active"])
             if self.toggle_error is not None:
                 raise self.toggle_error
             self.triggers_fire = variables["active"]
@@ -45,7 +54,11 @@ class _AgentApi:
         raise AssertionError(f"unexpected operation: {field}")
 
     def _agent(self):
-        return {"uuid": "agent", "disabledAt": self.disabled_at, "behaviors": []}
+        return {
+            "uuid": "agent",
+            "disabledAt": self.disabled_at,
+            "behaviors": [{"id": "1", "active": self.triggers_fire}],
+        }
 
     def run_after_event(self):
         """Status of the run that the next trigger event starts, or None without a run."""
@@ -153,3 +166,56 @@ async def test_failed_deactivation_says_the_agent_was_saved(save):
     assert "AI Agent agent was saved" in message
     assert "Status not changed" in message
     assert "toggle_ai_agent_status with active=false" in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sent_disabled_at", [None, _DISABLED_AT])
+async def test_rejected_update_of_a_disabled_agent_starts_no_run(sent_disabled_at):
+    rejected = PipefyGraphQLError([{"message": "Agent not saved."}])
+    api = _AgentApi(disabled_at=_DISABLED_AT, update_error=rejected)
+
+    with pytest.raises(PipefyGraphQLError) as excinfo:
+        await _update(api, disabled_at=sent_disabled_at)
+
+    assert excinfo.value is rejected
+    assert api.run_after_event() is None
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_rejected_inactive_create_starts_no_run():
+    api = _AgentApi(update_error=PipefyGraphQLError([{"message": "Not saved."}]))
+
+    with pytest.raises(AiAgentConfigureError):
+        await _create(api, disabled_at=_DISABLED_AT)
+
+    assert api.run_after_event() is None
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_rejected_update_leaves_an_active_agent_on():
+    api = _AgentApi(update_error=PipefyGraphQLError([{"message": "Not saved."}]))
+
+    with pytest.raises(PipefyGraphQLError):
+        await _update(api, disabled_at=_DISABLED_AT)
+
+    assert api.run_after_event() == "success"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_failed_deactivation_after_a_rejected_update_keeps_the_update_error():
+    rejected = PipefyGraphQLError([{"message": "Agent not saved."}])
+    api = _AgentApi(
+        disabled_at=_DISABLED_AT,
+        update_error=rejected,
+        toggle_error=PipefyGraphQLError([{"message": "Status not changed."}]),
+    )
+
+    with pytest.raises(PipefyGraphQLError) as excinfo:
+        await _update(api)
+
+    assert excinfo.value is rejected
+    assert api.toggles == [False]
