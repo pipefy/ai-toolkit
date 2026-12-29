@@ -119,11 +119,12 @@ Usage: pipefy agent create [OPTIONS]
 │                                             Put the knowledge base id in     │
 │                                             both the agent-level             │
 │                                             data_source_ids and the          │
-│                                             behavior's dataSourceIds. With   │
-│                                             the id on the behavior only, the │
-│                                             agent fails to save. With the id │
-│                                             on the agent only, the behavior  │
-│                                             does not use it.                 │
+│                                             behavior's dataSourceIds inside  │
+│                                             actionParams.aiBehaviorParams.   │
+│                                             With the id on the behavior      │
+│                                             only, the agent fails to save.   │
+│                                             With the id on the agent only,   │
+│                                             the behavior does not use it.    │
 │    --active            --inactive           Create enabled (default) or      │
 │                                             inactive. --inactive sets        │
 │                                             disabled_at on create and the    │
@@ -265,7 +266,9 @@ Usage: pipefy agent update [OPTIONS]
 │                                             detach them all. Put the         │
 │                                             knowledge base id in both the    │
 │                                             agent-level data_source_ids and  │
-│                                             the behavior's dataSourceIds.    │
+│                                             the behavior's dataSourceIds     │
+│                                             inside                           │
+│                                             actionParams.aiBehaviorParams.   │
 │                                             With the id on the behavior      │
 │                                             only, the agent fails to save.   │
 │                                             With the id on the agent only,   │

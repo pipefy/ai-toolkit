@@ -1038,7 +1038,7 @@ def test_create_ai_agent_input_rejects_behavior_source_missing_from_agent():
             behaviors=[_behavior_with_sources(["ds-1"])],
         )
     message = str(excinfo.value)
-    assert "behaviors[0].dataSourceIds 'ds-1'" in message
+    assert "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'ds-1'" in message
     assert "data_source_ids" in message
 
 
@@ -1065,7 +1065,7 @@ def test_update_ai_agent_input_rejects_behavior_source_missing_from_given_agent_
             data_source_ids=["ds-1"],
         )
     message = str(excinfo.value)
-    assert "behaviors[1].dataSourceIds 'ds-2'" in message
+    assert "behaviors[1].actionParams.aiBehaviorParams.dataSourceIds 'ds-2'" in message
     assert "dataSourceIds 'ds-1'" not in message
 
 
@@ -1078,3 +1078,34 @@ def test_update_ai_agent_input_without_agent_list_keeps_behavior_sources():
         behaviors=[_behavior_with_sources(["ds-1"])],
     )
     assert inp.data_source_ids is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["dataSourceIds", "data_source_ids"])
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda behaviors: CreateAiAgentInput(
+            name="My Agent",
+            repo_uuid="repo-456",
+            instruction="Purpose",
+            behaviors=behaviors,
+            data_source_ids=["ds-1"],
+        ),
+        lambda behaviors: UpdateAiAgentInput(
+            uuid="agent-123",
+            name="My Agent",
+            repo_uuid="repo-456",
+            behaviors=behaviors,
+            data_source_ids=["ds-1"],
+        ),
+    ],
+    ids=["create", "update"],
+)
+def test_agent_input_rejects_data_source_ids_at_the_behavior_root(build, key):
+    with pytest.raises(ValidationError) as excinfo:
+        build([{**_make_behavior(), key: ["ds-1"]}])
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("behaviors", 0)
+    assert f"{key} ['ds-1']" in error["msg"]
+    assert "actionParams.aiBehaviorParams.dataSourceIds" in error["msg"]

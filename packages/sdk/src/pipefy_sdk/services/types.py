@@ -348,7 +348,8 @@ class KnowledgeBasePayload(TypedDict, total=False):
     (e.g. ``knowledge_base_plain_texts``, ``knowledge_base_documents``,
     ``data_lookups``); it can be null. ``id`` is the data-source UUID that
     attaches the source to an agent. Put the knowledge base ``id`` in both
-    the agent-level ``data_source_ids`` and the behavior's ``dataSourceIds``.
+    the agent-level ``data_source_ids`` and the behavior's ``dataSourceIds``
+    inside ``actionParams.aiBehaviorParams``.
     """
 
     id: str

@@ -201,7 +201,8 @@ class TestBehaviorSourcesMustBeAgentSources:
 
         assert result["valid"] is False
         assert any(
-            "behaviors[0].dataSourceIds 'kb-known'" in p and "data_source_ids" in p
+            "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'kb-known'" in p
+            and "data_source_ids" in p
             for p in result["problems"]
         )
 
@@ -228,6 +229,25 @@ class TestBehaviorSourcesMustBeAgentSources:
 
         assert result["valid"] is True
         assert any(
-            "behaviors[0].dataSourceIds 'kb-known'" in w and "data_source_ids" in w
+            "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'kb-known'" in w
+            and "data_source_ids" in w
             for w in result["warnings"]
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("key", ["dataSourceIds", "data_source_ids"])
+    async def test_ids_at_the_behavior_root_are_a_problem(self, key):
+        client = _context_client(knowledge_bases=[{"id": "kb-known"}])
+        behavior = minimal_behavior_dict(
+            pipe_id=EXAMPLE_PIPE_ID, field_id=CLEAN_FIELD_ID
+        )
+        behavior[key] = ["kb-known"]
+
+        result = await validate_ai_agent_behaviors_sdk(
+            client, EXAMPLE_PIPE_ID, [behavior], data_source_ids=["kb-known"]
+        )
+
+        assert result["valid"] is False
+        assert len(result["problems"]) == 1
+        assert f"{key} ['kb-known']" in result["problems"][0]
+        assert "actionParams.aiBehaviorParams.dataSourceIds" in result["problems"][0]

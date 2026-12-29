@@ -215,7 +215,7 @@ Inside `actionParams.aiBehaviorParams` a behavior may also carry:
 - **`providerId`** / **`systemProviderId`**: pick the behavior's LLM provider. Set **at most one** (a behavior resolves to a single active provider). Discover valid IDs with `get_llm_providers`: each provider carries `type`. Use `providerId` for a custom (`byom`) provider and `systemProviderId` for a Pipefy-managed (`system`) one. `get_default_llm_provider` shows what a behavior falls back to when neither is set. IDs are also visible in the organization's AI settings in the Pipefy UI.
 
   **Bring your own model (custom provider).** First probe `validate_llm_provider_access`: read access does not prove the stronger `manage_ai_providers` permission or eligible plan required for writes. Create a provider with `configuration_file_path` (a local JSON file) and use its `id` as `providerId`. For `update_llm_provider`, send the full configuration: retain `__REDACTED__` placeholders to preserve existing secrets or supply new values to rotate them. Check `get_llm_provider_dependencies` before `delete_llm_provider`; use `set_llm_provider_active_status` for activation. `set_default_llm_provider` takes exactly one of `provider_id` / `system_provider_id`; `reset_default_llm_provider` clears the default.
-- **`dataSourceIds`**: knowledge base sources the behavior can draw on. Each ID is a knowledge base item ID from `get_ai_knowledge_bases`. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. See [Knowledge bases](#knowledge-bases-data-sources) below for the create → attach flow.
+- **`dataSourceIds`**: knowledge base sources the behavior can draw on. Each ID is a knowledge base item ID from `get_ai_knowledge_bases`. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds` inside `actionParams.aiBehaviorParams`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. See [Knowledge bases](#knowledge-bases-data-sources) below for the create → attach flow.
 
 ```json
 {
@@ -264,7 +264,7 @@ Wait until the matching execution has terminal `status`: `success` or `failed`. 
 
 ## Knowledge bases (data sources)
 
-Knowledge bases are pipe-scoped data sources an agent draws on. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. All knowledge base operations are scoped by the pipe **UUID** (`pipe_uuid`), not the numeric pipe ID. `get_pipe` returns the `uuid`.
+Knowledge bases are pipe-scoped data sources an agent draws on. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds` inside `actionParams.aiBehaviorParams`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. All knowledge base operations are scoped by the pipe **UUID** (`pipe_uuid`), not the numeric pipe ID. `get_pipe` returns the `uuid`.
 
 | Operation | Read-only | Purpose |
 | ------------ | ----------- | --------- |

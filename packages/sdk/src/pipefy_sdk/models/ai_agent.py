@@ -381,6 +381,20 @@ class BehaviorInput(BaseModel):
         default=None, alias="actionParams"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def data_source_ids_must_not_be_at_the_root(cls, value: object) -> object:
+        """Reject data source ids at the behavior root, which the save would drop."""
+        if not isinstance(value, dict):
+            return value
+        for key in ("dataSourceIds", "data_source_ids"):
+            if value.get(key) is not None:
+                raise ValueError(
+                    f"{key} {value[key]!r} is at the behavior root, where it is "
+                    f"not saved. {KNOWLEDGE_BASE_ATTACH_RULE}"
+                )
+        return value
+
     @field_validator("event_id")
     @classmethod
     def event_must_be_available_for_ai_agents(cls, value: str) -> str:
@@ -467,8 +481,8 @@ def _expand_raw_behaviors(value: object) -> object:
 
 KNOWLEDGE_BASE_ATTACH_RULE = (
     "Put each knowledge base id in both the agent-level data_source_ids and the "
-    "behavior's dataSourceIds. With the id on the behavior only, the agent fails "
-    "to save."
+    "behavior's actionParams.aiBehaviorParams.dataSourceIds. With the id on "
+    "the behavior only, the agent fails to save."
 )
 
 
@@ -483,7 +497,7 @@ def behavior_sources_missing_from_agent(
         agent_source_ids: The agent-level ``data_source_ids``.
     """
     return [
-        f"behaviors[{i}].dataSourceIds {source_id!r}"
+        f"behaviors[{i}].actionParams.aiBehaviorParams.dataSourceIds {source_id!r}"
         for i, source_ids in enumerate(behavior_source_ids)
         for source_id in source_ids
         if source_id not in agent_source_ids

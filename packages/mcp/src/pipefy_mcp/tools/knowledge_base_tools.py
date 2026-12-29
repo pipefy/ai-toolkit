@@ -225,9 +225,9 @@ class KnowledgeBaseTools:
             characters and `description` is 1-300 characters (both required). To
             attach the result to an agent, use the returned `id`. Put the
             knowledge base `id` in both the agent-level `data_source_ids` and the
-            behavior's `dataSourceIds`. With the id on the behavior only, the agent
-            fails to save. With the id on the agent only, the behavior does not
-            use it.
+            behavior's `dataSourceIds` inside `actionParams.aiBehaviorParams`. With
+            the id on the behavior only, the agent fails to save. With the id on
+            the agent only, the behavior does not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID).
@@ -425,9 +425,10 @@ class KnowledgeBaseTools:
             characters (required). Indexing is asynchronous: the document may
             not be searchable by agents immediately. To attach it to an agent,
             use the returned `id`. Put the knowledge base `id` in both the
-            agent-level `data_source_ids` and the behavior's `dataSourceIds`. With
-            the id on the behavior only, the agent fails to save. With the id on
-            the agent only, the behavior does not use it.
+            agent-level `data_source_ids` and the behavior's `dataSourceIds` inside
+            `actionParams.aiBehaviorParams`. With the id on the behavior only, the
+            agent fails to save. With the id on the agent only, the behavior does
+            not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID).
@@ -659,9 +660,10 @@ class KnowledgeBaseTools:
             Keep the full definition client-side: reads never return
             `conditions`. To attach the result to an agent, use the returned
             `id`. Put the knowledge base `id` in both the agent-level
-            `data_source_ids` and the behavior's `dataSourceIds`. With the id on
-            the behavior only, the agent fails to save. With the id on the agent
-            only, the behavior does not use it.
+            `data_source_ids` and the behavior's `dataSourceIds` inside
+            `actionParams.aiBehaviorParams`. With the id on the behavior only, the
+            agent fails to save. With the id on the agent only, the behavior does
+            not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID) that owns the lookup.
