@@ -285,7 +285,7 @@ def _operator_mismatch(
             else "contains_needs_list_field"
         )
     label = (
-        f"conditions[{i}].operator {condition.operator.value!r} "
+        f"conditions[{i}].operator {str(condition.operator)!r} "
         f"on field {condition.field!r}"
     )
     return _Problem(kind, label)

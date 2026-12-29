@@ -266,6 +266,12 @@ class TestOperatorFieldTypeRule:
             "and ignores the others. Send it alone, or remove it."
         )
 
+    def test_bad_operator_assigned_as_string_is_named_in_the_error(self):
+        condition = _condition("title")
+        condition.operator = "contains"
+        with pytest.raises(ValueError, match="operator 'contains' on field 'title'"):
+            to_records_conditions([condition], SourceFields(), "301234567")
+
     @pytest.mark.parametrize("operator", ["eq", "not_eq", "ilike"])
     def test_list_field_rejects_other_operators(self, operator):
         source = _source(("tags", "u-1", "label_select"))
