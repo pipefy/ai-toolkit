@@ -224,6 +224,7 @@ class TestOperatorFieldTypeRule:
         condition = _condition("id", "ilike").model_copy(update={"attribute": "ID"})
         (filled,) = to_records_conditions([condition], SourceFields(), "301234567")
         assert filled.attribute == "ID"
+        assert filled.operator == "ilike"
 
     @pytest.mark.parametrize("slug", ["created_by", "current_phase"])
     def test_ilike_on_created_by_or_current_phase_points_to_eq(self, slug):

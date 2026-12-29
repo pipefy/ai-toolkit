@@ -394,8 +394,9 @@ def agent_validate_behaviors(
             "Agent-level knowledge base ID to attach (repeatable). A behavior "
             "dataSourceIds entry inside actionParams.aiBehaviorParams that these IDs "
             "leave out is a problem, because the agent fails to save. Without this "
-            "option, each behavior id is a warning. Every id is also checked against "
-            "the pipe's knowledge bases, and an unknown id is a warning only."
+            "option, each knowledge base id that a behavior names is a warning. Every "
+            "id is also checked against the pipe's knowledge bases, and an unknown id "
+            "is a warning only."
         ),
     ),
     json_out: bool = typer.Option(False, "--json", "-j"),

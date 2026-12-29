@@ -107,7 +107,7 @@ For a static `contains` filter on fixed `labels`, call `get_pipe` with the sourc
 
 ## Attaching a source to an agent
 
-`validate_ai_agent_behaviors` accepts an optional `data_source_ids` (agent-level). A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an id that is not on the pipe is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the membership check is skipped. A read failure is never reported as a broken reference.
+`validate_ai_agent_behaviors` accepts an optional `data_source_ids` (agent-level). A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each knowledge base id that a behavior names is a warning. Every id is also checked against the pipe's knowledge bases, and an id that is not on the pipe is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the membership check is skipped. A read failure is never reported as a broken reference.
 
 ## Error classification
 

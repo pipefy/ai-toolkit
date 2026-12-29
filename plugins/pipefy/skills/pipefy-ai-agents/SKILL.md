@@ -237,7 +237,7 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 - For `create_table_record`, `tableId` and each `fieldId` are numeric. The tool does not check that the ids exist. It adds a warning to compare them with `get_table`.
 - Behavior structure passes Pydantic validation (including canonical `capabilitiesAttributes` shape and at most one of `providerId` / `systemProviderId`)
 - For card actions, `fieldsAttributes[].fieldId` values (outputs) are checked against start-form and phase fields, accepting both slug `id` and numeric `internal_id`. Instruction `%{field:...}` tokens (inputs) are **not** existence-checked: a missing id/slug still yields `valid: true`. Slug → numeric rewrite happens only on create/update, not here.
-- Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.
+- Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each knowledge base id that a behavior names is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.
 
 **`strict_unknown_action_types`** (default `true`): an `actionType` outside `KNOWN_AI_ACTION_TYPES` is reported in `problems` (blocking). Set `false` to demote unknown action types to `warnings` only, so `valid` stays true.
 
@@ -288,7 +288,7 @@ Knowledge bases are pipe-scoped data sources an agent draws on. Put the knowledg
 
 1. **Probe access**: `validate_knowledge_base_access(pipe_uuid)`. A green result proves read access only (`read_ai_agents`), never the `manage_ai_agents` entitlement writes need.
 2. **Create the source**: `create_ai_knowledge_base_plain_text(pipe_uuid, name, content, description)`. Limits fail fast client-side: `name` 1-80 chars, `content` 1-3500 chars, `description` 1-300 chars (all required). Keep the returned `id`.
-3. **Attach**: when calling `create_ai_agent` / `update_ai_agent`, put that `id` in both lists. Validate first with `validate_ai_agent_behaviors(pipe_id, behaviors, data_source_ids=[...])`. It reports a behavior id that `data_source_ids` leaves out as a problem.
+3. **Attach**: when calling `create_ai_agent` / `update_ai_agent`, put that `id` in both lists. Validate first with `validate_ai_agent_behaviors(pipe_id, behaviors, data_source_ids=[...])`. It reports a knowledge base id that a behavior names and `data_source_ids` leaves out as a problem.
 
 For a **PDF document**, use `create_ai_knowledge_base_document` with `pipe_uuid`, `name`, `description`, and `file_path` at step 2. Only `.pdf` is accepted, with a 20 MiB cap. Indexing is asynchronous, so the document may not be searchable immediately. Keep the returned `id` and attach it.
 
