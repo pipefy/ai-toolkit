@@ -287,7 +287,7 @@ Knowledge bases are pipe-scoped data sources an agent draws on. Put the knowledg
 
 1. **Probe access**: `validate_knowledge_base_access(pipe_uuid)`. A green result proves read access only (`read_ai_agents`), never the `manage_ai_agents` entitlement writes need.
 2. **Create the source**: `create_ai_knowledge_base_plain_text(pipe_uuid, name, content, description)`. Limits fail fast client-side: `name` 1-80 chars, `content` 1-3500 chars, `description` 1-300 chars (all required). Keep the returned `id`.
-3. **Attach**: when calling `create_ai_agent` / `update_ai_agent`, attach that `id`. Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. Validate first with `validate_ai_agent_behaviors(pipe_id, behaviors, data_source_ids=[...])`. It reports a behavior id that `data_source_ids` leaves out as a problem.
+3. **Attach**: when calling `create_ai_agent` / `update_ai_agent`, put that `id` in both lists. Validate first with `validate_ai_agent_behaviors(pipe_id, behaviors, data_source_ids=[...])`. It reports a behavior id that `data_source_ids` leaves out as a problem.
 
 For a **PDF document**, use `create_ai_knowledge_base_document` with `pipe_uuid`, `name`, `description`, and `file_path` at step 2. Only `.pdf` is accepted, with a 20 MiB cap. Indexing is asynchronous, so the document may not be searchable immediately. Keep the returned `id` and attach it.
 
