@@ -25,7 +25,6 @@ A validating model would collapse that `isinstance` ladder. The payoff is **mode
 ## Follow-up candidates
 
 - **Parse `AutomationRuleRecord`** for the phase-reference heuristic in `pipe_config_tool_helpers.py`, replacing the `isinstance` ladder in `_automation_mentions_phase` with typed attribute reads. Reuse the nested `AutomationEventParamsInput` / `AutomationActionParamsInput` models where the shapes align. Modest payoff (delete-preview only).
-- **`_behavior_data_source_ids`** (`ai_preflight.py`) still reads caller-supplied behavior dicts with casing dual-reads (`actionParams`/`action_params`, `dataSourceIds`/`data_source_ids`). This is **request-side**, not a response boundary, so it is outside this survey — but it is a dual-read the input-side typing already makes removable via `BehaviorPayload` (`payload.action_params.ai_behavior_params.data_source_ids`). Worth a small follow-up.
 
 ## Bottom line
 

@@ -7,12 +7,13 @@ from unittest.mock import AsyncMock
 import pytest
 from _shared.ai_agent_test_payloads import minimal_behavior_dict
 from _shared.fixture_ids import EXAMPLE_PIPE_ID
+from pydantic import ValidationError
 
 from pipefy_sdk.ai_preflight import (
-    _collect_configured_data_source_ids,
     _data_source_membership_warnings,
     validate_ai_agent_behaviors_sdk,
 )
+from pipefy_sdk.models.ai_agent import CreateAiAgentInput
 
 PIPE_UUID = "pipe-uuid-1"
 
@@ -20,37 +21,12 @@ PIPE_UUID = "pipe-uuid-1"
 CLEAN_FIELD_ID = "900000001"
 
 
-def _behavior_with_data_sources(ids: list[str], *, snake: bool = False) -> dict:
-    behavior = minimal_behavior_dict()
+def _clean_behavior_with_data_sources(ids: list[str], *, snake: bool = False) -> dict:
+    """Behavior whose action targets the source pipe and a field present in context."""
+    behavior = minimal_behavior_dict(pipe_id=EXAMPLE_PIPE_ID, field_id=CLEAN_FIELD_ID)
     key = "data_source_ids" if snake else "dataSourceIds"
     behavior["actionParams"]["aiBehaviorParams"][key] = ids
     return behavior
-
-
-def _clean_behavior_with_data_sources(ids: list[str]) -> dict:
-    """Behavior whose action targets the source pipe and a field present in context."""
-    behavior = minimal_behavior_dict(pipe_id=EXAMPLE_PIPE_ID, field_id=CLEAN_FIELD_ID)
-    behavior["actionParams"]["aiBehaviorParams"]["dataSourceIds"] = ids
-    return behavior
-
-
-class TestCollectConfiguredDataSourceIds:
-    def test_unions_agent_and_behavior_level(self):
-        behaviors = [
-            _behavior_with_data_sources(["kb-b1"]),
-            _behavior_with_data_sources(["kb-b2"], snake=True),
-        ]
-        result = _collect_configured_data_source_ids(behaviors, ["kb-a1", "kb-b1"])
-        assert result == {"kb-a1", "kb-b1", "kb-b2"}
-
-    def test_ignores_blank_ids_and_strips_padding(self):
-        behaviors = [_behavior_with_data_sources(["  ", " kb-x "])]
-        result = _collect_configured_data_source_ids(behaviors, ["", "   ", " kb-a "])
-        assert result == {"kb-x", "kb-a"}
-
-    def test_empty_when_none_configured(self):
-        result = _collect_configured_data_source_ids([minimal_behavior_dict()], None)
-        assert result == set()
 
 
 class TestDataSourceMembershipWarnings:
@@ -162,6 +138,21 @@ class TestValidateFlowWithDataSources:
         assert not any("kb-known" in w for w in result["warnings"])
 
     @pytest.mark.asyncio
+    async def test_checks_agent_and_behavior_ids_in_either_casing(self):
+        client = _context_client(knowledge_bases=[])
+        behaviors = [
+            _clean_behavior_with_data_sources(["kb-b1"]),
+            _clean_behavior_with_data_sources(["kb-b2"], snake=True),
+        ]
+
+        result = await validate_ai_agent_behaviors_sdk(
+            client, EXAMPLE_PIPE_ID, behaviors, data_source_ids=["kb-a1"]
+        )
+
+        for source_id in ("kb-a1", "kb-b1", "kb-b2"):
+            assert any(f"'{source_id}' is not a" in w for w in result["warnings"])
+
+    @pytest.mark.asyncio
     async def test_no_data_sources_skips_kb_probe(self):
         client = _context_client(knowledge_bases=[{"id": "kb-known"}])
 
@@ -217,6 +208,30 @@ class TestBehaviorSourcesMustBeAgentSources:
 
         assert result["valid"] is True
         assert not any("kb-known" in p for p in result["problems"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("behavior_id", "agent_id"),
+        [(" kb-known ", "kb-known"), ("kb-known", " kb-known "), ("  ", "kb-known")],
+    )
+    async def test_compares_ids_the_same_way_as_the_save(self, behavior_id, agent_id):
+        client = _context_client(knowledge_bases=[{"id": "kb-known"}])
+        behavior = _clean_behavior_with_data_sources([behavior_id])
+
+        with pytest.raises(ValidationError) as excinfo:
+            CreateAiAgentInput(
+                name="Agent",
+                repo_uuid="repo-uuid-1",
+                instruction="Purpose",
+                behaviors=[behavior],
+                data_source_ids=[agent_id],
+            )
+        result = await validate_ai_agent_behaviors_sdk(
+            client, EXAMPLE_PIPE_ID, [behavior], data_source_ids=[agent_id]
+        )
+
+        (error,) = excinfo.value.errors()
+        assert result["problems"] == [str(error["ctx"]["error"])]
 
     @pytest.mark.asyncio
     async def test_without_agent_list_behavior_id_is_warning(self):
