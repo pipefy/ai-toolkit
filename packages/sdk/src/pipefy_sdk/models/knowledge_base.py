@@ -47,10 +47,11 @@ class DataLookupOperator(StrEnum):
     case-insensitive substring. ``contains`` matches an item of a list field
     (labels, assignees, checklists, connections). The fixed fields ``id``,
     ``created_by``, and ``current_phase`` hold an id. ``contains`` compares
-    the whole id there, and ``ilike`` returns no records on ``created_by``
-    and ``current_phase``. An agent run ignores ``not_eq`` on ``id`` and
-    returns the record with that id. The knowledge base service checks each
-    operator against the field type before the write.
+    the whole id there. ``ilike`` also compares the whole id on ``id``, and
+    returns no records on ``created_by`` and ``current_phase``. An agent run
+    ignores ``not_eq`` on ``id`` and returns the record with that id. The
+    knowledge base service checks each operator against the field type before
+    the write.
     """
 
     EQ = "eq"
