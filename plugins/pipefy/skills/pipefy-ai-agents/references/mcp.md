@@ -22,7 +22,7 @@ Agent reads (`get_ai_agents`, `get_ai_agent`, `validate_ai_agent_behaviors`) and
 Create/update responses use `disabled_at` / `active`; prefer these when present. A successful response with `agent_uuid` still requires checking enablement: null `disabled_at` means active. A partial-failure shell is often disabled; its envelope carries `disabled_at`.
 
 On a partial create failure, the MCP envelope carries `agent_uuid`. Use it to
-recover the existing shell through the full `update_ai_agent` payload in the skill. When the error says that the agent was saved, call `toggle_ai_agent_status` with `active=false` instead.
+recover the existing shell through the full `update_ai_agent` payload in the skill. When a create or update error says that the agent was saved, call `toggle_ai_agent_status` with `active=false` instead.
 
 `get_ai_agent` instead exposes agent `disabledAt`, not write-envelope `disabled_at` / `active`. Null means active. Re-read when the write response is unclear; `behaviors[].active` is never agent enablement. An agent with no active behavior is disabled by the API regardless of enablement flags.
 
