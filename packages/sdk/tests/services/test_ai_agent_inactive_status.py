@@ -165,6 +165,7 @@ async def test_failed_deactivation_says_the_agent_was_saved(save):
     message = str(excinfo.value)
     assert "AI Agent agent was saved" in message
     assert "Status not changed" in message
+    assert "shows disabledAt, but a trigger event can still start a run" in message
     assert "toggle_ai_agent_status with active=false" in message
     assert "pipefy agent toggle agent --inactive" in message
 

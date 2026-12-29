@@ -61,7 +61,7 @@ An agent never uses `scheduler`. Use a traditional automation or an integration 
 - Routine `update_ai_agent` **preserves** disabled state — it does not intentionally reactivate. Prefer passing `disabled_at` from a prior `get_ai_agent` (`disabledAt`) to skip the preserve re-read; when omitted, the SDK re-reads and re-sends.
 - While an agent is disabled, `get_ai_agent` returns `active: false` on each behavior. It does not show which behaviors run after activation. When you add or change a behavior on a disabled agent, set `active: true` on each behavior that must run after activation.
 - Explicit activate/deactivate: `toggle_ai_agent_status`.
-- After create/update, check the response's `disabled_at` and `active` (`active` is true when `disabled_at` is null). On `get_ai_agent`, `disabledAt` null means active; `behaviors[].active` is not agent enablement. An agent with no active behavior is disabled by the API regardless of enablement flags.
+- After create/update, check the response's `disabled_at` and `active` (`active` is true when `disabled_at` is null). On `get_ai_agent`, `disabledAt` null means active; `behaviors[].active` is not agent enablement. If `disabledAt` is set and a behavior still shows `active: true`, a trigger event can still start a run, which then fails. Call `toggle_ai_agent_status` with `active=false`. An agent with no active behavior is disabled by the API regardless of enablement flags.
 
 ---
 
@@ -367,7 +367,7 @@ Per behavior you can give `template_params` (or `placeholders`) with `str → st
 
 ## Success criteria
 
-- Agent enablement matches the intended state: `get_ai_agent.disabledAt` is null when active; `behaviors[].active` does not establish agent enablement.
+- Agent enablement matches the intended state: `get_ai_agent.disabledAt` is null when active; `behaviors[].active` does not establish agent enablement. An inactive agent shows no behavior with `active: true`.
 - `validate_ai_agent_behaviors` reports no errors before each create and update.
 - Agent appears in the Pipefy UI under the pipe's AI settings.
 

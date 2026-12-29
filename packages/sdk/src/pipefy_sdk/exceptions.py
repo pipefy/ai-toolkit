@@ -73,7 +73,8 @@ class AiAgentDeactivateError(PipefyError):
     """Raised when an AI agent was saved as inactive but the call that turns it off failed.
 
     ``create_ai_agent`` and ``update_ai_agent`` raise it. The agent has the new
-    configuration, and a trigger event can still start a run, which then fails.
+    configuration and shows ``disabledAt``, but a trigger event can still start a
+    run, which then fails.
     Call ``toggle_ai_agent_status(agent_uuid, active=False)`` to stop the runs.
     The error of the failed call is the ``__cause__``.
     """
@@ -82,9 +83,9 @@ class AiAgentDeactivateError(PipefyError):
         self.agent_uuid = agent_uuid
         super().__init__(
             f"AI Agent {agent_uuid} was saved with the new configuration, but the "
-            f"call that turns it off failed: {reason.strip().rstrip('.')}. A trigger "
-            "event can still start a run, which then fails. Call "
-            "toggle_ai_agent_status with active=false (CLI: pipefy agent toggle "
+            f"call that turns it off failed: {reason.strip().rstrip('.')}. The agent "
+            "shows disabledAt, but a trigger event can still start a run, which then "
+            "fails. Call toggle_ai_agent_status with active=false (CLI: pipefy agent toggle "
             f"{agent_uuid} --inactive) to stop the runs."
         )
 
