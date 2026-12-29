@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from _shared.mock_clients import mock_executor
+from _shared.query_selection import selected_field_names
 from graphql import print_ast
 
 from pipefy_sdk.graphql_executor import PipefyGraphQLError
@@ -55,17 +56,10 @@ async def test_get_pipe_accepts_alphanumeric_id():
     assert variables == {"pipe_id": "Yr5RUVCi"}
 
 
-def _get_pipe_selection_names(*path: str) -> set[str]:
-    node = GET_PIPE_QUERY.document.definitions[0].selection_set.selections[0]
-    for name in path:
-        node = next(s for s in node.selection_set.selections if s.name.value == name)
-    return {s.name.value for s in node.selection_set.selections}
-
-
 @pytest.mark.unit
 def test_get_pipe_query_selects_the_documented_phase_fields():
     """The selection matches the pipe.phases[] rows in docs/mcp/tools/pipes-and-cards.md."""
-    assert _get_pipe_selection_names("phases") == {
+    assert selected_field_names(GET_PIPE_QUERY, "pipe", "phases") == {
         "id",
         "name",
         "index",
@@ -78,8 +72,8 @@ def test_get_pipe_query_selects_the_documented_phase_fields():
 @pytest.mark.unit
 def test_get_pipe_query_selects_label_and_type_on_phase_fields():
     """A field's slug keeps its first name after a rename, so callers need the label."""
-    names = _get_pipe_selection_names("phases", "fields")
-    assert {"id", "internal_id", "label", "type"} <= names
+    names = selected_field_names(GET_PIPE_QUERY, "pipe", "phases", "fields")
+    assert {"id", "internal_id", "uuid", "label", "type"} <= names
 
 
 @pytest.mark.unit

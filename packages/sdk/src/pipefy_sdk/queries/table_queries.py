@@ -10,10 +10,12 @@ GET_TABLE_QUERY = gql(
         table(id: $id) {
             id
             uuid
+            internal_id
             name
             description
             table_fields {
                 id
+                uuid
                 label
                 type
                 required
@@ -31,10 +33,12 @@ GET_TABLES_QUERY = gql(
         tables(ids: $ids) {
             id
             uuid
+            internal_id
             name
             description
             table_fields {
                 id
+                uuid
                 label
                 type
                 required
@@ -273,6 +277,7 @@ SEARCH_TABLES_QUERY = gql(
             tables(first: $first) {
                 nodes {
                     id
+                    internal_id
                     name
                     description
                 }

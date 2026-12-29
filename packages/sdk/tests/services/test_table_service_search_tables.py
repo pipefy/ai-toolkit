@@ -3,6 +3,7 @@
 import pytest
 from _shared.mock_clients import mock_executor
 from _shared.pagination_test_defaults import DEFAULT_FIRST
+from _shared.query_selection import selected_field_names
 
 from pipefy_sdk.queries.table_queries import SEARCH_TABLES_QUERY
 from pipefy_sdk.services.table_service import TableService
@@ -36,7 +37,12 @@ def mock_organizations() -> list[dict]:
             "name": "Acme Corp",
             "tables": _table_connection(
                 [
-                    {"id": "T1", "name": "Clients", "description": "Client list"},
+                    {
+                        "id": "T1",
+                        "internal_id": "301234567",
+                        "name": "Clients",
+                        "description": "Client list",
+                    },
                     {"id": "T2", "name": "Products", "description": "Product catalog"},
                 ]
             ),
@@ -87,7 +93,8 @@ async def test_fuzzy_match_filters_tables(mock_organizations):
     assert "org1" in org_ids
 
     org1 = next(o for o in result["organizations"] if o["id"] == "org1")
-    assert any(t["name"] == "Clients" for t in org1["tables"])
+    clients = next(t for t in org1["tables"] if t["name"] == "Clients")
+    assert clients["internal_id"] == "301234567"
 
 
 @pytest.mark.unit
@@ -175,3 +182,11 @@ async def test_search_tables_propagates_has_next_page():
     executor.execute_query.assert_awaited_once_with(
         SEARCH_TABLES_QUERY, {"first": DEFAULT_FIRST}
     )
+
+
+@pytest.mark.unit
+def test_search_tables_query_selects_internal_id():
+    nodes = selected_field_names(
+        SEARCH_TABLES_QUERY, "organizations", "tables", "nodes"
+    )
+    assert "internal_id" in nodes
