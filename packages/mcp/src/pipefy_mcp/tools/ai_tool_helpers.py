@@ -270,9 +270,9 @@ def build_validate_prompt_payload(
 _PARTIAL_FAILURE_DISABLED_HINT = (
     " The agent shell is disabled. If get_ai_agent shows a behavior with active: true, "
     "a trigger event can still start a run: call toggle_ai_agent_status with "
-    "active=false to stop the runs. A routine update_ai_agent preserves disabled_at; "
-    "after a successful recovery, call toggle_ai_agent_status with active=true to "
-    "activate the agent."
+    "active=false to stop the runs. A routine update_ai_agent preserves disabled_at. "
+    "After a successful recovery, call toggle_ai_agent_status with active=true only if "
+    "you want the agent to run."
 )
 
 

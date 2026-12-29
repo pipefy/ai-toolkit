@@ -46,9 +46,9 @@ class AiAgentConfigureError(PipefyError):
     """Raised when ``create_ai_agent`` created the agent but its configure update failed.
 
     The agent exists and is disabled when ``disabled_at`` is set. Write its
-    behaviors with ``update_ai_agent(agent_uuid, ...)``, which keeps it disabled,
-    then activate it with ``toggle_ai_agent_status``; or remove it with
-    ``delete_ai_agent``. The update's error is the ``__cause__``.
+    behaviors with ``update_ai_agent(agent_uuid, ...)``, which keeps it disabled.
+    Then activate it with ``toggle_ai_agent_status`` only if it must run. To remove
+    it, call ``delete_ai_agent``. The update's error is the ``__cause__``.
     """
 
     def __init__(
@@ -65,9 +65,9 @@ class AiAgentConfigureError(PipefyError):
                 f" The agent is disabled (disabledAt {disabled_at}). If get_ai_agent "
                 "shows a behavior with active: true, a trigger event can still start "
                 "a run: call toggle_ai_agent_status with active=false to stop the "
-                "runs. A routine update_ai_agent keeps the agent disabled; after a "
-                "successful update, call toggle_ai_agent_status with active=true to "
-                "activate it."
+                "runs. A routine update_ai_agent keeps the agent disabled. After a "
+                "successful update, call toggle_ai_agent_status with active=true only "
+                "if you want the agent to run."
             )
         super().__init__(message)
 

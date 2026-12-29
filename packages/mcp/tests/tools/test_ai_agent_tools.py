@@ -307,7 +307,7 @@ class TestCreateAiAgent:
         err_msg = tool_error_message(payload)
         assert "update failed" in err_msg
         assert "sdk summary" not in err_msg
-        assert "toggle_ai_agent_status with active=true" in err_msg
+        assert "with active=true only if you want the agent to run" in err_msg
         assert "disabled" in err_msg.lower()
         assert "behavior with active: true" in err_msg
         assert "toggle_ai_agent_status with active=false" in err_msg
