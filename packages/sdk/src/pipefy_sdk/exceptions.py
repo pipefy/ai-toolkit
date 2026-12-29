@@ -62,9 +62,12 @@ class AiAgentConfigureError(PipefyError):
         )
         if disabled_at is not None:
             message += (
-                f" The agent is disabled (disabledAt {disabled_at}). A routine "
-                "update_ai_agent keeps it disabled; after a successful update, "
-                "call toggle_ai_agent_status to activate it."
+                f" The agent is disabled (disabledAt {disabled_at}). If get_ai_agent "
+                "shows a behavior with active: true, a trigger event can still start "
+                "a run: call toggle_ai_agent_status with active=false to stop the "
+                "runs. A routine update_ai_agent keeps the agent disabled; after a "
+                "successful update, call toggle_ai_agent_status with active=true to "
+                "activate it."
             )
         super().__init__(message)
 

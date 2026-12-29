@@ -977,7 +977,9 @@ async def test_create_ai_agent_update_failure_raises_configure_error():
     message = str(excinfo.value)
     assert "new-1" in message
     assert "failed: RECORD_NOT_SAVED. The agent is disabled" in message
-    assert "toggle_ai_agent_status" in message
+    assert "toggle_ai_agent_status with active=true" in message
+    assert "behavior with active: true" in message
+    assert "toggle_ai_agent_status with active=false" in message
 
 
 @pytest.mark.unit

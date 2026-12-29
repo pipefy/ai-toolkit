@@ -307,8 +307,10 @@ class TestCreateAiAgent:
         err_msg = tool_error_message(payload)
         assert "update failed" in err_msg
         assert "sdk summary" not in err_msg
-        assert "toggle_ai_agent_status" in err_msg
+        assert "toggle_ai_agent_status with active=true" in err_msg
         assert "disabled" in err_msg.lower()
+        assert "behavior with active: true" in err_msg
+        assert "toggle_ai_agent_status with active=false" in err_msg
 
     async def test_create_expands_template_params_before_the_sdk_call(
         self,
