@@ -27,7 +27,7 @@ Knowledge bases are the data sources an AI agent draws on. Each item's `id` is w
 
 > Full cross-tool map: [identifiers.md](identifiers.md#ai-agents-and-knowledge-bases).
 
-Every knowledge base operation is scoped by the pipe **UUID** (`pipe_uuid`), not the numeric pipe ID — this follows the Pipefy GraphQL API. `get_pipe` returns the `uuid` field; `get_ai_knowledge_bases` returns each item's `id` (a data-source UUID) for the by-id operations and for `dataSourceIds`. The one deliberate exception is a data lookup's `source_repo_id`, which is the **numeric** ID of the source pipe or the numeric `internal_id` of the source table (see below).
+Every knowledge base operation is scoped by the pipe **UUID** (`pipe_uuid`), not the numeric pipe ID — this follows the Pipefy GraphQL API. `get_pipe` returns the `uuid` field; `get_ai_knowledge_bases` returns each item's `id` (a data-source UUID) for the by-id operations and for `data_source_ids` and `dataSourceIds`. The one deliberate exception is a data lookup's `source_repo_id`, which is the **numeric** ID of the source pipe or the numeric `internal_id` of the source table (see below).
 
 ## Plain-text limits (enforced client-side)
 
@@ -107,7 +107,7 @@ For a static `contains` filter on fixed `labels`, call `get_pipe` with the sourc
 
 ## Attaching a source to an agent
 
-`validate_ai_agent_behaviors` accepts an optional `data_source_ids` (agent-level). A behavior `dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an id that is not on the pipe is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the membership check is skipped. A read failure is never reported as a broken reference.
+`validate_ai_agent_behaviors` accepts an optional `data_source_ids` (agent-level). A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an id that is not on the pipe is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the membership check is skipped. A read failure is never reported as a broken reference.
 
 ## Error classification
 

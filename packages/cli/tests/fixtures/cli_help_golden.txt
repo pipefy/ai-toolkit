@@ -305,6 +305,8 @@ Usage: pipefy agent validate-behaviors [OPTIONS]
 │    --data-source-id                     TEXT  Agent-level knowledge base ID  │
 │                                               to attach (repeatable). A      │
 │                                               behavior dataSourceIds entry   │
+│                                               inside                         │
+│                                               actionParams.aiBehaviorParams  │
 │                                               that these IDs leave out is a  │
 │                                               problem, because the agent     │
 │                                               fails to save. Without this    │
