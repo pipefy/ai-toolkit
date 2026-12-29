@@ -131,7 +131,8 @@ def validate_behaviors_against_pipe(
                 f"{prefix}: the instruction names {tokens}, but a copy_from value "
                 "copies a different field. The action can then fail to copy the value, "
                 "even when the run reports success. Remove the other field tokens from "
-                "the instruction, or change the copy_from field to fill_with_ai."
+                "the instruction, or change the copy_from field to fill_with_ai and name "
+                "its source field in the instruction."
             )
 
         ep = payload.event_params if payload else None
