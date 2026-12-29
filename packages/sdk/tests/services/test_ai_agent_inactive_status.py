@@ -100,8 +100,13 @@ async def test_inactive_create_starts_no_run():
 @pytest.mark.parametrize("sent_disabled_at", [None, _DISABLED_AT])
 async def test_update_of_a_disabled_agent_starts_no_run(sent_disabled_at):
     api = _AgentApi(disabled_at=_DISABLED_AT)
+    active = _fields()["behaviors"][0]
 
-    result = await _update(api, disabled_at=sent_disabled_at)
+    result = await _update(
+        api,
+        disabled_at=sent_disabled_at,
+        behaviors=[active, {**active, "active": False}],
+    )
 
     assert api.run_after_event() is None
     assert (result["disabled_at"], result["active"]) == (_DISABLED_AT, False)
