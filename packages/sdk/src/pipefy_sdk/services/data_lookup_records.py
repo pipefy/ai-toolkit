@@ -98,7 +98,7 @@ _PROBLEM_MESSAGES: tuple[tuple[_ProblemKind, str, str], ...] = (
     (
         "contains_needs_list_field",
         ", ",
-        f"{{labels}}: contains works only on {_LIST_FIELDS}. Use ilike for a "
+        "{labels}: contains does not work on this field. Use ilike for a "
         "substring match, or eq for an exact value.",
     ),
     (

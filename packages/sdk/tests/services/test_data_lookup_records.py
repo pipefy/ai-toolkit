@@ -199,7 +199,7 @@ class TestOperatorFieldTypeRule:
             to_records_conditions([_condition(slug, "contains")], source, "301")
         message = str(exc.value)
         assert f"conditions[0].operator 'contains' on field '{slug}'" in message
-        assert "Use ilike" in message
+        assert "contains does not work on this field. Use ilike" in message
 
     @pytest.mark.parametrize("slug", ["id", "created_by", "current_phase"])
     def test_id_field_takes_contains(self, slug):

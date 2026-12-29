@@ -724,9 +724,9 @@ async def test_data_lookup_operator_error_returned_verbatim(
     kb_session, mock_kb_client, extract_payload, tool_name
 ):
     sdk_message = (
-        "conditions[0].operator 'contains' on field 'title': contains works only "
-        "on a list field (labels, assignees, checklists, connections). Use ilike "
-        "for a substring match, or eq for an exact value."
+        "conditions[0].operator 'contains' on field 'title': contains does not "
+        "work on this field. Use ilike for a substring match, or eq for an exact "
+        "value."
     )
     arguments = {
         "pipe_uuid": "pipe-uuid-1",
