@@ -236,7 +236,7 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 - Action types are valid (`KNOWN_AI_ACTION_TYPES`; `send_email_template` metadata runs no pipe field-ID checks)
 - For `create_table_record`, `tableId` and each `fieldId` are numeric. The tool does not check that the ids exist. It adds a warning to compare them with `get_table`.
 - Behavior structure passes Pydantic validation (including canonical `capabilitiesAttributes` shape and at most one of `providerId` / `systemProviderId`)
-- `fieldsAttributes[].fieldId` values (outputs) are checked against start-form and phase fields, accepting both slug `id` and numeric `internal_id`. Instruction `%{field:...}` tokens (inputs) are **not** existence-checked: a missing id/slug still yields `valid: true`. Slug → numeric rewrite happens only on create/update, not here.
+- For card actions, `fieldsAttributes[].fieldId` values (outputs) are checked against start-form and phase fields, accepting both slug `id` and numeric `internal_id`. Instruction `%{field:...}` tokens (inputs) are **not** existence-checked: a missing id/slug still yields `valid: true`. Slug → numeric rewrite happens only on create/update, not here.
 - Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.
 
 **`strict_unknown_action_types`** (default `true`): an `actionType` outside `KNOWN_AI_ACTION_TYPES` is reported in `problems` (blocking). Set `false` to demote unknown action types to `warnings` only, so `valid` stays true.
@@ -245,7 +245,7 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 
 `create_ai_agent` with `name`, `repo_uuid`, `instruction`, and `behaviors`. One-call creation is preferred — avoids partial agent shells. Agents are **active by default**; set `disabled_at` to the current time, as an ISO-8601 UTC timestamp, to start disabled (see [Active lifecycle](#active-lifecycle)).
 
-On create/update, slug `fieldId` values are resolved to numeric `internal_id`, `%{field:<slug>}` is rewritten to `%{field:<internal_id>}`, and `referencedFieldIds` is auto-populated when applicable. The SDK injects action `referenceId` values and `%{action:<uuid>}` placeholders for every surface; do not generate them yourself.
+On create/update, slug `fieldId` values of card actions are resolved to numeric `internal_id`, `%{field:<slug>}` is rewritten to `%{field:<internal_id>}`, and `referencedFieldIds` is auto-populated when applicable. The SDK injects action `referenceId` values and `%{action:<uuid>}` placeholders for every surface; do not generate them yourself.
 
 ### 8 — Handle responses
 
