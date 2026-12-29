@@ -129,9 +129,9 @@ def validate_behaviors_against_pipe(
             tokens = ", ".join(f"%{{field:{field}}}" for field in uncopied)
             warnings.append(
                 f"{prefix}: the instruction names {tokens}, but a copy_from value "
-                "copies a different field. The action can write the value of the "
-                "instruction field, even when the run reports success. When an action "
-                "uses copy_from, remove the other field tokens from the instruction."
+                "copies a different field. The action can then fail to copy the value, "
+                "even when the run reports success. Remove the other field tokens from "
+                "the instruction, or change the copy_from field to fill_with_ai."
             )
 
         ep = payload.event_params if payload else None
