@@ -124,15 +124,15 @@ def validate_behaviors_against_pipe(
         abp = _ai_behavior_params(b)
         attrs = (abp.actions_attributes if abp else None) or []
 
-        uncopied = _uncopied_instruction_fields(abp) if abp else []
-        if uncopied:
-            tokens = ", ".join(f"%{{field:{field}}}" for field in uncopied)
+        unnamed = _unnamed_copy_sources(abp) if abp else []
+        if unnamed:
+            tokens = ", ".join(f"%{{field:{field}}}" for field in unnamed)
             warnings.append(
-                f"{prefix}: the instruction names {tokens}, but a copy_from value "
-                "copies a different field. The action can then fail to copy the value, "
-                "even when the run reports success. Remove the other field tokens from "
-                "the instruction, or change the copy_from field to fill_with_ai and name "
-                "its source field in the instruction."
+                f"{prefix}: the instruction names other fields but does not name "
+                f"{tokens}, which a copy_from value reads. The action can then fail to "
+                "copy the value, even when the run reports success. Name the source "
+                "field in the instruction too. The copy can still fail in some runs, "
+                "so prefer fill_with_ai for that output field."
             )
 
         ep = payload.event_params if payload else None
@@ -310,19 +310,19 @@ def _field_tokens(text: str | None) -> set[str]:
     return {key.strip() for key in _INSTRUCTION_FIELD_TOKEN_RE.findall(text or "")}
 
 
-def _uncopied_instruction_fields(abp: AiBehaviorParams) -> list[str]:
-    """Instruction fields that differ from the source of a ``copy_from`` value.
+def _unnamed_copy_sources(abp: AiBehaviorParams) -> list[str]:
+    """``copy_from`` source fields that the instruction leaves out.
 
-    A slug and a numeric id can name the same field, so a slug is compared only
-    with slugs, and an id only with ids.
+    Empty when the instruction names no field, because the copy works then. A slug
+    and a numeric id can name the same field, so a source is left out for sure only
+    when every named field has the same form.
     """
     named = _field_tokens(abp.instruction)
-    uncopied: set[str] = set()
-    for text in _card_templates(abp):
-        source = _field_tokens(text)
-        forms = {field.isdigit() for field in source}
-        uncopied |= {f for f in named - source if f.isdigit() in forms}
-    return sorted(uncopied)
+    named_forms = {field.isdigit() for field in named}
+    sources = {field for text in _card_templates(abp) for field in _field_tokens(text)}
+    return sorted(
+        source for source in sources - named if named_forms == {source.isdigit()}
+    )
 
 
 def pipe_ids_from_behavior(behavior: dict[str, Any]) -> set[str]:
