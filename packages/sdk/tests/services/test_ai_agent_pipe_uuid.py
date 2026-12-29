@@ -1,6 +1,7 @@
 """A numeric pipe id sent as ``repo_uuid`` to the AI agent calls of ``PipefyClient``."""
 
 import pytest
+from _shared.ai_agent_test_payloads import behavior_with_action
 from _shared.mock_clients import mock_executor
 from pydantic import ValidationError
 
@@ -10,22 +11,7 @@ from pipefy_sdk.settings import PipefySettings
 
 _NUMERIC_PIPE_ID = "306000001"
 _REJECTION = "numeric pipe id '306000001', expected the pipe uuid"
-_BEHAVIOR = {
-    "name": "Move",
-    "eventId": "card_created",
-    "actionParams": {
-        "aiBehaviorParams": {
-            "instruction": "Move the card.",
-            "actionsAttributes": [
-                {
-                    "name": "Move",
-                    "actionType": "move_card",
-                    "metadata": {"destinationPhaseId": "9"},
-                }
-            ],
-        }
-    },
-}
+_BEHAVIOR = behavior_with_action("move_card", {"destinationPhaseId": "9"})
 
 
 def _unexpected_api_call(request, variables):
