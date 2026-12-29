@@ -1675,8 +1675,8 @@ class PipefyClient:
         become new behaviors of this one.
 
         This method checks the knowledge base ids again before the first write. If
-        the caller changed ``data_source_ids`` after it built ``agent_input``, the
-        call fails here and not after the agent exists.
+        a later change to ``agent_input`` leaves a behavior id out of
+        ``data_source_ids``, the call fails here and not after the agent exists.
 
         Raises:
             AiAgentConfigureError: The agent was created but the update failed. It

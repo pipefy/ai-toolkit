@@ -236,7 +236,7 @@ A rejected update is not rolled back (see [Failure modes](#failure-modes)), so r
 - Action types are valid (`KNOWN_AI_ACTION_TYPES`; `create_table_record` `fieldsAttributes` are **table** field IDs, so they are not checked against the pipe and surface a warning to verify with `get_table`; `send_email_template` metadata runs no pipe field-ID checks)
 - Behavior structure passes Pydantic validation (including canonical `capabilitiesAttributes` shape and at most one of `providerId` / `systemProviderId`)
 - `fieldsAttributes[].fieldId` values (outputs) are checked against start-form and phase fields, accepting both slug `id` and numeric `internal_id`. Instruction `%{field:...}` tokens (inputs) are **not** existence-checked: a missing id/slug still yields `valid: true`. Slug → numeric rewrite happens only on create/update, not here.
-- Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.
+- Set `data_source_ids` (agent-level) to also check knowledge base ids. A behavior `actionParams.aiBehaviorParams.dataSourceIds` entry that `data_source_ids` leaves out is a **problem**, because the agent fails to save. Without `data_source_ids`, each behavior id is a warning. Every id is also checked against the pipe's knowledge bases, and an unknown id is a **warning only**. If the knowledge base list cannot be read, a single warning is added and the check is skipped.
 
 **`strict_unknown_action_types`** (default `true`): an `actionType` outside `KNOWN_AI_ACTION_TYPES` is reported in `problems` (blocking). Set `false` to demote unknown action types to `warnings` only, so `valid` stays true.
 
@@ -268,7 +268,7 @@ Knowledge bases are pipe-scoped data sources an agent draws on. Put the knowledg
 
 | Operation | Read-only | Purpose |
 | ------------ | ----------- | --------- |
-| `get_ai_knowledge_bases` | Yes | List every item on a pipe (plain texts, documents, data lookups); each has an `id` for `dataSourceIds` and a `type` (`knowledge_base_plain_texts`, `knowledge_base_documents`, or `data_lookups`). |
+| `get_ai_knowledge_bases` | Yes | List every item on a pipe (plain texts, documents, data lookups); each has an `id` for `data_source_ids` and `dataSourceIds`, and a `type` (`knowledge_base_plain_texts`, `knowledge_base_documents`, or `data_lookups`). |
 | `get_ai_knowledge_base_plain_text` | Yes | Fetch one plain text with its content. |
 | `create_ai_knowledge_base_plain_text` | No | Create a plain text (`name` 1-80, `content` 1-3500, `description` 1-300, all required). |
 | `update_ai_knowledge_base_plain_text` | No | Partial update; send at least one of name/content/description. |
