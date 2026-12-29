@@ -13,9 +13,10 @@ The operator must also fit the field type. ``contains`` matches an item of a
 list field. On a text field it returns no records, so ``ilike`` is the
 substring match for every other field. The Pipefy UI applies the same rule.
 The fixed fields ``id``, ``created_by``, and ``current_phase`` hold an id.
-``contains`` compares the whole id there, and ``ilike`` returns no records on
-``created_by`` and ``current_phase``. An agent run takes a condition on ``id``
-as a request for that one record: it ignores ``not_eq`` and the other conditions.
+``contains`` compares the whole id there. ``ilike`` also compares the whole id
+on ``id``, and returns no records on ``created_by`` and ``current_phase``. An
+agent run takes a condition on ``id`` as a request for that one record: it
+ignores ``not_eq`` and the other conditions.
 """
 
 from __future__ import annotations
