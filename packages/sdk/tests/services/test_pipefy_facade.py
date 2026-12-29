@@ -2,10 +2,11 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from _shared.mock_clients import mock_executor
 from pipefy_auth import StaticBearerAuth
 
 from pipefy_sdk import __version__
-from pipefy_sdk.client import PipefyClient, build_executors
+from pipefy_sdk.client import Executors, PipefyClient, build_executors
 from pipefy_sdk.exceptions import AiAgentConfigureError
 from pipefy_sdk.graphql_executor import GraphQLResult, PipefyGraphQLError
 from pipefy_sdk.graphql_inputs import (
@@ -991,6 +992,33 @@ async def test_create_ai_agent_create_failure_raises_the_original_error():
         await client.create_ai_agent(_create_input())
 
     service.update_agent.assert_not_awaited()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_ai_agent_rejects_a_list_emptied_after_the_input_was_built(
+    mock_settings,
+):
+    """A knowledge base id left on the behavior only creates no agent."""
+    from _shared.ai_agent_test_payloads import minimal_behavior_dict
+    from pydantic import ValidationError
+
+    behavior = minimal_behavior_dict(name="b", event_id="evt")
+    behavior["actionParams"]["aiBehaviorParams"]["dataSourceIds"] = ["ds-1"]
+    agent_input = _create_input(behaviors=[behavior])
+    agent_input.data_source_ids.clear()
+    executor = mock_executor(
+        {"createAiAgent": {"agent": {"uuid": "new-1", "disabledAt": None}}}
+    )
+    client = PipefyClient.from_executors(
+        Executors(public=executor, interfaces=executor, internal=executor),
+        settings=mock_settings,
+    )
+
+    with pytest.raises(ValidationError, match="ds-1"):
+        await client.create_ai_agent(agent_input)
+
+    executor.execute_query.assert_not_awaited()
 
 
 @pytest.mark.unit

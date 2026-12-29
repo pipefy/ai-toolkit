@@ -62,8 +62,7 @@ Pydantic boundary. Empty strings and whitespace-only values are rejected.
 def parse_pipe_uuid(value: str) -> str:
     """Return ``value`` unless it is a numeric pipe id.
 
-    The calls that take a pipe uuid find the pipe by that uuid. For a numeric
-    id, the API error does not say that the id has the wrong form.
+    For a numeric id, the API error does not say that the id has the wrong form.
     """
     if value.strip().isdigit():
         raise ValueError(

@@ -225,9 +225,9 @@ class KnowledgeBaseTools:
             characters and `description` is 1-300 characters (both required). To
             attach the result to an agent, use the returned `id`. Put the
             knowledge base `id` in both the agent-level `data_source_ids` and the
-            behavior's `dataSourceIds`. With the id on the behavior only, the agent
-            fails to save. With the id on the agent only, the behavior does not
-            use it.
+            behavior's `dataSourceIds` inside `actionParams.aiBehaviorParams`. With
+            the id on the behavior only, the agent fails to save. With the id on
+            the agent only, the behavior does not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID).
@@ -425,9 +425,10 @@ class KnowledgeBaseTools:
             characters (required). Indexing is asynchronous: the document may
             not be searchable by agents immediately. To attach it to an agent,
             use the returned `id`. Put the knowledge base `id` in both the
-            agent-level `data_source_ids` and the behavior's `dataSourceIds`. With
-            the id on the behavior only, the agent fails to save. With the id on
-            the agent only, the behavior does not use it.
+            agent-level `data_source_ids` and the behavior's `dataSourceIds` inside
+            `actionParams.aiBehaviorParams`. With the id on the behavior only, the
+            agent fails to save. With the id on the agent only, the behavior does
+            not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID).
@@ -634,7 +635,12 @@ class KnowledgeBaseTools:
             search, the same one the Pipefy UI writes. `operator` is `eq`
             (exact value), `not_eq`, or `ilike` (case-insensitive substring)
             on an ordinary field, and `contains` on a list field (labels,
-            assignees, checklists, connections). Any other operator,
+            assignees, checklists, connections). The fixed fields `id`,
+            `created_by`, and `current_phase` hold an id (card or record,
+            user, phase). Use `eq` or `not_eq` with the whole id. A partial
+            id does not match. They also take `contains`, which compares the
+            whole id. `ilike` on `created_by` or `current_phase` returns no
+            records and fails before the write. Any other operator,
             `contains` on an ordinary field, or another operator on a list
             field fails before the write.
             The tool sets each condition's `fieldUuid` (custom field) or
@@ -654,9 +660,10 @@ class KnowledgeBaseTools:
             Keep the full definition client-side: reads never return
             `conditions`. To attach the result to an agent, use the returned
             `id`. Put the knowledge base `id` in both the agent-level
-            `data_source_ids` and the behavior's `dataSourceIds`. With the id on
-            the behavior only, the agent fails to save. With the id on the agent
-            only, the behavior does not use it.
+            `data_source_ids` and the behavior's `dataSourceIds` inside
+            `actionParams.aiBehaviorParams`. With the id on the behavior only, the
+            agent fails to save. With the id on the agent only, the behavior does
+            not use it.
 
             Args:
                 pipe_uuid: Pipe UUID (not the numeric ID) that owns the lookup.
@@ -717,7 +724,8 @@ class KnowledgeBaseTools:
             `create_ai_knowledge_base_data_lookup`. An update also moves a
             lookup that used the older card search to the records search.
             Change `contains` on an ordinary field to `ilike` when you resend
-            the definition.
+            the definition. On `id`, `created_by`, or `current_phase`, change
+            it to `eq`, or resend it as it is.
 
             Args:
                 data_lookup_id: Data lookup ID to update (from `get_ai_knowledge_bases`).

@@ -1674,10 +1674,15 @@ class PipefyClient:
         validates. Behavior ids are cleared, so behaviors read from another agent
         become new behaviors of this one.
 
+        This method checks the knowledge base ids again before the first write. If
+        the caller changed ``data_source_ids`` after it built ``agent_input``, the
+        call fails here and not after the agent exists.
+
         Raises:
             AiAgentConfigureError: The agent was created but the update failed. It
                 carries ``agent_uuid`` for recovery; the update's error is ``__cause__``.
         """
+        agent_input = CreateAiAgentInput.model_validate(agent_input)
         created = await self._ai_agent_service.create_agent(agent_input)
         agent_uuid = created["agent_uuid"]
         try:

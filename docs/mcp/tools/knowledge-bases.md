@@ -2,7 +2,7 @@
 
 Pipe-scoped AI knowledge bases: list every item on a pipe, full CRUD for plain-text, document (PDF), and data lookup sources, and a read-access probe. **14 tools.**
 
-Knowledge bases are the data sources an AI agent draws on. Each item's `id` is what you attach to an agent (see [Automations & AI](automations-and-ai.md)). Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. Use `get_ai_knowledge_bases` to discover the IDs, then `validate_ai_agent_behaviors(data_source_ids=[...])` to check membership before writing the agent.
+Knowledge bases are the data sources an AI agent draws on. Each item's `id` is what you attach to an agent (see [Automations & AI](automations-and-ai.md)). Put the knowledge base `id` in both the agent-level `data_source_ids` and the behavior's `dataSourceIds` inside `actionParams.aiBehaviorParams`. With the id on the behavior only, the agent fails to save. With the id on the agent only, the behavior does not use it. Use `get_ai_knowledge_bases` to discover the IDs, then `validate_ai_agent_behaviors(data_source_ids=[...])` to check membership before writing the agent.
 
 ---
 
@@ -78,7 +78,7 @@ The toolkit validates the definition client-side because the API accepts shapes 
 
 You can also pass `fieldUuid` or `attribute` yourself, with the values above. A condition takes one of the two, not both. The toolkit sends an `attribute` as given. It looks up a `fieldUuid` in the source's fields, because the operator check needs the field type. A `fieldUuid` that is not a field of the source also fails before the write.
 
-**Operators follow the field type.** `operator` is `eq` (exact value), `not_eq`, or `ilike` (case-insensitive substring) on an ordinary field, and `contains` on a list field (labels, assignees, checklists, connections). Any other operator, `contains` on an ordinary field, or another operator on a list field fails before the write. The error names every failing condition by its index.
+**Operators follow the field type.** `operator` is `eq` (exact value), `not_eq`, or `ilike` (case-insensitive substring) on an ordinary field, and `contains` on a list field (labels, assignees, checklists, connections). The fixed fields `id`, `created_by`, and `current_phase` hold an id (card or record, user, phase). Use `eq` or `not_eq` with the whole id. A partial id does not match. They also take `contains`, which compares the whole id. `ilike` on `created_by` or `current_phase` returns no records and fails before the write. Any other operator, `contains` on an ordinary field, or another operator on a list field fails before the write. The error names every failing condition by its index.
 
 A list field is a custom field of type `label_select`, `assignee_select`, `checklist_vertical`, `checklist_horizontal`, or `connector`, or the fixed field `labels` or `assignees`. In the records search, `contains` on a text field returns no records, so `ilike` is the substring match on an ordinary field. The Pipefy UI also writes `contains` only on list fields.
 
@@ -94,7 +94,7 @@ For a static `contains` filter on fixed `labels`, call `get_pipe` with the sourc
 
 **Reads never return `conditions`.** The API stores them but does not expose them on `get_ai_knowledge_base_data_lookup` (or on the create/update responses), so keep your lookup definition — including conditions — as the client-side source of truth.
 
-**Updates replace the whole definition.** The backend rewrites the stored definition with exactly what the update carries: `source_repo_id`, `output_fields`, and `conditions` are required on every `update_ai_knowledge_base_data_lookup` call (pass the complete condition set, not a delta). Only `name`/`description` behave partially (omitted keeps the stored value). An update also moves a lookup that used the older card search to the records search. Change `contains` on an ordinary field to `ilike` when you resend the definition.
+**Updates replace the whole definition.** The backend rewrites the stored definition with exactly what the update carries: `source_repo_id`, `output_fields`, and `conditions` are required on every `update_ai_knowledge_base_data_lookup` call (pass the complete condition set, not a delta). Only `name`/`description` behave partially (omitted keeps the stored value). An update also moves a lookup that used the older card search to the records search. Change `contains` on an ordinary field to `ilike` when you resend the definition. On `id`, `created_by`, or `current_phase`, change it to `eq`, or resend it as it is.
 
 ## Probe semantics and the write gate
 

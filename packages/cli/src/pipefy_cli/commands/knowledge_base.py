@@ -382,8 +382,13 @@ _CONDITIONS_HELP = (
     'not a field of the source also fails before the write. operator is "eq" '
     '(exact value), "not_eq", or "ilike" (case-insensitive substring) on an '
     'ordinary field, and "contains" on a list field (labels, assignees, '
-    'checklists, connections). Any other operator, "contains" on an ordinary '
-    "field, or another operator on a list field fails before the write."
+    'checklists, connections). The fixed fields "id", "created_by", and '
+    '"current_phase" hold an id (card or record, user, phase). Use "eq" or '
+    '"not_eq" with the whole id. A partial id does not match. They also take '
+    '"contains", which compares the whole id. "ilike" on "created_by" or '
+    '"current_phase" returns no records and fails before the write. Any other '
+    'operator, "contains" on an ordinary field, or another operator on a list '
+    "field fails before the write."
 )
 
 
@@ -509,7 +514,9 @@ def kb_data_lookup_update(
     are required every time. Only ``--name``/``--description`` are partial.
     An update also moves a lookup that used the older card search to the
     records search. Change ``contains`` on an ordinary field to ``ilike`` when
-    you resend the definition. Gated on the read-access probe.
+    you resend the definition. On ``id``, ``created_by``, or
+    ``current_phase``, change it to ``eq``, or resend it as it is. Gated on
+    the read-access probe.
     """
     fields, condition_list = _parse_data_lookup_options(output_fields, conditions)
 

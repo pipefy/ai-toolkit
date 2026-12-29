@@ -12,6 +12,9 @@ shape.
 The operator must also fit the field type. ``contains`` matches an item of a
 list field. On a text field it returns no records, so ``ilike`` is the
 substring match for every other field. The Pipefy UI applies the same rule.
+The fixed fields ``id``, ``created_by``, and ``current_phase`` hold an id.
+``contains`` compares the whole id there, and ``ilike`` returns no records on
+``created_by`` and ``current_phase``.
 """
 
 from __future__ import annotations
@@ -52,6 +55,13 @@ LIST_FIELD_TYPES: frozenset[str] = frozenset(
 LIST_FIELD_ATTRIBUTES: frozenset[DataLookupAttribute] = frozenset(
     {DataLookupAttribute.LABELS, DataLookupAttribute.ASSIGNEES}
 )
+ID_FIELD_ATTRIBUTES: frozenset[DataLookupAttribute] = frozenset(
+    {
+        DataLookupAttribute.ID,
+        DataLookupAttribute.CREATOR,
+        DataLookupAttribute.CURRENT_PHASE,
+    }
+)
 
 _ProblemKind = Literal[
     "unknown_slug",
@@ -59,6 +69,7 @@ _ProblemKind = Literal[
     "ambiguous",
     "contains_needs_list_field",
     "list_field_needs_contains",
+    "ilike_on_id_field",
 ]
 
 _LIST_FIELDS = "a list field (labels, assignees, checklists, connections)"
@@ -87,13 +98,19 @@ _PROBLEM_MESSAGES: tuple[tuple[_ProblemKind, str, str], ...] = (
     (
         "contains_needs_list_field",
         ", ",
-        f"{{labels}}: contains works only on {_LIST_FIELDS}. Use ilike for a "
+        "{labels}: contains does not work on this field. Use ilike for a "
         "substring match, or eq for an exact value.",
     ),
     (
         "list_field_needs_contains",
         ", ",
         f"{{labels}}: {_LIST_FIELDS} takes only the operator contains.",
+    ),
+    (
+        "ilike_on_id_field",
+        ", ",
+        "{labels}: created_by and current_phase hold an id, and ilike returns "
+        "no records on them. Use eq with the whole id.",
     ),
 )
 
@@ -170,7 +187,9 @@ def to_records_conditions(
     condition needs a slug that names exactly one target: a fixed field, or
     one custom field of the source. Then the operator must fit the field:
     ``contains`` on a list field, and ``eq``, ``not_eq``, or ``ilike`` on any
-    other field.
+    other field. The fixed fields ``id``, ``created_by``, and
+    ``current_phase`` also take ``contains``, and ``created_by`` and
+    ``current_phase`` do not take ``ilike``.
 
     Raises:
         ValueError: When a condition breaks a rule, naming every such
@@ -229,16 +248,26 @@ def _is_list_field(condition: DataLookupCondition, source: SourceFields) -> bool
 def _operator_mismatch(
     i: int, condition: DataLookupCondition, source: SourceFields
 ) -> _Problem | None:
-    on_list_field = _is_list_field(condition, source)
-    if on_list_field == (condition.operator == DataLookupOperator.CONTAINS):
-        return None
+    kind: _ProblemKind
+    if condition.attribute in ID_FIELD_ATTRIBUTES:
+        takes_ilike = condition.attribute == DataLookupAttribute.ID
+        if takes_ilike or condition.operator != DataLookupOperator.ILIKE:
+            return None
+        kind = "ilike_on_id_field"
+    else:
+        on_list_field = _is_list_field(condition, source)
+        if on_list_field == (condition.operator == DataLookupOperator.CONTAINS):
+            return None
+        kind = (
+            "list_field_needs_contains"
+            if on_list_field
+            else "contains_needs_list_field"
+        )
     label = (
         f"conditions[{i}].operator {condition.operator.value!r} "
         f"on field {condition.field!r}"
     )
-    if on_list_field:
-        return _Problem("list_field_needs_contains", label)
-    return _Problem("contains_needs_list_field", label)
+    return _Problem(kind, label)
 
 
 def _raise_for_problems(problems: list[_Problem], source_repo_id: str) -> None:
