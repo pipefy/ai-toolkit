@@ -242,6 +242,12 @@ def test_enrich_with_empty_behaviors():
 
 
 @pytest.mark.unit
+def test_enrich_names_the_type_of_an_error_without_a_message():
+    result = enrich_behavior_error(ConnectionResetError(), [])
+    assert result == "The request failed: ConnectionResetError"
+
+
+@pytest.mark.unit
 def test_enrich_returns_clean_message_from_structured_error():
     # A structured GraphQL error surfaces only its clean message; the code and
     # correlation_id live in extensions and never leak into user-facing text.

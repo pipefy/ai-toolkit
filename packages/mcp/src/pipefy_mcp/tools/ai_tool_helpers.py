@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Any, Literal, cast
 
-from pipefy_sdk import AiAgentGraphPayload, BehaviorPayload
+from pipefy_sdk import AiAgentGraphPayload, BehaviorPayload, PipefyGraphQLError
 from pipefy_sdk.ai_pipe_validation import (
     KNOWN_AI_ACTION_TYPES,
     build_field_slug_map,
@@ -385,7 +385,11 @@ def enrich_behavior_error(
     base = "; ".join(msgs) if msgs else str(exc)
     base = base.strip()
     if not base:
-        base = _BEHAVIOR_ERROR_EMPTY_AFTER_SANITIZE
+        base = (
+            _BEHAVIOR_ERROR_EMPTY_AFTER_SANITIZE
+            if isinstance(exc, PipefyGraphQLError)
+            else f"The request failed: {type(exc).__name__}"
+        )
 
     hints: list[str] = []
     for pattern, hint in _ERROR_HINTS:
