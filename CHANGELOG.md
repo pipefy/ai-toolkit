@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **SDK / MCP / CLI tables and pipes**: `search_tables`, `get_table`, and `get_tables` return the table's numeric `internal_id`, and `get_table` and `get_tables` return the `uuid` of each table field. `get_pipe` returns the `uuid` of each phase field. A data lookup on a database table takes the numeric `internal_id` as its source, and `get_records` filters take field uuids. Before, no read returned a table's `internal_id`.
+
 ### Fixed
 
 - **SDK / MCP / CLI `create_ai_agent` and `update_ai_agent`, field slugs in two pipes**: an agent can have card actions in two pipes that share a field slug. Before, an action could send the field id of the other pipe, and the agent could then fail when it ran. Each `fieldId` slug now resolves only against the `pipeId` of its action. If that pipe cannot be read or does not have the slug, the SDK sends the slug as written. A `create_table_record` action keeps its own `fieldId` values. An agent that already has a wrong id keeps it. To correct it, send the field slug, or the numeric id of the field in the action's pipe.

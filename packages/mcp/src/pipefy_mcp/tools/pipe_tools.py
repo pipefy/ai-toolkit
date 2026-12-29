@@ -942,7 +942,7 @@ class PipeTools:
                 dict: GraphQL response containing a ``pipe`` object with ``id``, ``name``,
                 ``phases`` (workflow phases in ascending ``index`` order; each
                 includes ``index``, ``cards_count``, ``done`` and ``fields``, each field with
-                ``id`` slug, ``internal_id``, ``label`` and ``type``),
+                ``id`` slug, ``internal_id``, ``uuid``, ``label`` and ``type``),
                 ``labels``, ``start_form_fields`` (each with ``id`` slug, ``internal_id`` and
                 ``uuid``), and related metadata from the API.
             """
@@ -1255,7 +1255,7 @@ class PipeTools:
                 dict: Contains 'start_form_fields' array with field properties:
                       - id: Field identifier (slug) used when creating cards
                       - internal_id: Stable numeric-style ID (use for mutations such as field conditions)
-                      - uuid: Field UUID
+                      - uuid: Field UUID (the form ``get_records`` filters take)
                       - label: Display name of the field
                       - type: Field type (short_text, select, date, etc.)
                       - required: Whether the field is mandatory
