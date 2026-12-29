@@ -51,6 +51,7 @@ Some requests use a build verb but ask for something else:
 | Build a whole process with an open business decision | `pipefy-process-design` first, then this skill with the specification |
 | Advice and no change | `pipefy-process-design` |
 | Diagnose or improve a pipe that exists | `pipefy-process-intelligence` |
+| A score from 0 to 100 for a process, or a comparison between builds of the same request | `pipefy-process-score` (read only) |
 | Impact, ROI, "is this change worth it?", internal justification | `pipefy-process-impact` (advice, do not build from there) |
 | Pipes, phases, fields, labels, cards, field conditions, organization tags on a pipe | `pipefy-pipes-and-cards` |
 | Traditional or AI automations (if/then rules, prompt-driven rules) | `pipefy-automations` |
@@ -98,4 +99,5 @@ The domain skills hold the hard stops and quirks. Examples: phase connections, e
 - `pipefy-process-design` for design advice before a build.
 - `pipefy-process-impact` for impact, ROI, or a justification.
 - `pipefy-process-intelligence` for the diagnosis of a pipe that exists.
+- `pipefy-process-score` for a score from 0 to 100.
 - [plugins/pipefy/README.md](https://github.com/pipefy/ai-toolkit/blob/main/plugins/pipefy/README.md) for the full catalog.

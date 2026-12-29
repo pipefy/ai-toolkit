@@ -255,4 +255,5 @@ Keep Impact to one line. Do not invent volume, hourly cost, or lead time; name e
 - `pipefy-automations`: traditional and AI automations, and their limits.
 - `pipefy-ai-agents`: AI agents and their behaviors.
 - `pipefy-process-intelligence`: diagnose an existing pipe. This skill designs a new one.
+- `pipefy-process-score`: score the pipe from 0 to 100 after the build.
 - `pipefy-process-impact`: justify a material change in full. This skill only emits the Impact line.

@@ -185,3 +185,4 @@ Keep Impact to one line. Do not invent volume, hourly cost, or lead time; name e
 - `pipefy-ai-agents`: AI agents that act on a card event or in a conversation.
 - `pipefy-observability` — check credit and execution data to quantify improvement impact.
 - `pipefy-process-impact` for a fuller justification; this skill only emits the Impact line per round.
+- `pipefy-process-score`: score the pipe from 0 to 100 before and after the changes.

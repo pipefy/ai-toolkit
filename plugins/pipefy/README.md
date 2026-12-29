@@ -31,6 +31,7 @@ Each skill folder holds a `SKILL.md` with the shared domain guidance. MCP client
 | **Process Design** | [pipefy-process-design](skills/pipefy-process-design/SKILL.md) | Design a process with the user and return a process specification that a builder can use (consulting, writes nothing). |
 | **Process Impact** | [pipefy-process-impact](skills/pipefy-process-impact/SKILL.md) | Where an automation or AI agent returns the most time: one hop, the arithmetic, the cheapest step (consulting; not execution). |
 | **Process Intelligence** | [pipefy-process-intelligence](skills/pipefy-process-intelligence/SKILL.md) | Analyze pipes for improvement opportunities. |
+| **Process Score** | [pipefy-process-score](skills/pipefy-process-score/SKILL.md) | Score a process from 0 to 100 with a fixed program, and explain the lost points (read only; CLI). |
 | **API Fallback** | [pipefy-api-fallback](skills/pipefy-api-fallback/SKILL.md) | Raw GraphQL fallback when higher-level tools are insufficient. |
 | **Onboarding** | [pipefy-toolkit-setup](skills/pipefy-toolkit-setup/SKILL.md) | First-time install: Cursor Marketplace plugin, hosted MCP, `install.sh`, or Claude Code plugin. |
 
