@@ -59,7 +59,7 @@ An agent never uses `scheduler`. Use a traditional automation or an integration 
 
 - Agents are **active by default**. Create-active clears the API default disabled shell via the configure update (omits `disabledAt`). Create-inactive (`disabled_at` set on the input to the current time, as an ISO-8601 UTC timestamp) sets `disabled_at` explicitly on create and the chained update.
 - Routine `update_ai_agent` **preserves** disabled state — it does not intentionally reactivate. Prefer passing `disabled_at` from a prior `get_ai_agent` (`disabledAt`) to skip the preserve re-read; when omitted, the SDK re-reads and re-sends.
-- While an agent is disabled, `get_ai_agent` returns `active: false` on each behavior. It does not show which behaviors run after activation. When you add or change a behavior on a disabled agent, set `active: true` on each behavior that must run after activation.
+- After a status toggle turns an agent off, `get_ai_agent` returns `active: false` on each behavior. It does not show which behaviors run after activation. When you add or change a behavior on a disabled agent, set `active: true` on each behavior that must run after activation.
 - Explicit activate/deactivate: `toggle_ai_agent_status`.
 - After create/update, check the response's `disabled_at` and `active` (`active` is true when `disabled_at` is null). On `get_ai_agent`, `disabledAt` null means active; `behaviors[].active` is not agent enablement. If `disabledAt` is set and a behavior still shows `active: true`, a trigger event can still start a run, which then fails. Call `toggle_ai_agent_status` with `active=false`. An agent with no active behavior is disabled by the API regardless of enablement flags.
 

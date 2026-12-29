@@ -444,9 +444,10 @@ class AiAgentTools:
             ``disabled_at`` / ``active`` fields. An agent with no active behavior is disabled by the
             API regardless of preserve (``BehaviorInput.active`` defaults to true).
 
-            While an agent is disabled, ``get_ai_agent`` returns ``active: false`` on each behavior.
-            It does not show which behaviors run after activation. When you add or change a behavior
-            on a disabled agent, set ``active: true`` on each behavior that must run after activation.
+            After a status toggle turns an agent off, ``get_ai_agent`` returns ``active: false`` on
+            each behavior. It does not show which behaviors run after activation. When you add or
+            change a behavior on a disabled agent, set ``active: true`` on each behavior that must
+            run after activation.
 
             To modify an existing agent: call ``get_ai_agent`` first, edit the returned config,
             and send the full payload back. Keep each behavior's ``id`` from ``get_ai_agent`` to
