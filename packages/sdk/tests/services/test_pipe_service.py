@@ -130,19 +130,12 @@ async def test_get_pipe_members_returns_members():
     )
 
 
-def _start_form_field_names(query) -> set[str]:
-    pipe = query.document.definitions[0].selection_set.selections[0]
-    fields = next(
-        s for s in pipe.selection_set.selections if s.name.value == "start_form_fields"
-    )
-    return {s.name.value for s in fields.selection_set.selections}
-
-
 @pytest.mark.unit
 @pytest.mark.parametrize("query", [GET_PIPE_QUERY, GET_START_FORM_FIELDS_QUERY])
 def test_start_form_field_queries_select_the_three_field_ids(query):
     """The slug, the internal id and the uuid, so a caller needs no get_phase_fields for the uuid."""
-    assert {"id", "internal_id", "uuid"} <= _start_form_field_names(query)
+    names = selected_field_names(query, "pipe", "start_form_fields")
+    assert {"id", "internal_id", "uuid"} <= names
 
 
 @pytest.mark.unit

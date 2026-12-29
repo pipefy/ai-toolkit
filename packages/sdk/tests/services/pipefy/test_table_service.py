@@ -40,7 +40,7 @@ def _service_raising(exc: Exception) -> TableService:
     ("query", "root"), [(GET_TABLE_QUERY, "table"), (GET_TABLES_QUERY, "tables")]
 )
 def test_table_queries_select_table_and_field_ids(query, root):
-    assert "internal_id" in selected_field_names(query, root)
+    assert {"uuid", "internal_id"} <= selected_field_names(query, root)
     assert {"uuid", "internal_id"} <= selected_field_names(query, root, "table_fields")
 
 
@@ -57,20 +57,6 @@ async def test_get_table_sends_id_and_returns_payload():
     assert query is GET_TABLE_QUERY
     assert variables == {"id": "101"}
     assert result["table"]["name"] == "Refs"
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "query",
-    [
-        pytest.param(GET_TABLE_QUERY, id="get-table"),
-        pytest.param(GET_TABLES_QUERY, id="get-tables"),
-    ],
-)
-def test_table_read_query_selects_the_table_uuid(query):
-    table = query.document.definitions[0].selection_set.selections[0]
-
-    assert "uuid" in {field.name.value for field in table.selection_set.selections}
 
 
 @pytest.mark.unit
