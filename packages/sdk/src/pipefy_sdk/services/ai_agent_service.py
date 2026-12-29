@@ -258,8 +258,8 @@ class AiAgentService:
             raise ValueError(
                 f"{', '.join(missing)}: not in the agent's current data_source_ids "
                 f"{current_sources!r}. An update without data_source_ids keeps that "
-                "list. Pass data_source_ids with each knowledge base id that the "
-                "behaviors name."
+                "list. Pass data_source_ids with the ids of that list that you keep, "
+                "and each knowledge base id that the behaviors name."
             )
 
         behaviors_with_refs = inject_reference_ids(

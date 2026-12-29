@@ -64,6 +64,7 @@ async def test_update_without_the_list_rejects_a_source_the_agent_does_not_hold(
     message = str(excinfo.value)
     assert "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'kb-b'" in message
     assert "['kb-a']" in message
+    assert "with the ids of that list that you keep" in message
 
 
 @pytest.mark.unit
