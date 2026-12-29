@@ -1727,6 +1727,10 @@ class PipefyClient:
         The behavior and action ids are checked again first, so a behavior or
         action added to ``agent_input`` after it was built cannot overwrite
         another one that has the same id.
+
+        Raises:
+            AiAgentDeactivateError: The agent was saved as inactive, but the call
+                that turns it off failed.
         """
         # Validated behaviors are never expanded again, so this repeats only
         # the checks on the whole input, such as the duplicate-id checks.

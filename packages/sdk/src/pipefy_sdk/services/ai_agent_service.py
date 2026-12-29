@@ -305,7 +305,7 @@ class AiAgentService:
                 await self.toggle_agent_status(agent_uuid, active=False)
             except Exception as exc:
                 raise AiAgentDeactivateError(
-                    agent_uuid=agent_uuid, reason=str(exc)
+                    agent_uuid=agent_uuid, reason=str(exc) or type(exc).__name__
                 ) from exc
         return {
             "agent_uuid": agent_uuid,

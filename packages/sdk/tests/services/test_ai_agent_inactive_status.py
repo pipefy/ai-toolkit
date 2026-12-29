@@ -166,6 +166,16 @@ async def test_failed_deactivation_says_the_agent_was_saved(save):
     assert "AI Agent agent was saved" in message
     assert "Status not changed" in message
     assert "toggle_ai_agent_status with active=false" in message
+    assert "pipefy agent toggle agent --inactive" in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_failed_deactivation_names_an_error_without_a_message():
+    api = _AgentApi(disabled_at=_DISABLED_AT, toggle_error=ConnectionResetError())
+
+    with pytest.raises(AiAgentDeactivateError, match="failed: ConnectionResetError"):
+        await _update(api)
 
 
 @pytest.mark.unit

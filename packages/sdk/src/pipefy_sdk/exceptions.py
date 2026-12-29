@@ -84,7 +84,8 @@ class AiAgentDeactivateError(PipefyError):
             f"AI Agent {agent_uuid} was saved with the new configuration, but the "
             f"call that turns it off failed: {reason.strip().rstrip('.')}. A trigger "
             "event can still start a run, which then fails. Call "
-            "toggle_ai_agent_status with active=false to stop the runs."
+            "toggle_ai_agent_status with active=false (CLI: pipefy agent toggle "
+            f"{agent_uuid} --inactive) to stop the runs."
         )
 
 
