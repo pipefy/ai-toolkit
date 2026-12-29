@@ -976,9 +976,19 @@ async def test_create_ai_agent_update_failure_raises_configure_error():
     assert excinfo.value.__cause__ is cause
     message = str(excinfo.value)
     assert "new-1" in message
-    assert "RECORD_NOT_SAVED" in message
-    assert "is disabled" in message
+    assert "failed: RECORD_NOT_SAVED. The agent is disabled" in message
     assert "toggle_ai_agent_status" in message
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_create_ai_agent_names_an_update_error_without_a_message():
+    client, _ = _create_chain_client(
+        created_disabled_at=None, update_error=ConnectionResetError()
+    )
+
+    with pytest.raises(AiAgentConfigureError, match=r"failed: ConnectionResetError\.$"):
+        await client.create_ai_agent(_create_input())
 
 
 @pytest.mark.unit

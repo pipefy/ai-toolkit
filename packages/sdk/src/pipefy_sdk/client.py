@@ -1707,7 +1707,7 @@ class PipefyClient:
             raise AiAgentConfigureError(
                 agent_uuid=agent_uuid,
                 disabled_at=created["disabled_at"],
-                reason=str(exc),
+                reason=str(exc) or type(exc).__name__,
             ) from exc
         return {
             **updated,

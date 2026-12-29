@@ -58,7 +58,7 @@ class AiAgentConfigureError(PipefyError):
         self.disabled_at = disabled_at
         message = (
             f"AI Agent {agent_uuid} was created, but writing its instruction "
-            f"and behaviors failed: {reason}"
+            f"and behaviors failed: {reason.strip().rstrip('.')}."
         )
         if disabled_at is not None:
             message += (
