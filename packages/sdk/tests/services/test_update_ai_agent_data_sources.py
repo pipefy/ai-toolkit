@@ -26,6 +26,7 @@ def _agent_that_holds_kb_a():
 
 async def _update(executor, behavior_source_ids, disabled_at=_DISABLED_AT):
     behavior = minimal_behavior_dict()
+    behavior["active"] = False
     behavior["actionParams"]["aiBehaviorParams"]["dataSourceIds"] = behavior_source_ids
     client = PipefyClient.from_executors(
         Executors(public=executor, interfaces=executor, internal=executor),
@@ -64,6 +65,7 @@ async def test_update_without_the_list_rejects_a_source_the_agent_does_not_hold(
     message = str(excinfo.value)
     assert "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'kb-b'" in message
     assert "['kb-a']" in message
+    assert "with the ids of that list that you keep" in message
 
 
 @pytest.mark.unit
@@ -74,7 +76,10 @@ async def test_update_without_the_list_saves_a_source_the_agent_holds():
     await _update(executor, ["kb-a"])
 
     assert _operations(executor) == [GET_AI_AGENT_QUERY, UPDATE_AI_AGENT_MUTATION]
-    assert "dataSourceIds" not in executor.execute_query.await_args.args[1]["agent"]
+    agent = executor.execute_query.await_args.args[1]["agent"]
+    assert "dataSourceIds" not in agent
+    params = agent["behaviors"][0]["actionParams"]["aiBehaviorParams"]
+    assert params["dataSourceIds"] == ["kb-a"]
 
 
 @pytest.mark.unit

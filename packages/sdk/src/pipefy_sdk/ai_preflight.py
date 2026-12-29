@@ -336,11 +336,12 @@ async def validate_ai_agent_behaviors_sdk(
         behaviors: Raw behavior dicts (1-5).
         strict_unknown_action_types: When False, unknown action types become warnings only.
         data_source_ids: Optional agent-level knowledge base ids. A behavior
-            ``dataSourceIds`` entry that ``data_source_ids`` leaves out is a problem,
-            because the agent fails to save. Without ``data_source_ids``, each
-            behavior id is a warning. Every id is also checked against the pipe's
-            knowledge bases, and an unknown id is a warning only. A failed list
-            probe skips the membership check with a single warning.
+            ``actionParams.aiBehaviorParams.dataSourceIds`` entry that
+            ``data_source_ids`` leaves out is a problem, because the agent fails to
+            save. Without ``data_source_ids``, each behavior id is a warning. Every
+            id is also checked against the pipe's knowledge bases, and an unknown id
+            is a warning only. A failed list probe skips the membership check with a
+            single warning.
     """
     pid = str(pipe_id).strip()
     if not pid:
