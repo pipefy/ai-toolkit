@@ -48,8 +48,9 @@ class DataLookupOperator(StrEnum):
     (labels, assignees, checklists, connections). The fixed fields ``id``,
     ``created_by``, and ``current_phase`` hold an id. ``contains`` compares
     the whole id there, and ``ilike`` returns no records on ``created_by``
-    and ``current_phase``. The knowledge base service checks each operator
-    against the field type before the write.
+    and ``current_phase``. An agent run ignores ``not_eq`` on ``id`` and
+    returns the record with that id. The knowledge base service checks each
+    operator against the field type before the write.
     """
 
     EQ = "eq"
@@ -70,7 +71,7 @@ class DataLookupCondition(BaseModel):
       string values and rejects a condition saved without one.
     - **AI-filled** (``using_fill_with_ai`` true): ``input_name``,
       ``input_type``, and ``input_description`` are required (they describe
-      the input the AI asks for at runtime) and ``value`` must be omitted
+      the input the AI fills at runtime) and ``value`` must be omitted
       (the runtime replaces it with the AI-provided input, so a static value
       here would be silently ignored).
 
