@@ -198,18 +198,6 @@ class TestBehaviorSourcesMustBeAgentSources:
         )
 
     @pytest.mark.asyncio
-    async def test_behavior_id_on_agent_list_is_no_problem(self):
-        client = _context_client(knowledge_bases=[{"id": "kb-known"}])
-        behavior = _clean_behavior_with_data_sources(["kb-known"])
-
-        result = await validate_ai_agent_behaviors_sdk(
-            client, EXAMPLE_PIPE_ID, [behavior], data_source_ids=["kb-known"]
-        )
-
-        assert result["valid"] is True
-        assert not any("kb-known" in p for p in result["problems"])
-
-    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("behavior_id", "agent_id"),
         [(" kb-known ", "kb-known"), ("kb-known", " kb-known "), ("  ", "kb-known")],

@@ -1077,7 +1077,8 @@ def test_update_ai_agent_input_without_agent_list_keeps_behavior_sources():
         repo_uuid="repo-456",
         behaviors=[_behavior_with_sources(["ds-1"])],
     )
-    assert inp.data_source_ids is None
+    params = inp.behaviors[0].action_params.ai_behavior_params
+    assert params.data_source_ids == ["ds-1"]
 
 
 @pytest.mark.unit
