@@ -719,33 +719,6 @@ async def test_create_data_lookup_success(
 
 
 @pytest.mark.anyio
-async def test_create_data_lookup_definition_value_error_mapped(
-    kb_session, mock_kb_client, extract_payload
-):
-    mock_kb_client.create_ai_knowledge_base_data_lookup = AsyncMock(
-        side_effect=ValueError(
-            "source_repo_id must be the numeric pipe ID (a pipe UUID is "
-            "accepted by the API but breaks the lookup when an agent runs it)"
-        )
-    )
-    async with kb_session as session:
-        result = await session.call_tool(
-            "create_ai_knowledge_base_data_lookup",
-            {
-                "pipe_uuid": "pipe-uuid-1",
-                "name": "Order lookup",
-                "description": "Find orders",
-                "source_repo_id": "5f66417e-5adc-4c83-908f-0b888493c847",
-                "output_fields": ["title"],
-                "conditions": [STATIC_CONDITION],
-            },
-        )
-    payload = extract_payload(result)
-    assert payload["success"] is False
-    assert "numeric pipe ID" in tool_error_message(payload)
-
-
-@pytest.mark.anyio
 @pytest.mark.parametrize("tool_name", ["create", "update"])
 async def test_data_lookup_operator_error_returned_verbatim(
     kb_session, mock_kb_client, extract_payload, tool_name

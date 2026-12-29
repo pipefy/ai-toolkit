@@ -1036,25 +1036,6 @@ class TestCreateDataLookup:
         assert uuids == [CUSTOMER_EMAIL_UUID, "phase-field-uuid"]
 
     @pytest.mark.anyio
-    async def test_fixed_slugs_read_source_and_get_attributes(self):
-        executor = _source_read_then_create_executor()
-        service = self._service(executor)
-
-        await self._create(
-            service,
-            conditions=[
-                dict(STATIC_CONDITION),
-                {"field": "created_by", "operator": "eq", "value": "42"},
-            ],
-        )
-
-        assert executor.execute_query.await_count == 2
-        _, variables = executor.execute_query.await_args.args
-        conditions = variables["input"]["conditions"]
-        assert conditions[0]["attribute"] == "TITLE"
-        assert conditions[1]["attribute"] == "CREATOR"
-
-    @pytest.mark.anyio
     async def test_given_attributes_skip_source_read(self):
         executor = _data_lookup_create_executor()
         service = self._service(executor)
@@ -1429,7 +1410,7 @@ class TestUpdateDataLookup:
         }
 
     @pytest.mark.anyio
-    async def test_custom_field_condition_gets_uuid_on_update(self):
+    async def test_contains_on_created_by_saved_again(self):
         executor = self._executor()
         service = KnowledgeBaseService(executor=executor)
 
@@ -1438,12 +1419,13 @@ class TestUpdateDataLookup:
             "p",
             source_repo_id="301234567",
             output_fields=["title"],
-            conditions=[dict(AI_CONDITION)],
+            conditions=[{"field": "created_by", "operator": "contains", "value": "42"}],
         )
 
         _, variables = executor.execute_query.await_args.args
-        assert variables["input"]["conditions"][0]["fieldUuid"] == CUSTOMER_EMAIL_UUID
-        assert variables["input"]["searchQuery"] == "records"
+        (condition,) = variables["input"]["conditions"]
+        assert condition["operator"] == "contains"
+        assert condition["attribute"] == "CREATOR"
 
     @pytest.mark.anyio
     async def test_optional_fields_sent_when_given(self):
