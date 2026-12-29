@@ -504,7 +504,8 @@ def behavior_sources_missing_from_agent(
     ]
 
 
-def _behavior_source_ids(behavior: BehaviorInput) -> list[str]:
+def behavior_data_source_ids(behavior: BehaviorInput) -> list[str]:
+    """The ``actionParams.aiBehaviorParams.dataSourceIds`` of one behavior, or ``[]``."""
     params = (
         behavior.action_params.ai_behavior_params if behavior.action_params else None
     )
@@ -515,7 +516,7 @@ def _raise_for_behavior_only_sources(
     behaviors: list[BehaviorInput], agent_source_ids: list[str]
 ) -> None:
     missing = behavior_sources_missing_from_agent(
-        [_behavior_source_ids(b) for b in behaviors], set(agent_source_ids)
+        [behavior_data_source_ids(b) for b in behaviors], set(agent_source_ids)
     )
     if missing:
         raise ValueError(
@@ -572,8 +573,9 @@ class UpdateAiAgentInput(BaseModel):
     the API can clear a default disabled shell (create-active configure chain).
 
     When ``data_source_ids`` is None, ``dataSourceIds`` is omitted from the payload,
-    so the update keeps the agent's current knowledge bases. Pass ``[]`` to detach
-    them all.
+    so the update keeps the agent's current knowledge bases. The adapter then reads
+    that list and rejects a behavior ``actionParams.aiBehaviorParams.dataSourceIds``
+    entry that is not in it. Pass ``[]`` to detach them all.
     """
 
     uuid: NonBlankStr
