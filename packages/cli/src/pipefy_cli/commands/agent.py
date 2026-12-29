@@ -109,7 +109,8 @@ def agent_create(
         help=(
             "Optional JSON array of knowledge-source id strings (the agent-level "
             "data_source_ids). Put the knowledge base id in both the agent-level "
-            "data_source_ids and the behavior's dataSourceIds. With the id on the "
+            "data_source_ids and the behavior's dataSourceIds inside "
+            "actionParams.aiBehaviorParams. With the id on the "
             "behavior only, the agent fails to save. With the id on the agent "
             "only, the behavior does not use it."
         ),
@@ -220,7 +221,8 @@ def agent_update(
             "Optional JSON array of knowledge-source id strings (the agent-level "
             "data_source_ids). Omit to keep the agent's current knowledge bases; "
             "pass '[]' to detach them all. Put the knowledge base id in both the "
-            "agent-level data_source_ids and the behavior's dataSourceIds. With "
+            "agent-level data_source_ids and the behavior's dataSourceIds inside "
+            "actionParams.aiBehaviorParams. With "
             "the id on the behavior only, the agent fails to save. With the id on "
             "the agent only, the behavior does not use it."
         ),

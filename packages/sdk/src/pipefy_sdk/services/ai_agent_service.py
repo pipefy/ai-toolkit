@@ -8,7 +8,12 @@ import uuid
 from typing import Any
 
 from pipefy_sdk.graphql_executor import GraphQLExecutor
-from pipefy_sdk.models.ai_agent import CreateAiAgentInput, UpdateAiAgentInput
+from pipefy_sdk.models.ai_agent import (
+    CreateAiAgentInput,
+    UpdateAiAgentInput,
+    behavior_data_source_ids,
+    behavior_sources_missing_from_agent,
+)
 from pipefy_sdk.queries.ai_agent_queries import (
     CREATE_AI_AGENT_MUTATION,
     DELETE_AI_AGENT_MUTATION,
@@ -218,8 +223,10 @@ class AiAgentService:
             agent_input: Validated update input with uuid, name, repo_uuid, behaviors.
 
         Raises:
-            ValueError: When a behavior id is not on the agent (before any write),
-                or when API response is missing agent.uuid.
+            ValueError: When a behavior id is not on the agent (before any write).
+                When ``data_source_ids`` is None and a behavior names a knowledge
+                base that the agent's current list does not hold (before any
+                write). When API response is missing agent.uuid.
         """
         behaviors_raw = [
             b.model_dump(by_alias=True, exclude_none=True)
@@ -229,8 +236,10 @@ class AiAgentService:
         needs_disabled_at = (
             agent_input.disabled_at is None and agent_input.preserve_disabled_at
         )
+        source_ids = [behavior_data_source_ids(b) for b in agent_input.behaviors]
+        keeps_current_sources = agent_input.data_source_ids is None and any(source_ids)
         current: AiAgentGraphPayload = {}
-        if sent_ids or needs_disabled_at:
+        if sent_ids or needs_disabled_at or keeps_current_sources:
             current = await self.get_agent(agent_input.uuid)
         current_behaviors = current.get("behaviors") or []
         unknown_ids = find_unknown_behavior_ids(
@@ -241,6 +250,16 @@ class AiAgentService:
                 f"Behavior id(s) {', '.join(unknown_ids)} are not on agent "
                 f"{agent_input.uuid}. Read the agent with get_ai_agent and keep its "
                 "behavior ids, or leave id out to create a behavior."
+            )
+        current_sources = current.get("dataSourceIds") or []
+        if keeps_current_sources and (
+            missing := behavior_sources_missing_from_agent(source_ids, current_sources)
+        ):
+            raise ValueError(
+                f"{', '.join(missing)}: not in the agent's current data_source_ids "
+                f"{current_sources!r}. An update without data_source_ids keeps that "
+                "list. Pass data_source_ids with each knowledge base id that the "
+                "behaviors name."
             )
 
         behaviors_with_refs = inject_reference_ids(

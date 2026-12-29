@@ -369,5 +369,6 @@ def test_agent_create_rejects_behavior_source_missing_from_agent_list(
         )
 
     assert r.exit_code == 2
-    assert "behaviors[0].dataSourceIds 'kb-1'" in r.stderr
+    assert "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds" in r.stderr
+    assert "'kb-1'" in r.stderr
     mock_client.create_ai_agent.assert_not_called()

@@ -225,7 +225,9 @@ class TestCreateAiAgent:
         mock_pipefy_client.create_ai_agent.assert_not_called()
         payload = extract_payload(result)
         assert payload["success"] is False
-        assert "behaviors[0].dataSourceIds 'kb-1'" in str(payload["error"])
+        assert "behaviors[0].actionParams.aiBehaviorParams.dataSourceIds 'kb-1'" in str(
+            payload["error"]
+        )
 
     async def test_rejects_scheduler_event_before_creating_the_agent(
         self,

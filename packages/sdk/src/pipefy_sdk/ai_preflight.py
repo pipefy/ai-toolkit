@@ -23,6 +23,7 @@ from pipefy_sdk.behavior_placeholders import expand_behaviors_placeholders
 from pipefy_sdk.models import BehaviorInput
 from pipefy_sdk.models.ai_agent import (
     KNOWLEDGE_BASE_ATTACH_RULE,
+    behavior_data_source_ids,
     behavior_sources_missing_from_agent,
 )
 
@@ -244,42 +245,8 @@ def _behavior_input_validation_problems(exc: ValidationError) -> list[str]:
     return problems if problems else [str(exc)]
 
 
-def _behavior_data_source_ids(behavior: dict[str, Any]) -> list[str]:
-    """Extract ``actionParams.aiBehaviorParams.dataSourceIds`` from a behavior dict.
-
-    Accepts both camelCase and snake_case keys (behaviors arrive in either shape).
-    """
-    action_params = behavior.get("actionParams") or behavior.get("action_params")
-    if not isinstance(action_params, dict):
-        return []
-    ai_params = action_params.get("aiBehaviorParams") or action_params.get(
-        "ai_behavior_params"
-    )
-    if not isinstance(ai_params, dict):
-        return []
-    ids = ai_params.get("dataSourceIds") or ai_params.get("data_source_ids")
-    if not isinstance(ids, list):
-        return []
-    return [stripped for i in ids if (stripped := str(i).strip())]
-
-
-def _collect_configured_data_source_ids(
-    behaviors: list[dict[str, Any]],
-    agent_data_source_ids: list[str] | None,
-) -> set[str]:
-    """Union of agent-level and behavior-level configured data source ids."""
-    configured = {
-        stripped
-        for did in agent_data_source_ids or []
-        if (stripped := str(did).strip())
-    }
-    for behavior in behaviors:
-        configured.update(_behavior_data_source_ids(behavior))
-    return configured
-
-
 def _behavior_only_source_findings(
-    behaviors: list[dict[str, Any]],
+    source_ids_by_behavior: list[list[str]],
     agent_data_source_ids: list[str] | None,
 ) -> tuple[list[str], list[str]]:
     """Return (problems, warnings) for behavior knowledge base ids the agent leaves out.
@@ -288,17 +255,17 @@ def _behavior_only_source_findings(
     the save fails. Without it the agent-level list is unknown (an update can
     keep the current one), so each behavior id is a warning.
     """
-    behavior_source_ids = [_behavior_data_source_ids(b) for b in behaviors]
     if agent_data_source_ids is None:
-        labels = behavior_sources_missing_from_agent(behavior_source_ids, ())
+        labels = behavior_sources_missing_from_agent(source_ids_by_behavior, ())
         if not labels:
             return [], []
         return [], [
             f"{', '.join(labels)}: pass data_source_ids to check these ids. "
             f"{KNOWLEDGE_BASE_ATTACH_RULE}"
         ]
-    agent_ids = {stripped for did in agent_data_source_ids if (stripped := did.strip())}
-    missing = behavior_sources_missing_from_agent(behavior_source_ids, agent_ids)
+    missing = behavior_sources_missing_from_agent(
+        source_ids_by_behavior, agent_data_source_ids
+    )
     if not missing:
         return [], []
     return [
@@ -397,8 +364,7 @@ async def validate_ai_agent_behaviors_sdk(
         }
 
     try:
-        for b in behaviors_expanded:
-            BehaviorInput.model_validate(b)
+        validated = [BehaviorInput.model_validate(b) for b in behaviors_expanded]
     except ValidationError as exc:
         return {
             "success": True,
@@ -524,14 +490,15 @@ async def validate_ai_agent_behaviors_sdk(
     problems = [*problems, *transition_problems]
     warnings = [*tool_warnings, *helper_warnings]
 
+    source_ids_by_behavior = [behavior_data_source_ids(b) for b in validated]
     source_problems, source_warnings = _behavior_only_source_findings(
-        behaviors, data_source_ids
+        source_ids_by_behavior, data_source_ids
     )
     problems = [*problems, *source_problems]
     warnings = [*warnings, *source_warnings]
 
-    configured_data_source_ids = _collect_configured_data_source_ids(
-        behaviors, data_source_ids
+    configured_data_source_ids = set(data_source_ids or []).union(
+        *source_ids_by_behavior
     )
     if configured_data_source_ids:
         warnings = [
