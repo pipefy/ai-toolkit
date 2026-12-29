@@ -493,8 +493,9 @@ class KnowledgeBaseService:
         the source. The operator must fit the field type: ``contains`` on a
         list field (labels, assignees, checklists, connections), and ``eq``,
         ``not_eq``, or ``ilike`` on any other field. The fixed fields ``id``,
-        ``created_by``, and ``current_phase`` also take ``contains``, and
-        ``created_by`` and ``current_phase`` do not take ``ilike``.
+        ``created_by``, and ``current_phase`` also take ``contains``. ``id``
+        does not take ``not_eq``, and ``created_by`` and ``current_phase`` do
+        not take ``ilike``. A condition on ``id`` must be the only condition.
 
         Args:
             pipe_uuid: Pipe UUID (not the numeric id) that owns the lookup.

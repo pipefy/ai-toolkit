@@ -616,12 +616,15 @@ class KnowledgeBaseTools:
             on an ordinary field, and `contains` on a list field (labels,
             assignees, checklists, connections). The fixed fields `id`,
             `created_by`, and `current_phase` hold an id (card or record,
-            user, phase). Use `eq` or `not_eq` with the whole id. A partial
-            id does not match. They also take `contains`, which compares the
-            whole id. `ilike` on `created_by` or `current_phase` returns no
-            records and fails before the write. Any other operator,
-            `contains` on an ordinary field, or another operator on a list
-            field fails before the write.
+            user, phase). They take `eq` and `contains`, and both compare
+            the whole id. `created_by` and `current_phase` also take
+            `not_eq`, but not `ilike`, which returns no records there. `id`
+            also takes `ilike` with the whole id, but not `not_eq`, because
+            an agent run then returns the record with that id. A condition
+            on `id` must be the only condition, because an agent run ignores
+            the others. The results leave out the card that started the run.
+            Any other combination of field and operator fails before the
+            write.
             The tool sets each condition's `fieldUuid` (custom field) or
             `attribute` (fixed field) from its `field`, so the slug is
             enough. The fixed slugs `id`, `title`, `created_by`,

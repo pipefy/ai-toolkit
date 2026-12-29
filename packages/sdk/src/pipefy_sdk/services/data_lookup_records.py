@@ -14,7 +14,8 @@ list field. On a text field it returns no records, so ``ilike`` is the
 substring match for every other field. The Pipefy UI applies the same rule.
 The fixed fields ``id``, ``created_by``, and ``current_phase`` hold an id.
 ``contains`` compares the whole id there, and ``ilike`` returns no records on
-``created_by`` and ``current_phase``.
+``created_by`` and ``current_phase``. An agent run takes a condition on ``id``
+as a request for that one record: it ignores ``not_eq`` and the other conditions.
 """
 
 from __future__ import annotations
@@ -70,6 +71,8 @@ _ProblemKind = Literal[
     "contains_needs_list_field",
     "list_field_needs_contains",
     "ilike_on_id_field",
+    "not_eq_on_id",
+    "id_not_alone",
 ]
 
 _LIST_FIELDS = "a list field (labels, assignees, checklists, connections)"
@@ -111,6 +114,19 @@ _PROBLEM_MESSAGES: tuple[tuple[_ProblemKind, str, str], ...] = (
         ", ",
         "{labels}: created_by and current_phase hold an id, and ilike returns "
         "no records on them. Use eq with the whole id.",
+    ),
+    (
+        "not_eq_on_id",
+        ", ",
+        "{labels}: an agent run returns the record with that id. Use eq to find "
+        "that record, or a condition on another field. The results already leave "
+        "out the card that started the run.",
+    ),
+    (
+        "id_not_alone",
+        ", ",
+        "{labels}: an agent run uses only the condition on id and ignores the "
+        "others. Send it alone, or remove it.",
     ),
 )
 
@@ -188,8 +204,9 @@ def to_records_conditions(
     one custom field of the source. Then the operator must fit the field:
     ``contains`` on a list field, and ``eq``, ``not_eq``, or ``ilike`` on any
     other field. The fixed fields ``id``, ``created_by``, and
-    ``current_phase`` also take ``contains``, and ``created_by`` and
-    ``current_phase`` do not take ``ilike``.
+    ``current_phase`` also take ``contains``. ``id`` does not take ``not_eq``,
+    and ``created_by`` and ``current_phase`` do not take ``ilike``. A condition
+    on ``id`` must be the only condition.
 
     Raises:
         ValueError: When a condition breaks a rule, naming every such
@@ -203,6 +220,9 @@ def to_records_conditions(
             problems.append(targeted)
             continue
         filled.append(targeted)
+        if targeted.attribute == DataLookupAttribute.ID and len(conditions) > 1:
+            label = f"conditions[{i}].field {condition.field!r}"
+            problems.append(_Problem("id_not_alone", label))
         mismatch = _operator_mismatch(i, targeted, source)
         if mismatch is not None:
             problems.append(mismatch)
@@ -250,10 +270,11 @@ def _operator_mismatch(
 ) -> _Problem | None:
     kind: _ProblemKind
     if condition.attribute in ID_FIELD_ATTRIBUTES:
-        takes_ilike = condition.attribute == DataLookupAttribute.ID
-        if takes_ilike or condition.operator != DataLookupOperator.ILIKE:
+        on_id = condition.attribute == DataLookupAttribute.ID
+        refused = DataLookupOperator.NOT_EQ if on_id else DataLookupOperator.ILIKE
+        if condition.operator != refused:
             return None
-        kind = "ilike_on_id_field"
+        kind = "not_eq_on_id" if on_id else "ilike_on_id_field"
     else:
         on_list_field = _is_list_field(condition, source)
         if on_list_field == (condition.operator == DataLookupOperator.CONTAINS):
