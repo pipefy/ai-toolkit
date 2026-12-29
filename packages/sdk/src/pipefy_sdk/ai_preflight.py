@@ -251,9 +251,9 @@ def _behavior_only_source_findings(
 ) -> tuple[list[str], list[str]]:
     """Return (problems, warnings) for behavior knowledge base ids the agent leaves out.
 
-    With ``agent_data_source_ids`` given, a behavior id outside it is a problem:
-    the save fails. Without it the agent-level list is unknown (an update can
-    keep the current one), so each behavior id is a warning.
+    With ``agent_data_source_ids`` given, a knowledge base id outside it is a
+    problem: the save fails. Without it the agent-level list is unknown (an update
+    can keep the current one), so each knowledge base id is a warning.
     """
     if agent_data_source_ids is None:
         labels = behavior_sources_missing_from_agent(source_ids_by_behavior, ())
@@ -338,10 +338,10 @@ async def validate_ai_agent_behaviors_sdk(
         data_source_ids: Optional agent-level knowledge base ids. A behavior
             ``actionParams.aiBehaviorParams.dataSourceIds`` entry that
             ``data_source_ids`` leaves out is a problem, because the agent fails to
-            save. Without ``data_source_ids``, each behavior id is a warning. Every
-            id is also checked against the pipe's knowledge bases, and an unknown id
-            is a warning only. A failed list probe skips the membership check with a
-            single warning.
+            save. Without ``data_source_ids``, each knowledge base id that a behavior
+            names is a warning. Every id is also checked against the pipe's knowledge
+            bases, and an unknown id is a warning only. A failed list probe skips the
+            membership check with a single warning.
     """
     pid = str(pipe_id).strip()
     if not pid:

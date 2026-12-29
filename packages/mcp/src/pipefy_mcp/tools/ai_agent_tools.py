@@ -758,10 +758,11 @@ class AiAgentTools:
                 data_source_ids: Optional agent-level knowledge base IDs to attach. A behavior
                     ``actionParams.aiBehaviorParams.dataSourceIds`` entry that ``data_source_ids``
                     leaves out is a **problem**, because the agent fails to save. Without
-                    ``data_source_ids``, each behavior id is a warning. Every id is also checked
-                    against the pipe's knowledge bases (via ``get_ai_knowledge_bases``). Unknown IDs
-                    produce **warnings** only. If the knowledge base list cannot be read, a single
-                    warning is added and the membership check is skipped. Discover valid IDs via
+                    ``data_source_ids``, each knowledge base id that a behavior names is a
+                    warning. Every id is also checked against the pipe's knowledge bases (via
+                    ``get_ai_knowledge_bases``). Unknown IDs produce **warnings** only. If the
+                    knowledge base list cannot be read, a single warning is added and the
+                    membership check is skipped. Discover valid IDs via
                     ``get_ai_knowledge_bases(pipe_uuid)``.
             """
             client = get_pipefy_client(ctx)

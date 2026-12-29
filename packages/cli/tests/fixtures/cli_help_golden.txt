@@ -310,7 +310,8 @@ Usage: pipefy agent validate-behaviors [OPTIONS]
 │                                               that these IDs leave out is a  │
 │                                               problem, because the agent     │
 │                                               fails to save. Without this    │
-│                                               option, each behavior id is a  │
+│                                               option, each knowledge base id │
+│                                               that a behavior names is a     │
 │                                               warning. Every id is also      │
 │                                               checked against the pipe's     │
 │                                               knowledge bases, and an        │
