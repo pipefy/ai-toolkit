@@ -1410,6 +1410,24 @@ class TestUpdateDataLookup:
         }
 
     @pytest.mark.anyio
+    async def test_contains_on_created_by_saved_again(self):
+        executor = self._executor()
+        service = KnowledgeBaseService(executor=executor)
+
+        await service.update_ai_knowledge_base_data_lookup(
+            "kb-3",
+            "p",
+            source_repo_id="301234567",
+            output_fields=["title"],
+            conditions=[{"field": "created_by", "operator": "contains", "value": "42"}],
+        )
+
+        _, variables = executor.execute_query.await_args.args
+        (condition,) = variables["input"]["conditions"]
+        assert condition["operator"] == "contains"
+        assert condition["attribute"] == "CREATOR"
+
+    @pytest.mark.anyio
     async def test_optional_fields_sent_when_given(self):
         executor = self._executor()
         service = KnowledgeBaseService(executor=executor)

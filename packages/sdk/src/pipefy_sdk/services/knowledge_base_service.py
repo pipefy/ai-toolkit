@@ -492,7 +492,9 @@ class KnowledgeBaseService:
         fails before the write. So does a ``fieldUuid`` that is not a field of
         the source. The operator must fit the field type: ``contains`` on a
         list field (labels, assignees, checklists, connections), and ``eq``,
-        ``not_eq``, or ``ilike`` on any other field.
+        ``not_eq``, or ``ilike`` on any other field. The fixed fields ``id``,
+        ``created_by``, and ``current_phase`` also take ``contains``, and
+        ``created_by`` and ``current_phase`` do not take ``ilike``.
 
         Args:
             pipe_uuid: Pipe UUID (not the numeric id) that owns the lookup.

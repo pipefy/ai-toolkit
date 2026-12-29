@@ -614,7 +614,12 @@ class KnowledgeBaseTools:
             search, the same one the Pipefy UI writes. `operator` is `eq`
             (exact value), `not_eq`, or `ilike` (case-insensitive substring)
             on an ordinary field, and `contains` on a list field (labels,
-            assignees, checklists, connections). Any other operator,
+            assignees, checklists, connections). The fixed fields `id`,
+            `created_by`, and `current_phase` hold an id (card or record,
+            user, phase). Use `eq` or `not_eq` with the whole id: a partial
+            id finds no record. They also take `contains`, which compares the
+            whole id. `ilike` on `created_by` or `current_phase` returns no
+            records and fails before the write. Any other operator,
             `contains` on an ordinary field, or another operator on a list
             field fails before the write.
             The tool sets each condition's `fieldUuid` (custom field) or
@@ -694,7 +699,8 @@ class KnowledgeBaseTools:
             `create_ai_knowledge_base_data_lookup`. An update also moves a
             lookup that used the older card search to the records search.
             Change `contains` on an ordinary field to `ilike` when you resend
-            the definition.
+            the definition. On `id`, `created_by`, or `current_phase`, change
+            it to `eq`, or resend it as it is.
 
             Args:
                 data_lookup_id: Data lookup ID to update (from `get_ai_knowledge_bases`).

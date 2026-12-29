@@ -201,6 +201,29 @@ class TestOperatorFieldTypeRule:
         assert f"conditions[0].operator 'contains' on field '{slug}'" in message
         assert "Use ilike" in message
 
+    @pytest.mark.parametrize("slug", ["id", "created_by", "current_phase"])
+    def test_id_field_takes_contains(self, slug):
+        (filled,) = to_records_conditions(
+            [_condition(slug, "contains")], SourceFields(), "301234567"
+        )
+        assert filled.operator == "contains"
+
+    def test_id_takes_ilike(self):
+        (filled,) = to_records_conditions(
+            [_condition("id", "ilike")], SourceFields(), "301234567"
+        )
+        assert filled.operator == "ilike"
+
+    @pytest.mark.parametrize("slug", ["created_by", "current_phase"])
+    def test_ilike_on_created_by_or_current_phase_points_to_eq(self, slug):
+        with pytest.raises(ValueError) as exc:
+            to_records_conditions([_condition(slug, "ilike")], SourceFields(), "301")
+        assert str(exc.value) == (
+            f"conditions[0].operator 'ilike' on field '{slug}': created_by and "
+            "current_phase hold an id, and ilike returns no records on them. "
+            "Use eq with the whole id."
+        )
+
     @pytest.mark.parametrize("operator", ["eq", "not_eq", "ilike"])
     def test_list_field_rejects_other_operators(self, operator):
         source = _source(("tags", "u-1", "label_select"))
