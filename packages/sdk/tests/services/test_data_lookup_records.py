@@ -214,6 +214,17 @@ class TestOperatorFieldTypeRule:
         )
         assert filled.operator == "ilike"
 
+    def test_operator_assigned_as_string_passes_on_text_field(self):
+        condition = _condition("title")
+        condition.operator = "ilike"
+        (filled,) = to_records_conditions([condition], SourceFields(), "301234567")
+        assert filled.operator == "ilike"
+
+    def test_attribute_assigned_as_string_keeps_ilike_on_id(self):
+        condition = _condition("id", "ilike").model_copy(update={"attribute": "ID"})
+        (filled,) = to_records_conditions([condition], SourceFields(), "301234567")
+        assert filled.attribute == "ID"
+
     @pytest.mark.parametrize("slug", ["created_by", "current_phase"])
     def test_ilike_on_created_by_or_current_phase_points_to_eq(self, slug):
         with pytest.raises(ValueError) as exc:

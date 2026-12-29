@@ -248,21 +248,26 @@ def _is_list_field(condition: DataLookupCondition, source: SourceFields) -> bool
 def _operator_mismatch(
     i: int, condition: DataLookupCondition, source: SourceFields
 ) -> _Problem | None:
+    kind: _ProblemKind
+    if condition.attribute in ID_FIELD_ATTRIBUTES:
+        takes_ilike = condition.attribute == DataLookupAttribute.ID
+        if takes_ilike or condition.operator != DataLookupOperator.ILIKE:
+            return None
+        kind = "ilike_on_id_field"
+    else:
+        on_list_field = _is_list_field(condition, source)
+        if on_list_field == (condition.operator == DataLookupOperator.CONTAINS):
+            return None
+        kind = (
+            "list_field_needs_contains"
+            if on_list_field
+            else "contains_needs_list_field"
+        )
     label = (
         f"conditions[{i}].operator {condition.operator.value!r} "
         f"on field {condition.field!r}"
     )
-    if condition.attribute in ID_FIELD_ATTRIBUTES:
-        takes_ilike = condition.attribute is DataLookupAttribute.ID
-        if condition.operator == DataLookupOperator.ILIKE and not takes_ilike:
-            return _Problem("ilike_on_id_field", label)
-        return None
-    on_list_field = _is_list_field(condition, source)
-    if on_list_field == (condition.operator == DataLookupOperator.CONTAINS):
-        return None
-    if on_list_field:
-        return _Problem("list_field_needs_contains", label)
-    return _Problem("contains_needs_list_field", label)
+    return _Problem(kind, label)
 
 
 def _raise_for_problems(problems: list[_Problem], source_repo_id: str) -> None:
