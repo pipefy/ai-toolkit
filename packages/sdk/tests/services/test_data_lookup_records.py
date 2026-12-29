@@ -236,6 +236,42 @@ class TestOperatorFieldTypeRule:
             "Use eq with the whole id."
         )
 
+    @pytest.mark.parametrize("attribute", [None, "ID"])
+    def test_not_eq_on_id_is_rejected(self, attribute):
+        condition = _condition("id", "not_eq", attribute=attribute)
+        with pytest.raises(ValueError) as exc:
+            to_records_conditions([condition], SourceFields(), "301234567")
+        assert str(exc.value) == (
+            "conditions[0].operator 'not_eq' on field 'id': an agent run returns "
+            "the record with that id. Use eq to find that record, or a condition "
+            "on another field. The results already leave out the card that started "
+            "the run."
+        )
+
+    def test_created_by_and_current_phase_take_not_eq(self):
+        conditions = [
+            _condition("created_by", "not_eq"),
+            _condition("current_phase", "not_eq"),
+        ]
+        filled = to_records_conditions(conditions, SourceFields(), "301234567")
+        assert [c.operator for c in filled] == ["not_eq", "not_eq"]
+
+    @pytest.mark.parametrize("attribute", [None, "ID"])
+    def test_id_with_another_condition_is_rejected(self, attribute):
+        conditions = [_condition("title"), _condition("id", attribute=attribute)]
+        with pytest.raises(ValueError) as exc:
+            to_records_conditions(conditions, SourceFields(), "301234567")
+        assert str(exc.value) == (
+            "conditions[1].field 'id': an agent run uses only the condition on id "
+            "and ignores the others. Send it alone, or remove it."
+        )
+
+    def test_bad_operator_assigned_as_string_is_named_in_the_error(self):
+        condition = _condition("title")
+        condition.operator = "contains"
+        with pytest.raises(ValueError, match="operator 'contains' on field 'title'"):
+            to_records_conditions([condition], SourceFields(), "301234567")
+
     @pytest.mark.parametrize("operator", ["eq", "not_eq", "ilike"])
     def test_list_field_rejects_other_operators(self, operator):
         source = _source(("tags", "u-1", "label_select"))
