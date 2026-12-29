@@ -199,7 +199,7 @@ class TestOperatorFieldTypeRule:
             to_records_conditions([_condition(slug, "contains")], source, "301")
         message = str(exc.value)
         assert f"conditions[0].operator 'contains' on field '{slug}'" in message
-        assert "Use ilike" in message
+        assert "contains does not work on this field. Use ilike" in message
 
     @pytest.mark.parametrize("slug", ["id", "created_by", "current_phase"])
     def test_id_field_takes_contains(self, slug):
@@ -213,6 +213,17 @@ class TestOperatorFieldTypeRule:
             [_condition("id", "ilike")], SourceFields(), "301234567"
         )
         assert filled.operator == "ilike"
+
+    def test_operator_assigned_as_string_passes_on_text_field(self):
+        condition = _condition("title")
+        condition.operator = "ilike"
+        (filled,) = to_records_conditions([condition], SourceFields(), "301234567")
+        assert filled.operator == "ilike"
+
+    def test_attribute_assigned_as_string_keeps_ilike_on_id(self):
+        condition = _condition("id", "ilike").model_copy(update={"attribute": "ID"})
+        (filled,) = to_records_conditions([condition], SourceFields(), "301234567")
+        assert filled.attribute == "ID"
 
     @pytest.mark.parametrize("slug", ["created_by", "current_phase"])
     def test_ilike_on_created_by_or_current_phase_points_to_eq(self, slug):

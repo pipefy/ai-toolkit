@@ -637,8 +637,8 @@ class KnowledgeBaseTools:
             on an ordinary field, and `contains` on a list field (labels,
             assignees, checklists, connections). The fixed fields `id`,
             `created_by`, and `current_phase` hold an id (card or record,
-            user, phase). Use `eq` or `not_eq` with the whole id: a partial
-            id finds no record. They also take `contains`, which compares the
+            user, phase). Use `eq` or `not_eq` with the whole id. A partial
+            id does not match. They also take `contains`, which compares the
             whole id. `ilike` on `created_by` or `current_phase` returns no
             records and fails before the write. Any other operator,
             `contains` on an ordinary field, or another operator on a list
