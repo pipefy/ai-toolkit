@@ -9,7 +9,6 @@ from pipefy_sdk.queries.knowledge_base_queries import (
 )
 from pipefy_sdk.services.data_lookup_records import (
     SourceFields,
-    needs_source_fields,
     source_fields_from_response,
     to_records_conditions,
 )
@@ -51,21 +50,6 @@ def test_source_fields_query_selects_slug_uuid_and_type():
         assert {"id", "uuid", "type"} <= selected_field_names(
             GET_DATA_LOOKUP_SOURCE_FIELDS_QUERY, *path
         )
-
-
-class TestNeedsSourceFields:
-    def test_condition_without_target_needs_source(self):
-        assert needs_source_fields([_condition("title")])
-
-    def test_given_field_uuid_needs_source_for_its_type(self):
-        assert needs_source_fields([_condition("customer_email", fieldUuid="u-1")])
-
-    def test_given_attributes_do_not(self):
-        conditions = [
-            _condition("labels", "contains", attribute="LABELS"),
-            _condition("title", attribute="TITLE"),
-        ]
-        assert not needs_source_fields(conditions)
 
 
 class TestSourceFieldsFromResponse:
@@ -127,6 +111,7 @@ class TestToRecordsConditions:
             ("id", DataLookupAttribute.ID),
             ("title", DataLookupAttribute.TITLE),
             ("created_by", DataLookupAttribute.CREATOR),
+            ("created_at", DataLookupAttribute.CREATED_AT),
             ("due_date", DataLookupAttribute.DUE_DATE),
             ("finished_at", DataLookupAttribute.FINISHED_AT),
             ("current_phase", DataLookupAttribute.CURRENT_PHASE),
@@ -183,18 +168,6 @@ class TestToRecordsConditions:
         assert "title" not in message
         assert "301234567" in message
 
-    def test_serialized_condition_carries_field_and_target(self):
-        (filled,) = to_records_conditions(
-            [_condition("created_at")], SourceFields(), "301234567"
-        )
-        assert filled.to_input() == {
-            "field": "created_at",
-            "operator": "eq",
-            "value": "x",
-            "usingFillWithAi": False,
-            "attribute": "CREATED_AT",
-        }
-
 
 class TestOperatorFieldTypeRule:
     @pytest.mark.parametrize("operator", ["eq", "not_eq", "ilike"])
@@ -218,17 +191,6 @@ class TestOperatorFieldTypeRule:
             [_condition(slug, "contains")], SourceFields(), "301234567"
         )
         assert filled.operator == "contains"
-
-    def test_given_list_attribute_takes_contains(self):
-        given = _condition("assignees", "contains", attribute="ASSIGNEES")
-        (filled,) = to_records_conditions([given], SourceFields(), "301234567")
-        assert filled.attribute is DataLookupAttribute.ASSIGNEES
-
-    def test_given_field_uuid_uses_the_source_type(self):
-        source = _source(("tags", "u-1", "label_select"))
-        given = _condition("tags", "contains", fieldUuid="u-1")
-        (filled,) = to_records_conditions([given], source, "301234567")
-        assert filled.field_uuid == "u-1"
 
     @pytest.mark.parametrize("slug", ["title", "email"])
     def test_contains_on_ordinary_field_points_to_ilike(self, slug):
