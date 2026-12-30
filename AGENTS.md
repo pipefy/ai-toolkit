@@ -38,6 +38,7 @@ Run unit tests with `PIPEFY_*` environment variables unset so local credentials 
 - **Lint and format**: `uv run ruff check .` and `uv run ruff format .`
 - **Banned upward imports** (run per package so each `pyproject.toml` applies): `(cd packages/sdk && uv run ruff check src) && (cd packages/auth && uv run ruff check src) && (cd packages/infra && uv run ruff check src)`
 - **MCP intra-package layers**: `(cd packages/mcp && uv run lint-imports)`
+- **Type check**: `uv run mypy` checks the packages listed under `[tool.mypy] files` in the root `pyproject.toml` (`infra` and `auth`)
 - **Plugin and skills gates**: `python3 .github/workflows/scripts/lint_plugin_packaging.py` (reads `git ls-files`, so stage new files first), `uv run python .github/workflows/scripts/lint_skill_frontmatter.py`, and `uv run python .github/workflows/scripts/lint_skill_refs.py`
 - **Shell scripts** (`install.sh`, `uninstall.sh`): run `uvx --from shellcheck-py==0.11.0.1 shellcheck --shell=sh install.sh uninstall.sh` and `sh -n install.sh uninstall.sh`. You can also run `uvx pre-commit install` once per clone, keeping the ruff `rev` in `.pre-commit-config.yaml` aligned with `uv.lock`.
 - **GraphQL input models**: `uv run python scripts/generate_graphql_inputs.py check` compares `_generated.py` against `packages/sdk/schema/input_types.json`. Use `generate` to rewrite `_generated.py` and `snapshot` to refresh from the live API.

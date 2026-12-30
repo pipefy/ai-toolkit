@@ -16,9 +16,13 @@ real session manager rather than inspecting the token.
 
 from __future__ import annotations
 
+import time
+from types import SimpleNamespace
 from typing import Any
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp.server.auth.provider import principal_components
 from pipefy_auth import JwtValidationSettings, TokenValidationError
 
@@ -31,6 +35,7 @@ from pipefy_mcp.auth import (
 _RESOURCE = "https://mcp.example.com/mcp"
 _ISSUER = "https://idp.example.com/realms/x"
 _EXP = 1893456000
+_SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
 class _StubValidator:
@@ -341,21 +346,39 @@ def test_build_advertises_the_parsed_resource_url_in_the_metadata() -> None:
     assert str(auth.resource_server_url) == _RESOURCE
 
 
+@pytest.fixture
+def _idp_signing_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Serve the in-test public key wherever the validator would fetch the JWKS."""
+    monkeypatch.setattr(
+        jwt.PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda self, token: SimpleNamespace(key=_SIGNING_KEY.public_key()),
+    )
+
+
+def _token_for_audience(audience: str) -> str:
+    # A live expiry, because the real validator checks it against the clock.
+    exp = int(time.time()) + 3600
+    claims = {"iss": _ISSUER, "sub": "user-123", "exp": exp, "aud": audience}
+    return jwt.encode(claims, _SIGNING_KEY, algorithm="RS256")
+
+
 @pytest.mark.unit
-def test_build_skips_audience_by_default() -> None:
-    """No audience config folds to SkipAudience: the validator does not check aud."""
+@pytest.mark.usefixtures("_idp_signing_key")
+async def test_build_skips_audience_by_default() -> None:
+    """With no audience config, a token for any audience is accepted."""
     verifier, _ = build_resource_server_auth(
         ResourceServer.from_url(_RESOURCE),
         JwtValidationSettings(jwks_uri="https://idp.example.com/jwks"),
         issuer_url=_ISSUER,
     )
-    assert verifier._validator._verify_aud is False
-    assert verifier._validator._audience is None
+    assert await verifier.verify_token(_token_for_audience("api://other")) is not None
 
 
 @pytest.mark.unit
-def test_build_requires_audience_when_verifying() -> None:
-    """verify_audience with an audience folds to RequireAudience(audience)."""
+@pytest.mark.usefixtures("_idp_signing_key")
+async def test_build_requires_audience_when_verifying() -> None:
+    """With verify_audience, only a token for the configured audience is accepted."""
     verifier, _ = build_resource_server_auth(
         ResourceServer.from_url(_RESOURCE),
         JwtValidationSettings(
@@ -365,8 +388,8 @@ def test_build_requires_audience_when_verifying() -> None:
         ),
         issuer_url=_ISSUER,
     )
-    assert verifier._validator._verify_aud is True
-    assert verifier._validator._audience == "api://x"
+    assert await verifier.verify_token(_token_for_audience("api://x")) is not None
+    assert await verifier.verify_token(_token_for_audience("api://other")) is None
 
 
 @pytest.mark.unit

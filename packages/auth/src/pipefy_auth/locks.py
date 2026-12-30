@@ -88,7 +88,11 @@ def _acquire_windows(fd: int, timeout_s: float) -> None:
     deadline = time.monotonic() + timeout_s
     while True:
         try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            # TODO: remove this ignore by choosing the platform code under a
+            # module-level `if sys.platform == "win32"`. mypy cannot tell that this
+            # function runs only on Windows, and it reports the reverse problem
+            # for `fcntl` under `--platform win32`.
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
             return
         except OSError:
             if time.monotonic() >= deadline:

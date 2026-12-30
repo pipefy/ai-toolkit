@@ -121,14 +121,14 @@ The legacy names will be removed in a later `0.2.0-beta.x` release; the change w
 
 End users of `pipefy-cli` and `pipefy-mcp-server` are unaffected — every `PIPEFY_*` env var and `.env` entry keeps loading exactly as before. The split matters only if you construct settings types directly in Python code that depends on `pipefy`.
 
-Auth-related fields have moved from `PipefySettings` (which now owns endpoint config only) to `pipefy_auth.AuthSettings`. URL endpoints (graphql, internal_api, interfaces, service_account) are now `@computed_field` properties derived from `base_url`:
+Auth-related fields have moved from `PipefySettings` (which now owns endpoint config only) to `pipefy_auth.AuthSettings`. URL endpoints (graphql, internal_api, interfaces, service_account) are now read-only properties derived from `base_url`:
 
 | Was on `pipefy_sdk.PipefySettings` | Now |
 |---|---|
 | `graphql_url` (settable) | `@computed_field` on `PipefySettings`, derived from `base_url` |
 | `internal_api_url` (settable) | `@computed_field` on `PipefySettings`, derived from `base_url` |
 | `interfaces_graphql_url` (settable) | `@computed_field` on `PipefySettings`, derived from `base_url` |
-| `service_account_url` (settable) | `@computed_field` on `AuthSettings`, derived from `base_url` |
+| `service_account_url` (settable) | Property on `AuthSettings`, derived from `base_url` |
 | `service_account_client_id` | `AuthSettings.service_account_client_id` |
 | `service_account_client_secret` | `AuthSettings.service_account_client_secret` |
 | (read from env only) | `AuthSettings.auth_url`, `auth_client_id`, `static_token` |

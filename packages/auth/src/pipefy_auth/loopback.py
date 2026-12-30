@@ -128,8 +128,8 @@ class LoopbackCapture:
 
                 params = parse_qs(parsed.query)
                 for key in captured:
-                    values = params.get(key) or [None]
-                    captured[key] = values[0]
+                    values = params.get(key)
+                    captured[key] = values[0] if values else None
 
                 body = _ERROR_HTML if captured["error"] else _SUCCESS_HTML
                 status = 400 if captured["error"] else 200

@@ -6,9 +6,9 @@ These helpers normalize the common cases without raising, and explicitly
 reject misshapen types (booleans, bytes) that Python's built-in conversions
 would silently accept:
 
-- :func:`optional_int` / :func:`optional_str` / :func:`optional_float` collapse
-  ``None`` and any unparseable or wrong-shape value to ``None``. Use when
-  absence and malformed-input are handled identically by the caller.
+- :func:`optional_int` / :func:`optional_str` collapse ``None`` and any
+  unparseable or wrong-shape value to ``None``. Use when absence and
+  malformed-input are handled identically by the caller.
 - :func:`try_int` returns the input unchanged if it can't be parsed as int.
   Use when a non-numeric input is itself a meaningful value to preserve.
 
@@ -21,24 +21,24 @@ caller wants.
 
 from __future__ import annotations
 
-import math
 from typing import TypeVar
 
 T = TypeVar("T")
 
 
 def optional_int(value: object) -> int | None:
-    """Return ``int(value)``, or ``None`` for None/bool/bytes/unparseable input.
+    """Return ``int(value)`` for a str, int or float, or ``None`` for anything else.
 
-    Floats truncate (``42.7 -> 42``); non-finite floats and overflowing values
-    return ``None``. Numeric strings (including signed and PEP 515 underscored
-    forms) parse via Python's built-in ``int()``.
+    Booleans and unparseable strings return ``None`` too. Floats truncate
+    (``42.7 -> 42``) and non-finite floats return ``None``. Numeric strings
+    (including signed and PEP 515 underscored forms) parse via Python's
+    built-in ``int()``.
     """
-    if value is None or isinstance(value, (bool, bytes, bytearray)):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return None
     try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError, OverflowError):
+        return int(value)
+    except (ValueError, OverflowError):
         return None
 
 
@@ -57,39 +57,15 @@ def optional_str(value: object) -> str | None:
     return text or None
 
 
-def optional_float(value: object) -> float | None:
-    """Return ``float(value)``, or ``None`` for None/bool/bytes/unparseable input.
-
-    Non-finite floats (``inf``, ``-inf``, ``nan``) return ``None`` so callers
-    can treat them like missing data rather than threading edge-case checks
-    through every comparison.
-    """
-    if value is None or isinstance(value, (bool, bytes, bytearray)):
-        return None
-    try:
-        result = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(result):
-        return None
-    return result
-
-
 def try_int(value: T) -> T | int:
-    """Return ``int(value)``, or ``value`` unchanged if conversion fails.
+    """Return what :func:`optional_int` parses, or ``value`` unchanged.
 
-    Distinct from :func:`optional_int` in that a non-numeric input is preserved
-    rather than collapsed to ``None``. Use when the caller wants to upgrade a
-    numeric form to an int but leave non-numeric values alone. Booleans and
-    bytes pass through unchanged (the misshapen-type rejection that
-    :func:`optional_int` uses ``None`` for).
+    Use when the caller wants to upgrade a numeric form to an int but leave
+    non-numeric values alone. Everything :func:`optional_int` maps to ``None``
+    passes through, booleans and bytes included.
     """
-    if isinstance(value, (bool, bytes, bytearray)):
-        return value
-    try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError, OverflowError):
-        return value
+    parsed = optional_int(value)
+    return value if parsed is None else parsed
 
 
-__all__ = ["optional_float", "optional_int", "optional_str", "try_int"]
+__all__ = ["optional_int", "optional_str", "try_int"]

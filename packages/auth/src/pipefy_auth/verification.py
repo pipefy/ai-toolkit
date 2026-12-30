@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, assert_never
 
 import jwt
@@ -26,6 +27,9 @@ from pipefy_infra import security
 from pipefy_auth.discovery import DiscoveryPolicy, fetch_provider_metadata
 
 _ALGORITHMS = ["RS256"]
+# Require exp so a token that omits it is rejected rather than treated as
+# never-expiring (PyJWT only checks exp when present).
+_REQUIRED_CLAIMS = ["exp"]
 
 
 @dataclass(frozen=True)
@@ -85,13 +89,20 @@ class JwtValidator:
         jwks_uri: str | None = None,
     ) -> None:
         self._issuer = issuer_url
-        # Resolve the fixed policy into jwt.decode kwargs once; validate() is the
+        # Bind the fixed policy to jwt.decode once; validate() is the
         # per-request hot path and the policy never changes after construction.
         match audience_policy:
             case RequireAudience(audience=expected):
-                self._audience, self._verify_aud = expected, True
+                self._decode = partial(
+                    jwt.decode,
+                    audience=expected,
+                    options={"verify_aud": True, "require": _REQUIRED_CLAIMS},
+                )
             case SkipAudience():
-                self._audience, self._verify_aud = None, False
+                self._decode = partial(
+                    jwt.decode,
+                    options={"verify_aud": False, "require": _REQUIRED_CLAIMS},
+                )
             case _:
                 assert_never(audience_policy)
         self._allow_insecure_urls = allow_insecure_urls
@@ -173,15 +184,12 @@ class JwtValidator:
         """
         try:
             signing_key = self._jwks_client().get_signing_key_from_jwt(token)
-            return jwt.decode(
+            claims: dict[str, Any] = self._decode(
                 token,
                 signing_key.key,
                 algorithms=_ALGORITHMS,
                 issuer=self._issuer,
-                audience=self._audience,
-                # require exp so a token that simply omits it is rejected rather
-                # than treated as never-expiring (PyJWT only checks exp when present).
-                options={"verify_aud": self._verify_aud, "require": ["exp"]},
             )
+            return claims
         except Exception as exc:
             raise TokenValidationError(str(exc)) from exc

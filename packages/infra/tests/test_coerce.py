@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
-from pipefy_infra.coerce import optional_float, optional_int, optional_str, try_int
+from pipefy_infra.coerce import optional_int, optional_str, try_int
 
 
 class TestOptionalInt:
@@ -30,6 +32,7 @@ class TestOptionalInt:
             (False, None),
             (b"42", None),
             (bytearray(b"42"), None),
+            (memoryview(b"42"), None),
         ],
     )
     def test_cases(self, value: object, expected: int | None) -> None:
@@ -58,31 +61,6 @@ class TestOptionalStr:
         assert optional_str(value) == expected
 
 
-class TestOptionalFloat:
-    @pytest.mark.parametrize(
-        ("value", "expected"),
-        [
-            (None, None),
-            (0, 0.0),
-            (42, 42.0),
-            (42.7, 42.7),
-            ("42", 42.0),
-            ("3.14", 3.14),
-            ("  3.14  ", 3.14),
-            ("", None),
-            ("abc", None),
-            (float("inf"), None),
-            (float("-inf"), None),
-            (float("nan"), None),
-            (True, None),
-            (False, None),
-            (b"3.14", None),
-        ],
-    )
-    def test_cases(self, value: object, expected: float | None) -> None:
-        assert optional_float(value) == expected
-
-
 class TestTryInt:
     @pytest.mark.parametrize(
         ("value", "expected"),
@@ -94,15 +72,23 @@ class TestTryInt:
             ("", ""),
             (7, 7),
             (3.9, 3),
-            (None, None),
-            (True, True),
-            (False, False),
-            (b"42", b"42"),
         ],
     )
     def test_cases(self, value: object, expected: object) -> None:
         assert try_int(value) == expected
 
-    def test_inf_preserved(self) -> None:
-        value = float("inf")
+    @pytest.mark.parametrize(
+        "value",
+        [
+            None,
+            True,
+            False,
+            b"42",
+            memoryview(b"42"),
+            Decimal("4.2"),
+            float("inf"),
+        ],
+    )
+    def test_returns_the_same_object(self, value: object) -> None:
+        # Identity, because `True == 1` would hide a converted boolean.
         assert try_int(value) is value
