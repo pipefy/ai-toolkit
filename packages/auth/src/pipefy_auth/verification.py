@@ -184,11 +184,12 @@ class JwtValidator:
         """
         try:
             signing_key = self._jwks_client().get_signing_key_from_jwt(token)
-            return self._decode(
+            claims: dict[str, Any] = self._decode(
                 token,
                 signing_key.key,
                 algorithms=_ALGORITHMS,
                 issuer=self._issuer,
             )
+            return claims
         except Exception as exc:
             raise TokenValidationError(str(exc)) from exc
