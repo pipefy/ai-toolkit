@@ -14,12 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **`pipefy-auth` `AuthSettings.service_account_url`**: it is now a plain property, so `model_dump()` and `repr()` no longer include it. Reading the attribute works as before.
-- **`pipefy-infra` `optional_int` and `try_int`**: they convert only `str`, `int` and `float` values. Before, they also converted other types, such as `memoryview` and `Decimal`. `optional_int` now returns `None` for those types, and `try_int` returns the value unchanged.
+- **`pipefy-auth` `AuthSettings.service_account_url` (breaking)**: it is now a plain property, so `model_dump()` and `repr()` no longer include it. Reading the attribute works as before.
+- **`pipefy-infra` `optional_int` and `try_int` (breaking)**: they convert only `str`, `int` and `float` values. Before, they also converted other types, such as `memoryview` and `Decimal`. `optional_int` now returns `None` for those types, and `try_int` returns the value unchanged.
 
 ### Removed
 
-- **`pipefy-infra` `optional_float`**: nothing in the workspace used it.
+- **`pipefy-infra` `optional_float` (breaking)**: nothing in the workspace used it.
 
 ### Fixed
 
