@@ -25,6 +25,7 @@ Human-facing guides for the **[pipefy/ai-toolkit](https://github.com/pipefy/ai-t
 | [`architecture.md`](architecture.md) | Intra-package layering, type ownership at boundaries, ports, and alternative constructors |
 | [`response-typing.md`](response-typing.md) | When to parse a GraphQL response into a validating model vs. leave it a `TypedDict` |
 | [`ipaas.md`](ipaas.md) | iPaaS (Advanced Automations) tools: meta-tool pattern, flow overview, vocabulary |
+| [`process-benchmark.md`](process-benchmark.md) | How the 0 to 100 score of a Pipefy process works, with an example |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Contributing skills (Markdown playbooks) |
 | [`../CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) | Community standards for issues, pull requests, and discussions |
 | [Release guide](contributing/how-to/release.md) | Manual releases, publication recovery, and promotion to `main` |
