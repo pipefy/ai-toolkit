@@ -52,7 +52,7 @@ def configure_keychain_backend(choice: Literal["auto", "file"]) -> None:
     if choice == "auto":
         return
     import keyring
-    from keyrings.alt.file import PlaintextKeyring
+    from keyrings.alt.file import PlaintextKeyring  # type: ignore[import-untyped]
     from pipefy_infra.config import config_dir
 
     backend = PlaintextKeyring()

@@ -55,16 +55,9 @@ mypy_path = [
     "packages/cli/src",
     "packages/mcp/src",
 ]
-explicit_package_bases = true
 plugins = ["pydantic.mypy"]
-# Pinned so the `sys.platform` branches check the same way on every machine.
-platform = "linux"
 python_version = "3.11"
 warn_unused_ignores = true
-
-[[tool.mypy.overrides]]
-module = "keyrings.alt.*"
-ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/sdk/tests", "packages/mcp/tests", "packages/cli/tests", "packages/auth/tests", "packages/infra/tests"]
