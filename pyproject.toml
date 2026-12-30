@@ -36,11 +36,35 @@ dev = [
     "respx>=0.22.0",
     "ruff>=0.11.4",
     "pyyaml>=6.0.3",
+    "mypy>=2.5.0",
 ]
 
 [tool.ruff]
 lint.extend-select = ["I", "S101"]
 lint.per-file-ignores = { "**/tests/**" = ["S101"] }
+
+[tool.mypy]
+# Packages join `files` once they check clean. `mypy_path` lists every source
+# root because no package ships `py.typed`: without it, imports between
+# packages resolve to `Any`.
+files = ["packages/infra/src", "packages/auth/src"]
+mypy_path = [
+    "packages/infra/src",
+    "packages/auth/src",
+    "packages/sdk/src",
+    "packages/cli/src",
+    "packages/mcp/src",
+]
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+# Pinned so the `sys.platform` branches check the same way on every machine.
+platform = "linux"
+python_version = "3.11"
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "keyrings.alt.*"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/sdk/tests", "packages/mcp/tests", "packages/cli/tests", "packages/auth/tests", "packages/infra/tests"]

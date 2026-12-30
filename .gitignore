@@ -8,6 +8,7 @@ wheels/
 
 # Ruff stuff:
 .ruff_cache/
+.mypy_cache/
 
 # Unit test / coverage reports
 htmlcov/
