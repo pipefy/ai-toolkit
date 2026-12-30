@@ -11,6 +11,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from pipefy_auth.verification import (
+    AudiencePolicy,
     JwtValidator,
     RequireAudience,
     SkipAudience,
@@ -97,6 +98,21 @@ def test_expired_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     validator = _validator(monkeypatch)
     with pytest.raises(TokenValidationError):
         validator.validate(_sign(_claims(exp=int(time.time()) - 3600)))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "audience_policy", [SkipAudience(), RequireAudience(_AUDIENCE)]
+)
+def test_token_without_exp_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, audience_policy: AudiencePolicy
+) -> None:
+    validator = _validator(monkeypatch, audience_policy=audience_policy)
+    claims = _claims()
+    validator.validate(_sign(claims))  # the same token passes while it carries exp
+    del claims["exp"]
+    with pytest.raises(TokenValidationError):
+        validator.validate(_sign(claims))
 
 
 @pytest.mark.unit
