@@ -8,7 +8,6 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 from pipefy_sdk import (
     AiAgentConfigureError,
-    BehaviorInput,
     BehaviorPayload,
     CreateAiAgentInput,
     PipefyClient,
@@ -171,12 +170,16 @@ class AiAgentTools:
                 return enriched
 
         async def _describe_update_error(
-            exc: BaseException, behaviors: list[BehaviorInput], client: PipefyClient
+            exc: BaseException,
+            agent_input: CreateAiAgentInput | UpdateAiAgentInput,
+            client: PipefyClient,
         ) -> str:
             """Error text for a failed ``updateAiAgent``, with permission and validation hints."""
-            raw = [b.model_dump(by_alias=True) for b in behaviors]
+            raw = [b.model_dump(by_alias=True) for b in agent_input.behaviors]
             try:
-                resolved = await resolve_and_populate_field_refs(client, raw)
+                resolved = await resolve_and_populate_field_refs(
+                    client, raw, repo_uuid=agent_input.repo_uuid
+                )
             except Exception:  # noqa: BLE001
                 resolved = raw
             pipe_ids = collect_pipe_ids_from_behaviors(resolved)
@@ -247,6 +250,11 @@ class AiAgentTools:
 
             Input vs output fields:
               - ``inputMode: "fill_with_ai"`` marks **output** fields the model writes.
+              - ``inputMode: "copy_from"`` copies the field that ``value`` names as
+                ``%{field:<internal_id>}``. When the behavior ``instruction`` names other
+                fields, prefer ``fill_with_ai``. If you keep ``copy_from``, name its source
+                field in the instruction too. The copy can fail without it, and in some runs
+                even with it, while the run reports success.
               - **Input** field references (``%{field:<internal_id>}`` in
                 ``aiBehaviorParams.instruction``, auto-populated into ``referencedFieldIds`` on
                 create/update) are needed **only when** the model must read card field values.
@@ -320,8 +328,9 @@ class AiAgentTools:
               - **``metadata: {}`` is never valid** for known action types — it causes
                 ``RECORD_NOT_SAVED``. Always include the required keys.
               - Behavior ``instruction``: the Pipefy AI Agent UI renders chip tokens only
-                for the ``%{field:<internal_id>}`` / ``%{action:<uuid>}`` namespaces. Slugs
-                are rewritten to internal ids when an action supplies ``pipeId``. The tool
+                for the ``%{field:<internal_id>}`` / ``%{action:<uuid>}`` namespaces. A slug
+                in ``%{field:<slug>}`` is rewritten to its internal id, and it must be a field
+                of the agent's own pipe (``repo_uuid``), not of the action's pipe. The tool
                 normalizes all of these aliases to the canonical form before the API call:
                 ``{field:X}`` / ``{action:<uuid>}`` / ``%{<digits>}`` / ``{<digits>}`` —
                 the last two are the ``create_ai_automation`` syntax which the UI does **not**
@@ -379,7 +388,7 @@ class AiAgentTools:
                 return build_create_agent_partial_failure(
                     agent_uuid=exc.agent_uuid,
                     error=await _describe_update_error(
-                        exc.__cause__ or exc, validated.behaviors, client
+                        exc.__cause__ or exc, validated, client
                     ),
                     disabled_at=exc.disabled_at,
                 )
@@ -477,6 +486,12 @@ class AiAgentTools:
             ``get_phase_fields``. Dotted connected-pipe refs (``%{field:<parent>.<child>}``)
             are not forwarded at runtime; use a field on the current pipe instead.
 
+            ``inputMode: "copy_from"`` copies the field that ``value`` names as
+            ``%{field:<internal_id>}``. When the behavior ``instruction`` names other
+            fields, prefer ``fill_with_ai``. If you keep ``copy_from``, name its source
+            field in the instruction too. The copy can fail without it, and in some runs
+            even with it, while the run reports success.
+
             Optional ``capabilitiesAttributes`` / ``providerId`` / ``systemProviderId`` inside
             ``actionParams.aiBehaviorParams`` — same rules as ``create_ai_agent``; see its
             docstring.
@@ -525,9 +540,7 @@ class AiAgentTools:
             try:
                 result = await client.update_ai_agent(validated)
             except Exception as exc:  # noqa: BLE001
-                error_text = await _describe_update_error(
-                    exc, validated.behaviors, client
-                )
+                error_text = await _describe_update_error(exc, validated, client)
                 if any(b.id is not None for b in validated.behaviors):
                     error_text += "\n\n" + _SENT_BEHAVIOR_IDS_NOTE
                 return build_ai_tool_error(error_text)

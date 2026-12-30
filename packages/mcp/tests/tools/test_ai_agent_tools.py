@@ -779,7 +779,8 @@ class TestUpdateAiAgent:
         pipe_id = make_pipe_id()
         field_id = make_field_id()
 
-        async def fake_resolve(_client, behaviors):
+        async def fake_resolve(_client, behaviors, *, repo_uuid):
+            assert repo_uuid == "repo-456"
             out = copy.deepcopy(behaviors)
             for b in out:
                 ap = b.get("actionParams") or {}

@@ -124,6 +124,17 @@ def validate_behaviors_against_pipe(
         abp = _ai_behavior_params(b)
         attrs = (abp.actions_attributes if abp else None) or []
 
+        unnamed = _unnamed_copy_sources(abp) if abp else []
+        if unnamed:
+            tokens = ", ".join(f"%{{field:{field}}}" for field in unnamed)
+            warnings.append(
+                f"{prefix}: the instruction names other fields but does not name "
+                f"{tokens}, which a copy_from value reads. The action can then fail to "
+                "copy the value, even when the run reports success. Name the source "
+                "field in the instruction too. The copy can still fail in some runs, "
+                "so prefer fill_with_ai for that output field."
+            )
+
         ep = payload.event_params if payload else None
         to_phase = ep.to_phase_id if ep else None
         if to_phase and str(to_phase) not in pipe_phase_ids:
@@ -279,11 +290,39 @@ def _extract_slug_field_ids_by_pipe(
 _INSTRUCTION_FIELD_TOKEN_RE = re.compile(r"%\{field:([^}]+)\}")
 
 
-def _instruction_has_non_numeric_field_tokens(instruction: str) -> bool:
-    for m in _INSTRUCTION_FIELD_TOKEN_RE.finditer(instruction):
+def _has_slug_field_token(text: str) -> bool:
+    for m in _INSTRUCTION_FIELD_TOKEN_RE.finditer(text):
         if m.group(1) and not m.group(1).strip().isdigit():
             return True
     return False
+
+
+def _card_templates(abp: AiBehaviorParams) -> list[str]:
+    """Texts whose ``%{field:<id>}`` tokens read the card that fired the event."""
+    texts = [abp.instruction]
+    for action in abp.actions_attributes or []:
+        fields = (action.metadata.fields_attributes if action.metadata else None) or []
+        texts += [fa.value for fa in fields if fa.input_mode == "copy_from"]
+    return [text for text in texts if text]
+
+
+def _field_tokens(text: str | None) -> set[str]:
+    return {key.strip() for key in _INSTRUCTION_FIELD_TOKEN_RE.findall(text or "")}
+
+
+def _unnamed_copy_sources(abp: AiBehaviorParams) -> list[str]:
+    """``copy_from`` source fields that the instruction leaves out.
+
+    Empty when the instruction names no field, because the copy works then. A slug
+    and a numeric id can name the same field, so a source is left out for sure only
+    when every named field has the same form.
+    """
+    named = _field_tokens(abp.instruction)
+    named_forms = {field.isdigit() for field in named}
+    sources = {field for text in _card_templates(abp) for field in _field_tokens(text)}
+    return sorted(
+        source for source in sources - named if named_forms == {source.isdigit()}
+    )
 
 
 def pipe_ids_from_behavior(behavior: dict[str, Any]) -> set[str]:
@@ -323,9 +362,7 @@ def collect_pipe_ids_from_behaviors(behaviors: list[dict[str, Any]]) -> list[str
     return list(ids)
 
 
-def _rewrite_instruction_field_tokens(
-    instruction: str, slug_to_numeric: dict[str, str]
-) -> str:
+def _rewrite_slug_field_tokens(text: str, slug_to_numeric: dict[str, str]) -> str:
     def repl(m: re.Match[str]) -> str:
         key = m.group(1).strip()
         if key.isdigit():
@@ -334,7 +371,7 @@ def _rewrite_instruction_field_tokens(
             return f"%{{field:{slug_to_numeric[key]}}}"
         return m.group(0)
 
-    return _INSTRUCTION_FIELD_TOKEN_RE.sub(repl, instruction)
+    return _INSTRUCTION_FIELD_TOKEN_RE.sub(repl, text)
 
 
 def add_slug_from_field(slug_map: dict[str, str], field: Any) -> None:
@@ -376,7 +413,7 @@ async def build_field_slug_map(
 
     Args:
         client: PipefyClient instance.
-        pipe_id: Numeric pipe ID.
+        pipe_id: Numeric pipe ID or pipe UUID.
 
     Returns:
         Dict mapping field slug to its numeric ``internal_id`` string.
@@ -397,7 +434,7 @@ async def build_field_slug_map(
             for field in embedded_fields:
                 add_slug_from_field(slug_map, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     if phases_to_fetch:
@@ -417,12 +454,19 @@ async def build_field_slug_map(
 async def resolve_field_slugs_to_numeric(
     client: PipefyClient,
     behaviors: list[dict[str, Any]],
+    *,
+    repo_uuid: str,
 ) -> list[dict[str, Any]]:
     """Resolve slug ``fieldId`` values and ``%{field:<slug>}`` tokens to numeric internal ids.
+
+    A ``fieldId`` resolves only against the pipe in its action's ``metadata.pipeId``.
+    A token in an instruction or in a ``copy_from`` value resolves only against the
+    agent's pipe, because the agent reads its value from the card that fired the event.
 
     Args:
         client: PipefyClient for fetching pipe field data.
         behaviors: Behavior dicts (same shape as ``create_ai_agent`` / ``update_ai_agent``).
+        repo_uuid: UUID of the agent's pipe.
 
     Returns:
         New list when any pipe fetch ran; otherwise the original list. Unresolved slugs unchanged.
@@ -434,18 +478,18 @@ async def resolve_field_slugs_to_numeric(
         abp = _ai_behavior_params(b)
         if abp is None:
             continue
-        instr = abp.instruction
-        if isinstance(instr, str) and _instruction_has_non_numeric_field_tokens(instr):
-            pipes_needed.update(pipe_ids_from_behavior(b))
+        if any(_has_slug_field_token(text) for text in _card_templates(abp)):
+            pipes_needed.add(repo_uuid)
 
     if not pipes_needed:
         return behaviors
 
-    slug_to_numeric: dict[str, str] = {}
+    field_maps_by_pipe: dict[str, dict[str, str]] = {}
     for pipe_id_str in pipes_needed:
         try:
-            field_map = await build_field_slug_map(client, pipe_id_str)
-            slug_to_numeric.update(field_map)
+            field_maps_by_pipe[pipe_id_str] = await build_field_slug_map(
+                client, pipe_id_str
+            )
         except Exception:  # noqa: BLE001
             logger.debug(
                 "Failed to fetch field map for pipe %s; slugs left as-is",
@@ -453,7 +497,7 @@ async def resolve_field_slugs_to_numeric(
                 exc_info=True,
             )
 
-    if not slug_to_numeric:
+    if not any(field_maps_by_pipe.values()):
         return behaviors
 
     resolved: list[dict[str, Any]] = []
@@ -470,18 +514,23 @@ async def resolve_field_slugs_to_numeric(
         if abp is None:
             resolved.append(b)
             continue
+        agent_fields = field_maps_by_pipe.get(repo_uuid, {})
         for a in abp.actions_attributes or []:
             metadata = a.metadata
             if metadata is None:
                 continue
+            field_map = field_maps_by_pipe.get(str(metadata.pipe_id or ""), {})
+            # A table action's fieldIds name table fields, even with a pipeId set.
+            if a.action_type == "create_table_record":
+                field_map = {}
             for fa in metadata.fields_attributes or []:
                 fid = str(fa.field_id or "")
-                if fid in slug_to_numeric:
-                    fa.field_id = slug_to_numeric[fid]
+                if fid in field_map:
+                    fa.field_id = field_map[fid]
+                if fa.input_mode == "copy_from" and fa.value:
+                    fa.value = _rewrite_slug_field_tokens(fa.value, agent_fields)
         if isinstance(abp.instruction, str):
-            abp.instruction = _rewrite_instruction_field_tokens(
-                abp.instruction, slug_to_numeric
-            )
+            abp.instruction = _rewrite_slug_field_tokens(abp.instruction, agent_fields)
         resolved.append(payload.model_dump(by_alias=True, exclude_none=True))
 
     return resolved
@@ -490,17 +539,22 @@ async def resolve_field_slugs_to_numeric(
 async def resolve_and_populate_field_refs(
     client: PipefyClient,
     behaviors: list[dict[str, Any]],
+    *,
+    repo_uuid: str,
 ) -> list[dict[str, Any]]:
     """Resolve slug fieldIds to numeric and populate ``referencedFieldIds``.
 
     Args:
         client: PipefyClient for fetching field-slug maps.
         behaviors: Behavior dicts (same shape as ``create_ai_agent``).
+        repo_uuid: UUID of the agent's pipe.
 
     Returns:
         Resolved-and-populated behavior dicts.
     """
-    resolved = await resolve_field_slugs_to_numeric(client, behaviors)
+    resolved = await resolve_field_slugs_to_numeric(
+        client, behaviors, repo_uuid=repo_uuid
+    )
     for b in resolved:
         populate_referenced_field_ids(b)
     return resolved
@@ -570,7 +624,7 @@ async def collect_field_ids_for_pipe(
             for field in embedded_fields:
                 add_field_identifiers(field_ids, field)
         phase_id = phase.get("id")
-        if phase_id and not embedded_fields:
+        if phase_id and embedded_fields is None:
             phases_to_fetch.append(str(phase_id))
 
     failed_phase_ids: list[str] = []
