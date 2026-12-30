@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **SDK / MCP / CLI tables and pipes**: `search_tables`, `get_table`, and `get_tables` return the table's numeric `internal_id`, and `get_table` and `get_tables` return the `uuid` of each table field. `get_pipe` returns the `uuid` of each phase field. A data lookup on a database table takes the numeric `internal_id` as its source, and `get_records` filters take field uuids. Before, no read returned a table's `internal_id`.
+- **Skill `pipefy-process-score`**: runs the [process benchmark](https://github.com/pipefy/process-benchmark) on a pipe and explains the lost points. The score goes from 0 to 100, and the same input always gets the same score, because a fixed program calculates it.
 
 ### Fixed
 
