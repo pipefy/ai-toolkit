@@ -32,7 +32,6 @@ from pipefy_infra.config import PipefyTomlConfigSource
 from pydantic import (
     AliasChoices,
     Field,
-    computed_field,
     field_validator,
     model_validator,
 )
@@ -273,7 +272,7 @@ class AuthSettings(BaseSettings):
         description=(
             "Pipefy API host root (env: PIPEFY_BASE_URL). Drives the "
             "service-account OAuth token endpoint via the "
-            "``service_account_url`` computed property. Mirrors the field of "
+            "``service_account_url`` property. Mirrors the field of "
             "the same name on :class:`pipefy_sdk.PipefySettings`; both models "
             "load it independently from the same env var so they stay in sync."
         ),
@@ -313,7 +312,6 @@ class AuthSettings(BaseSettings):
         ),
     )
 
-    @computed_field  # type: ignore[prop-decorator]
     @property
     def service_account_url(self) -> str:
         """OAuth 2.0 token endpoint for the service-account method."""

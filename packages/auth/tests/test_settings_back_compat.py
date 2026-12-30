@@ -133,7 +133,7 @@ def test_auth_url_defaults_to_pipefy_prod_idp():
 def test_pipefy_base_url_env_drives_service_account_url(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """``PIPEFY_BASE_URL`` flows into the ``service_account_url`` computed field."""
+    """``PIPEFY_BASE_URL`` flows into the ``service_account_url`` property."""
     monkeypatch.setenv("PIPEFY_BASE_URL", "https://staging.example.com")
     settings = AuthSettings()
     assert settings.base_url == "https://staging.example.com"
