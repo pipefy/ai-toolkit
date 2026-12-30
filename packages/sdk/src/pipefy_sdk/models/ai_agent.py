@@ -21,6 +21,7 @@ from pipefy_sdk.models.ai_automation import (
 from pipefy_sdk.models.validators import NonBlankStr, PipefyId
 
 ACTION_ID_AI_BEHAVIOR = "ai_behavior"
+MIN_BEHAVIORS = 1
 MAX_BEHAVIORS = 5
 
 # The automation event catalog lists these events, and its actionsBlacklist does not
@@ -470,9 +471,9 @@ _AgentBehaviors = Annotated[
     list[BehaviorInput],
     BeforeValidator(_expand_raw_behaviors),
     Field(
-        min_length=1,
+        min_length=MIN_BEHAVIORS,
         max_length=MAX_BEHAVIORS,
-        description="List of behaviors (1 to MAX_BEHAVIORS)",
+        description="List of behaviors (MIN_BEHAVIORS to MAX_BEHAVIORS)",
     ),
 ]
 
