@@ -87,6 +87,7 @@ class JwtValidator:
         self._issuer = issuer_url
         # Resolve the fixed policy into jwt.decode kwargs once; validate() is the
         # per-request hot path and the policy never changes after construction.
+        self._audience: str | None
         match audience_policy:
             case RequireAudience(audience=expected):
                 self._audience, self._verify_aud = expected, True

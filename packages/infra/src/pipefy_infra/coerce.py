@@ -37,7 +37,7 @@ def optional_int(value: object) -> int | None:
     if value is None or isinstance(value, (bool, bytes, bytearray)):
         return None
     try:
-        return int(value)  # type: ignore[arg-type]
+        return int(value)  # type: ignore[call-overload]
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -87,7 +87,7 @@ def try_int(value: T) -> T | int:
     if isinstance(value, (bool, bytes, bytearray)):
         return value
     try:
-        return int(value)  # type: ignore[arg-type]
+        return int(value)  # type: ignore[call-overload]
     except (TypeError, ValueError, OverflowError):
         return value
 
